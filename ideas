@@ -1,6 +1,6 @@
 # Best value first
 
-0. Print or PDF “photo book” view. A print stylesheet for scrapbook and journal that produces clean pages (one day per page, with map and story). People often want a physical or PDF keepsake, and the scrapbook look suits it. Check what online print services offer as options & tailor it to that. You probably want to support different sizes. The photo book needs to have a nice trip cover & back. Chapters per day, with the descriptions and contai, the pictures that have been favourited.
+0. Ongoing: Print or PDF “photo book” view. A print stylesheet for scrapbook and journal that produces clean pages (one day per page, with map and story). People often want a physical or PDF keepsake, and the scrapbook look suits it. Check what online print services offer as options & tailor it to that. You probably want to support different sizes. The photo book needs to have a nice trip cover & back. Chapters per day, with the descriptions and contai, the pictures that have been favourited.
     PDF fotoboeken:
     - Nu: 
     - https://www.fotoalbum.nl/fotoboek-maken/
@@ -18,6 +18,10 @@
         • Waarmee heb je de PDF gemaakt (bijvoorbeeld Canva, InDesign of een ander programma)?
         • Welk formaat en kaft heb je in gedachten (zoals harde kaft of vlakliggend)?
         • Levering in België of ook in Nederland?
+
+    - Fixme: lijnen tussen 2 punten op kaart zijn rechten. Dat is niet mooi!
+    - Fixme: houd de aspect ratio van de foto's!! 
+    - Album: kies afmetingen, staand / ligged > met info van sites welke afmetingen kunnen!
 
 1. Translation: Translated interface text (both GUI and website). Add support for Dutch (Belgium), French and Spanish
 
