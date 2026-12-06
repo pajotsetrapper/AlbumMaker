@@ -139,8 +139,15 @@ After marking the trip's favourite photos and choosing its cover in the live
 server, export the album from the same photos folder:
 
 ```bash
+npm ci
 python -m albummaker album -i "/path/to/your/photos" -o print-album --template journal
 ```
+
+For exports run from source, `npm ci` installs the VersaTiles renderer and its
+pinned Node.js 22 runtime. The packaged desktop app includes the same runtime.
+Map tiles are fetched from VersaTiles while exporting, so an internet
+connection is needed for maps with GPS data. The renderer is experimental;
+inspect the maps before ordering a printed album.
 
 In the desktop app, select one trip row, choose **Export a print album**, and
 select an empty output folder. Its print design follows the **Site template**
@@ -397,7 +404,7 @@ python -m unittest discover -s tests -t .
 The browser-behaviour tests (viewer, editing, maps) are skipped unless Node.js 18+ is installed and `npm install` has been run once in `tests/js`. The desktop-app tests need `PySide6` (`requirements-gui.txt`).
 
 ### Tools for maintainers
-* `python tools/build_executable.py` builds the desktop app for the current OS (`requirements-packaging.txt`; use Python 3.9 to 3.14 and never `pillow-heif`).
+* `python tools/build_executable.py` builds the desktop app for the current OS (`requirements-packaging.txt`; use Python 3.9 to 3.14 and never `pillow-heif`). The build also needs npm to install the pinned print-map renderer and Node.js runtime.
 * `python tools/build_zipapp.py` builds `dist/albummaker.pyz`.
 * `python tools/build_demo.py [TEMPLATE ...]` rebuilds the sample trip from `docs/demo-source` in every template (`docs/demo`, `docs/demo-journal`, `docs/demo-scrapbook`, `docs/demo-cinema`) or only the ones you name.
 * `python tools/build_screenshots.py [--offline]` takes the template screenshots on the product page from those sample sites (needs `pip install playwright` and `python -m playwright install chromium`; needs internet for map tiles unless `--offline`).

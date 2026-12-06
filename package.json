@@ -1,0 +1,9 @@
+{
+  "name": "albummaker-print-map-renderer",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@versatiles/png-renderer": "2.10.0",
+    "node": "22.23.5"
+  }
+}

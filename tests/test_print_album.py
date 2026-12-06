@@ -1,17 +1,23 @@
 from __future__ import annotations
 
+import re
 import unittest
+from datetime import datetime
+from unittest.mock import patch
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
+from albummaker.model import DayGroup
 from albummaker.print_album import (
     BLURB_PAGE_POINTS,
     _SRGB_ICC,
     STYLES,
+    _draw_story_page,
     _draw_title_page,
     build_parser,
     export_album,
 )
+from albummaker.versatiles import _map_view
 from tests.helpers import TempDirMixin, make_jpeg, write_json
 
 
@@ -45,15 +51,23 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             "--blurb-spine-width-pt", "4",
         ])
 
-        favourite_count, page_count = export_album(args)
+        with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class:
+            renderer = renderer_class.return_value.__enter__.return_value
+            renderer.render.side_effect = lambda width, height, *_args: Image.new(
+                "RGB", (width, height), (39, 90, 120)
+            )
+            favourite_count, page_count = export_album(args)
 
         self.assertEqual(favourite_count, 2)
         self.assertEqual(page_count, 20)
         self.assertEqual(page_count % 2, 0)
+        self.assertGreater(renderer.render.call_count, 0)
         with Image.open(output / "pages" / "page-001.jpg") as page:
             self.assertEqual(page.size, (1500, 1200))
             self.assertEqual(page.info["dpi"], (150, 150))
             self.assertTrue(page.info.get("icc_profile"))
+            map_pixel = page.getpixel((750, 800))
+            self.assertLess(max(abs(a - b) for a, b in zip(map_pixel, (39, 90, 120))), 25)
         interior = (output / "blurb-interior.pdf").read_bytes()
         self.assertIn(f"/Count {page_count}".encode("ascii"), interior)
         self.assertIn(b"/MediaBox [0 0 693 594]", interior)
@@ -64,6 +78,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
         self.assertIn("journal", export_info)
         self.assertIn("Lined notes pages added for Blurb's 20-page minimum: 13", export_info)
+        self.assertIn("© OpenStreetMap contributors", export_info)
         self.assertFalse(any(path.name.startswith(".pdf-page-") for path in (output / "pages").iterdir()))
 
     def test_print_themes_render_distinct_page_palettes(self):
@@ -75,8 +90,64 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             canvas.close()
         self.assertEqual(len(signatures), 4)
 
+    def test_title_page_wraps_the_entire_subtitle(self):
+        canvas = Image.new("RGB", (1500, 1200), "white")
+        original_text = ImageDraw.ImageDraw.text
+        drawn_text = []
+
+        def capture_text(draw, xy, text, *args, **kwargs):
+            drawn_text.append(str(text))
+            return original_text(draw, xy, text, *args, **kwargs)
+
+        subtitle = "long subtitle " * 15 + "END_MARKER"
+        with patch.object(ImageDraw.ImageDraw, "text", capture_text):
+            _draw_title_page(canvas, "Trip", subtitle, [], STYLES["journal"], 2)
+
+        self.assertIn("END_MARKER", " ".join(drawn_text))
+        self.assertEqual(" ".join(drawn_text).count("subtitle"), 15)
+        canvas.close()
+
+    def test_story_page_continuations_keep_every_description_token(self):
+        canvas = Image.new("RGB", (1500, 1200), "white")
+        day = DayGroup("2024-05-01", datetime(2024, 5, 1))
+        tokens = [f"TOKEN{index:04d}X" for index in range(1200)]
+        remaining = " ".join(tokens)
+        drawn_text = []
+        original_text = ImageDraw.ImageDraw.text
+
+        def capture_text(draw, xy, text, *args, **kwargs):
+            drawn_text.append(str(text))
+            return original_text(draw, xy, text, *args, **kwargs)
+
+        with patch.object(ImageDraw.ImageDraw, "text", capture_text):
+            page_number = 1
+            while remaining:
+                carry = _draw_story_page(
+                    canvas, day, "A day", remaining, page_number, STYLES["journal"]
+                )
+                remaining = "\n".join(carry)
+                page_number += 1
+                self.assertLess(page_number, 30)
+
+        self.assertEqual(tokens, re.findall(r"TOKEN\d{4}X", " ".join(drawn_text)))
+        canvas.close()
+
     def test_blurb_page_size_is_the_verified_standard_landscape_size(self):
         self.assertEqual(BLURB_PAGE_POINTS, (693, 594))
+
+    def test_map_view_centers_and_fits_route_points(self):
+        lon, lat, zoom = _map_view([(50.8, 4.3), (51.0, 4.5)], 800, 600)
+
+        self.assertAlmostEqual(lon, 4.4, places=2)
+        self.assertAlmostEqual(lat, 50.9, places=1)
+        self.assertGreater(zoom, 5)
+        self.assertLessEqual(zoom, 17)
+
+    def test_map_view_handles_routes_crossing_the_antimeridian(self):
+        lon, _, zoom = _map_view([(0, 179.9), (0, -179.9)], 800, 600)
+
+        self.assertAlmostEqual(abs(lon), 180, places=1)
+        self.assertGreater(zoom, 5)
 
 
 if __name__ == "__main__":

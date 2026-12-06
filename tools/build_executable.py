@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -35,7 +36,7 @@ REPOSITORY_URL = "https://github.com/pajotsetrapper/AlbumMaker"
 NOTICE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
 
 
-def _notice(assets_dir: Path | None = None) -> str:
+def _notice(assets_dir: Path | None = None, node_runtime: Path | None = None) -> str:
     """License notices shipped inside the app.
 
     AlbumMaker does not bundle FFmpeg: it is installed separately by the user
@@ -46,6 +47,9 @@ def _notice(assets_dir: Path | None = None) -> str:
 
     lgpl_v3_license = _read_license_text(LGPL_V3_LICENSE_FILE, "GNU LGPL version 3")
     gpl_v3_license = _read_license_text(GPL_V3_LICENSE_FILE, "GNU GPL version 3")
+    renderer_notices = (
+        _renderer_package_notices(node_runtime) if node_runtime is not None else ""
+    )
     return (
         f"AlbumMaker {__version__} is licensed under the PolyForm Noncommercial\n"
         "License 1.0.0 (see LICENSE). That license covers AlbumMaker's own code only;\n"
@@ -61,6 +65,7 @@ def _notice(assets_dir: Path | None = None) -> str:
         "exception, which allows it to be used with programs under any license.\n"
         "See https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt.\n\n"
         f"{_python_package_notices()}\n\n"
+        f"{renderer_notices}"
         f"{_bundled_assets_notice(assets_dir)}"
         "GNU LGPL version 3 license text (relevant to bundled Qt and HEIF libraries):\n"
         f"{lgpl_v3_license}\n\n"
@@ -91,6 +96,58 @@ def _bundled_assets_notice(assets_dir: Path | None) -> str:
         sections.append(f"\n[{license_file.name}]\n"
                         f"{license_file.read_text(encoding='utf-8', errors='replace').strip()}")
     return "\n".join(sections) + "\n\n"
+
+
+def _renderer_package_notices(node_runtime: Path) -> str:
+    package_dirs = [
+        ROOT / "node_modules" / "@versatiles" / "png-renderer",
+        ROOT / "node_modules" / "@napi-rs" / "canvas",
+        ROOT / "node_modules" / "@types" / "geojson",
+    ]
+    napi_dir = ROOT / "node_modules" / "@napi-rs"
+    package_dirs.extend(
+        path for path in napi_dir.iterdir()
+        if path.is_dir() and path.name != "canvas" and (path / "package.json").is_file()
+    )
+    sections = ["--- VersaTiles print-map renderer and dependencies ---"]
+    for package_dir in package_dirs:
+        package = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))
+        license_file = package_dir / "LICENSE"
+        if not license_file.is_file() and package_dir.parent == napi_dir:
+            license_file = napi_dir / "canvas" / "LICENSE"
+        if not license_file.is_file():
+            raise RuntimeError(
+                f"Could not find the license for npm package {package['name']}."
+            )
+        sections.append(
+            f"\n--- {package['name']} {package['version']} ({package['license']}) ---\n"
+            f"{license_file.read_text(encoding='utf-8').strip()}"
+        )
+    node_license = _read_license_text(LICENSES_DIR / "NODEJS-MIT.txt", "Node.js MIT")
+    node_version = subprocess.run(
+        [str(node_runtime), "--version"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    sections.append(f"\n--- Node.js {node_version} (MIT) ---\n{node_license.strip()}")
+    return "\n".join(sections) + "\n"
+
+
+def _node_runtime() -> Path:
+    from albummaker.versatiles import _node_executable
+
+    return _node_executable()
+
+
+def _renderer_modules(target: Path) -> Path:
+    source = ROOT / "node_modules"
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        if Path(directory).resolve() == source.resolve():
+            return {name for name in names if name in {"node", ".package-lock.json"}}
+        return set()
+
+    destination = target / "node_modules"
+    shutil.copytree(source, destination, ignore=ignore)
+    return destination
 
 
 def _lgpl_source_notice(version: str) -> str:
@@ -208,6 +265,9 @@ def _pyinstaller(
     dist: Path,
     work: Path,
     extra: list[str],
+    *,
+    node_runtime: Path | None = None,
+    renderer_modules: Path | None = None,
 ) -> None:
     command = [
         sys.executable,
@@ -236,8 +296,15 @@ def _pyinstaller(
         "--hidden-import",
         "albummaker.print_album",
         *extra,
-        str(entry),
     ]
+    if node_runtime is not None and renderer_modules is not None:
+        command.extend((
+            "--add-binary",
+            _binary_argument(node_runtime, "bin"),
+            "--add-data",
+            _data_argument(renderer_modules, "node_modules"),
+        ))
+    command.append(str(entry))
     _run(command)
 
 
@@ -261,8 +328,14 @@ def _build(output: Path) -> Path:
 
     with tempfile.TemporaryDirectory(prefix="albummaker-build-") as temporary:
         work_root = Path(temporary)
+        npm = shutil.which("npm.cmd") or shutil.which("npm")
+        if not npm:
+            raise RuntimeError("Building the desktop app requires npm to install the print-map renderer.")
+        _run([npm, "ci"])
+        node_runtime = _node_runtime()
+        renderer_modules = _renderer_modules(work_root)
         assets_dir = _fetch_bundled_assets(work_root)
-        notice = _notice(assets_dir)
+        notice = _notice(assets_dir, node_runtime)
         notice_file = work_root / "THIRD_PARTY_NOTICES.txt"
         notice_file.write_text(notice, encoding="utf-8")
         cli_dist = work_root / "cli-dist"
@@ -277,11 +350,14 @@ def _build(output: Path) -> Path:
             cli_dist,
             cli_work,
             ["--onefile", "--collect-all", "pi_heif"],
+            node_runtime=node_runtime,
+            renderer_modules=renderer_modules,
         )
         cli_binary = cli_dist / f"albummaker-cli{extension}"
         if not cli_binary.is_file():
             raise RuntimeError(f"PyInstaller did not create the CLI helper: {cli_binary}")
         _run([str(cli_binary), "--packaging-smoke-test"])
+        _run([str(cli_binary), "--renderer-packaging-smoke-test"])
         for subcommand in ("serve", "build"):
             _run([str(cli_binary), subcommand, "--help"])
 

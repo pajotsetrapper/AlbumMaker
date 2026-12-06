@@ -15,6 +15,10 @@ this inventory for the specific executable you are using. Static sites that
 include downloaded offline assets carry their notices under
 `assets/vendor/licenses/`.
 
+The desktop executable also bundles the VersaTiles PNG renderer and a Node.js
+runtime for print maps. Their applicable license texts and npm dependency
+notices are added to the generated `THIRD_PARTY_NOTICES.txt`.
+
 **FFmpeg is not part of AlbumMaker.** It is not bundled in the executable or in
 the source, and AlbumMaker does not download it. The app can ask the user's
 own package manager (winget or Homebrew) to install it, after the user agrees.
@@ -37,7 +41,9 @@ FFmpeg is licensed by its authors (LGPL or GPL, depending on the build); see
 | Fraunces, IBM Plex Sans and IBM Plex Mono | Fonts in generated sites | SIL Open Font License 1.1; the license files are included in `assets/vendor/licenses/` when offline assets are bundled. The desktop apps include copies (from Fontsource, checked against their published SHA-512); their license texts are in the app's `THIRD_PARTY_NOTICES.txt`. |
 | GeoNames | Offline place-name database | Creative Commons Attribution 4.0; AlbumMaker credits GeoNames in pages that use place names. See [GeoNames](https://www.geonames.org/) and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). |
 | OpenStreetMap contributors | Default map tiles | Map data © OpenStreetMap contributors under the Open Database License (ODbL); the standard tile images are licensed separately as described on [copyright and license](https://www.openstreetmap.org/copyright). Every map shows the attribution with a link to that page. With a custom tile server (`--tile-url`), follow that provider's terms. |
-| Natural Earth | Land outlines the maps fall back to without internet (`albummaker/static/world_land.json`) | Public domain; simplified from Natural Earth 1:110m land. See [terms of use](https://www.naturalearthdata.com/about/terms-of-use/). |
+| VersaTiles PNG renderer | Print-resolution background maps | MIT; see the [renderer project](https://github.com/versatiles-org/versatiles-svg-renderer). The renderer is experimental. The public tiles are offered under the [VersaTiles terms](https://versatiles.org/terms/) and print maps credit © OpenStreetMap contributors. |
+| Node.js 22.23.5 | Runtime for the bundled print-map renderer | MIT; its license is included in the executable's `THIRD_PARTY_NOTICES.txt`. See the [complete Node.js license inventory](https://github.com/nodejs/node/blob/v22.23.5/LICENSE) for licenses of components included in Node.js. |
+| Natural Earth | Simplified land-outline fallback for website maps (`albummaker/static/world_land.json`) | Public domain; simplified from Natural Earth 1:110m land. See [terms of use](https://www.naturalearthdata.com/about/terms-of-use/). |
 
 ## LGPL libraries in executable distributions
 
@@ -63,7 +69,7 @@ redistribute the application.
 
 ## Data and other files
 
-`albummaker/static/world_land.json` (land outlines for the map): simplified
+`albummaker/static/world_land.json` (land outlines for website maps): simplified
 from Natural Earth 1:110m land, which is in the public domain (see the table
 above).
 

@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import argparse
 import io
-import json
 import math
 import os
 import sys
@@ -27,7 +26,8 @@ from .render import trip_cover_item
 from .scan import apply_date_check, group_by_day
 from .server import build_index
 from .site_templates import template_arg, template_names
-from .util import read_resource, setup_console_output
+from .util import setup_console_output
+from .versatiles import VersaTilesRenderer
 
 DPI = 300
 BLURB_PAGE_POINTS = (693, 594)
@@ -58,7 +58,6 @@ STYLES = {
                          "#242b2c", "#394241", "#e0ae61"),
 }
 
-_WORLD_LAND = json.loads(read_resource("static", "world_land.json"))
 _FONT_CACHE = {}
 _SRGB_ICC = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
 
@@ -171,7 +170,9 @@ def _map_points(days: list[DayGroup]) -> tuple[list, list]:
     return tracks, photos
 
 
-def _draw_map(draw: ImageDraw.ImageDraw, box: tuple, days: list[DayGroup], style: PrintStyle) -> None:
+def _draw_map(canvas: Image.Image, box: tuple, days: list[DayGroup], style: PrintStyle,
+              renderer: Optional[VersaTilesRenderer] = None, dpi: int = DPI) -> None:
+    draw = ImageDraw.Draw(canvas)
     left, top, right, bottom = box
     draw.rounded_rectangle(box, radius=max(8, (right - left) // 35), fill=style.panel)
     tracks, photo_points = _map_points(days)
@@ -180,56 +181,30 @@ def _draw_map(draw: ImageDraw.ImageDraw, box: tuple, days: list[DayGroup], style
         draw.text((left + 24, (top + bottom) // 2), "No location data for this map",
                   font=_font(max(18, (right - left) // 35)), fill=style.muted)
         return
-
-    center_lon = sum(lon for _, lon in all_points) / len(all_points)
-
-    def project(lat, lon):
-        lon = center_lon + (lon - center_lon + 180) % 360 - 180
-        return lon * math.cos(math.radians(sum(lat for lat, _ in all_points) / len(all_points))), lat
-
-    projected = [project(*point) for point in all_points]
-    xs, ys = [p[0] for p in projected], [p[1] for p in projected]
-    min_x, max_x = min(xs), max(xs)
-    min_y, max_y = min(ys), max(ys)
-    dx, dy = max_x - min_x, max_y - min_y
-    pad_x = max(dx * 0.13, 0.03)
-    pad_y = max(dy * 0.13, 0.03)
-    min_x, max_x = min_x - pad_x, max_x + pad_x
-    min_y, max_y = min_y - pad_y, max_y + pad_y
+    if renderer is None:
+        raise ValueError("A VersaTiles renderer is required to draw maps with GPS data.")
     inner = (left + 18, top + 18, right - 18, bottom - 18)
-    iw, ih = inner[2] - inner[0], inner[3] - inner[1]
-    scale = min(iw / (max_x - min_x), ih / (max_y - min_y))
-    xoff = inner[0] + (iw - (max_x - min_x) * scale) / 2
-    yoff = inner[1] + (ih - (max_y - min_y) * scale) / 2
+    inner_w, inner_h = inner[2] - inner[0], inner[3] - inner[1]
+    with renderer.render(inner_w, inner_h, dpi, tracks, photo_points, style) as map_image:
+        mask = Image.new("L", map_image.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle(
+            (0, 0, map_image.width - 1, map_image.height - 1),
+            radius=max(6, (right - left) // 40), fill=255,
+        )
+        canvas.paste(map_image, (inner[0], inner[1]), mask)
+        mask.close()
 
-    def xy(lat, lon):
-        x, y = project(lat, lon)
-        return xoff + (x - min_x) * scale, inner[3] - ((y - min_y) * scale + (ih - (max_y - min_y) * scale) / 2)
-
-    threshold = max((max_x - min_x), (max_y - min_y)) * 0.18
-    for polygon in _WORLD_LAND:
-        points = []
-        for i in range(0, len(polygon) - 1, 2):
-            lon, lat = polygon[i] / 10, polygon[i + 1] / 10
-            x, y = project(lat, lon)
-            if min_x - threshold <= x <= max_x + threshold and min_y - threshold <= y <= max_y + threshold:
-                points.append(xy(lat, lon))
-            else:
-                if len(points) > 1:
-                    draw.line(points, fill=style.map_land, width=max(2, iw // 900))
-                points = []
-        if len(points) > 1:
-            draw.line(points, fill=style.map_land, width=max(2, iw // 900))
-
-    for track in tracks:
-        points = [xy(lat, lon) for lat, lon in track]
-        if len(points) > 1:
-            draw.line(points, fill=style.route, width=max(4, iw // 220), joint="curve")
-    for lat, lon in photo_points:
-        x, y = xy(lat, lon)
-        radius = max(5, iw // 150)
-        draw.ellipse((x - radius, y - radius, x + radius, y + radius),
-                     fill=style.accent, outline=style.panel, width=max(2, radius // 3))
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    credit = "Map data © OpenStreetMap contributors · VersaTiles"
+    credit_font = _font(max(15, canvas.width // 150))
+    pad = max(7, canvas.width // 300)
+    text_box = draw.textbbox((0, 0), credit, font=credit_font)
+    credit_w, credit_h = text_box[2] - text_box[0], text_box[3] - text_box[1]
+    credit_box = (inner[0] + pad, inner[3] - credit_h - pad * 3,
+                  inner[0] + credit_w + pad * 3, inner[3] - pad)
+    draw.rounded_rectangle(credit_box, radius=max(4, pad), fill=style.panel)
+    draw.text((credit_box[0] + pad, credit_box[1] + pad), credit,
+              font=credit_font, fill=style.ink)
 
 
 def _draw_image_card(canvas: Image.Image, item: MediaItem, box: tuple, style: PrintStyle,
@@ -290,7 +265,8 @@ def _draw_header(draw, canvas, style, text: str, subtext: str = "") -> int:
 
 
 def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description: str,
-                     page_number: int, style: PrintStyle) -> list[str]:
+                     page_number: int, style: PrintStyle,
+                     renderer: Optional[VersaTilesRenderer] = None, dpi: int = DPI) -> list[str]:
     draw = ImageDraw.Draw(canvas)
     date = "Date unknown" if day.is_unknown else day.date_obj.strftime("%A, %B %d, %Y")
     cursor_y = _draw_header(draw, canvas, style, title, date)
@@ -298,7 +274,7 @@ def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description
     map_w = canvas.width // 3
     map_box = (canvas.width - margin - map_w, cursor_y + 12,
                canvas.width - margin, canvas.height - margin)
-    _draw_map(draw, map_box, [day], style)
+    _draw_map(canvas, map_box, [day], style, renderer, dpi)
     text_w = map_box[0] - margin * 2
     paragraphs = _wrap(draw, description or "A collection of moments from this day.",
                        _font(max(23, canvas.width // 68)), text_w)
@@ -339,7 +315,8 @@ def _draw_photo_note_page(canvas: Image.Image, item: MediaItem, caption: str,
 
 
 def _draw_title_page(canvas: Image.Image, title: str, subtitle: str, days: list[DayGroup],
-                     style: PrintStyle, favourite_count: int) -> None:
+                     style: PrintStyle, favourite_count: int,
+                     renderer: Optional[VersaTilesRenderer] = None, dpi: int = DPI) -> None:
     draw = ImageDraw.Draw(canvas)
     margin = max(72, canvas.width // 18)
     draw.rectangle((0, 0, canvas.width, canvas.height), fill=style.paper)
@@ -350,11 +327,14 @@ def _draw_title_page(canvas: Image.Image, title: str, subtitle: str, days: list[
         draw.text((margin, y), line, font=title_font, fill=style.ink)
         y += max(72, canvas.width // 20)
     if subtitle:
-        draw.text((margin, y + 12), subtitle[:200], font=_font(max(25, canvas.width // 70)),
-                  fill=style.muted)
+        subtitle_font = _font(max(25, canvas.width // 70))
+        subtitle_line_height = max(34, canvas.width // 45)
+        for line in _wrap(draw, subtitle, subtitle_font, canvas.width - margin * 2):
+            draw.text((margin, y + 12), line, font=subtitle_font, fill=style.muted)
+            y += subtitle_line_height
     map_top = max(y + 90, canvas.height // 3)
-    _draw_map(draw, (margin, map_top, canvas.width - margin, canvas.height - margin),
-              days, style)
+    _draw_map(canvas, (margin, map_top, canvas.width - margin, canvas.height - margin),
+              days, style, renderer, dpi)
     draw.text((margin, canvas.height - margin // 2),
               f"{favourite_count} favourite photos · {len([d for d in days if not d.is_unknown])} days",
               font=_font(max(18, canvas.width // 95)), fill=style.muted)
@@ -623,81 +603,93 @@ def export_album(args) -> tuple[int, int]:
         pdf_image.close()
         blurb_pages.append((pdf_path, BLURB_PAGE_POINTS))
 
-    def title_drawer(canvas, palette):
-        _draw_title_page(canvas, title, subtitle, selected_days, palette, len(favourites))
+    with VersaTilesRenderer() as map_renderer:
+        def title_drawer(canvas, palette):
+            _draw_title_page(canvas, title, subtitle, selected_days, palette,
+                             len(favourites), map_renderer, args.dpi)
 
-    save_page(title_drawer)
-    real_days = [day for day in selected_days if not day.is_unknown]
-    day_rank = {day.date_key: index for index, day in enumerate(real_days, 1)}
-    for day in selected_days:
-        day_title, description = day_text(content, day.date_key)
-        if not day_title:
-            day_title = "Unsorted" if day.is_unknown else f"Day {day_rank[day.date_key]}"
-        remaining = description
-        section_start = len(image_pages) + 1
-        while True:
-            current_page = len(image_pages) + 1
+        save_page(title_drawer)
+        real_days = [day for day in selected_days if not day.is_unknown]
+        day_rank = {day.date_key: index for index, day in enumerate(real_days, 1)}
+        for day in selected_days:
+            day_title, description = day_text(content, day.date_key)
+            if not day_title:
+                day_title = "Unsorted" if day.is_unknown else f"Day {day_rank[day.date_key]}"
+            remaining = description
+            section_start = len(image_pages) + 1
+            while True:
+                current_page = len(image_pages) + 1
 
-            def story_drawer(canvas, palette, day=day, day_title=day_title,
-                             text=remaining, current_page=current_page):
-                continuation_title = day_title if current_page == section_start else f"{day_title} · continued"
-                remaining_lines = _draw_story_page(canvas, day, continuation_title, text,
-                                                   current_page, palette)
-                canvas.info["remaining-lines"] = remaining_lines
+                def story_drawer(canvas, palette, day=day, day_title=day_title,
+                                 text=remaining, current_page=current_page):
+                    continuation_title = (
+                        day_title if current_page == section_start else f"{day_title} · continued"
+                    )
+                    remaining_lines = _draw_story_page(
+                        canvas, day, continuation_title, text, current_page, palette,
+                        map_renderer, args.dpi,
+                    )
+                    canvas.info["remaining-lines"] = remaining_lines
 
-            temp_result = []
+                temp_result = []
 
-            def measured_story(canvas, palette, drawer=story_drawer):
-                drawer(canvas, palette)
+                def measured_story(canvas, palette, drawer=story_drawer):
+                    drawer(canvas, palette)
+                    if not temp_result:
+                        temp_result.extend(canvas.info.get("remaining-lines", []))
+
+                save_page(measured_story)
                 if not temp_result:
-                    temp_result.extend(canvas.info.get("remaining-lines", []))
+                    break
+                remaining = "\n".join(temp_result)
 
-            save_page(measured_story)
-            if not temp_result:
-                break
-            remaining = "\n".join(temp_result)
+            day_favourites = [item for item in day.items if item.rel in favourites]
+            for offset in range(0, len(day_favourites), 2):
+                group = day_favourites[offset:offset + 2]
+                caption_overflow = []
+                captured = [False]
 
-        day_favourites = [item for item in day.items if item.rel in favourites]
-        for offset in range(0, len(day_favourites), 2):
-            group = day_favourites[offset:offset + 2]
-            caption_overflow = []
-            captured = [False]
+                def photos_drawer(canvas, palette, group=group, day_title=day_title, offset=offset):
+                    draw = ImageDraw.Draw(canvas)
+                    header_y = _draw_header(
+                        draw, canvas, palette, day_title,
+                        f"Favourite moments · {offset + 1}–{offset + len(group)}",
+                    )
+                    margin = max(72, canvas.width // 18)
+                    gap = max(24, canvas.width // 60)
+                    top, bottom = header_y + gap, canvas.height - margin
+                    card_w = (canvas.width - margin * 2 - gap) // len(group)
+                    for i, item in enumerate(group):
+                        left = margin + i * (card_w + gap)
+                        remainder = _draw_image_card(
+                            canvas, item, (left, top, left + card_w, bottom),
+                            palette, _caption(item, content), args.template,
+                        )
+                        if remainder and not captured[0]:
+                            caption_overflow.append((item, remainder))
+                    captured[0] = True
 
-            def photos_drawer(canvas, palette, group=group, day_title=day_title, offset=offset):
-                draw = ImageDraw.Draw(canvas)
-                header_y = _draw_header(draw, canvas, palette, day_title,
-                                        f"Favourite moments · {offset + 1}–{offset + len(group)}")
-                margin = max(72, canvas.width // 18)
-                gap = max(24, canvas.width // 60)
-                top, bottom = header_y + gap, canvas.height - margin
-                card_w = (canvas.width - margin * 2 - gap) // len(group)
-                for i, item in enumerate(group):
-                    left = margin + i * (card_w + gap)
-                    remainder = _draw_image_card(canvas, item, (left, top, left + card_w, bottom),
-                                                 palette, _caption(item, content), args.template)
-                    if remainder and not captured[0]:
-                        caption_overflow.append((item, remainder))
-                captured[0] = True
+                save_page(photos_drawer)
+                for item, caption in caption_overflow:
+                    remaining_caption = caption
+                    while remaining_caption:
+                        carry = []
+                        note_captured = [False]
+                        note_page = len(image_pages) + 1
 
-            save_page(photos_drawer)
-            for item, caption in caption_overflow:
-                remaining_caption = caption
-                while remaining_caption:
-                    carry = []
-                    note_captured = [False]
-                    note_page = len(image_pages) + 1
+                        def note_drawer(canvas, palette, item=item, text=remaining_caption,
+                                        note_page=note_page):
+                            lines = _draw_photo_note_page(
+                                canvas, item, text, note_page, palette
+                            )
+                            if not note_captured[0]:
+                                carry.extend(lines)
+                                note_captured[0] = True
 
-                    def note_drawer(canvas, palette, item=item, text=remaining_caption,
-                                    note_page=note_page):
-                        lines = _draw_photo_note_page(canvas, item, text, note_page, palette)
-                        if not note_captured[0]:
-                            carry.extend(lines)
-                            note_captured[0] = True
-
-                    save_page(note_drawer)
-                    if not carry:
-                        break
-                    remaining_caption = "\n".join(carry)
+                        save_page(note_drawer)
+                        if not carry:
+                            break
+                        remaining_caption = "\n".join(carry)
 
     designed_page_count = len(image_pages)
     while len(image_pages) < 20 or len(image_pages) % 2:
@@ -750,6 +742,9 @@ def export_album(args) -> tuple[int, int]:
         f"Pages: {page_count}",
         f"Lined notes pages added for Blurb's 20-page minimum: {page_count - designed_page_count}",
         f"Page image resolution: {args.dpi} DPI; 10 x 8 inches.",
+        "Map tiles: VersaTiles colorful vector style; map data © OpenStreetMap contributors.",
+        "Map tile rendering requires internet access; the rendered maps are included in these print pages.",
+        "VersaTiles terms: https://versatiles.org/terms/ (public service; no uptime guarantee).",
         "pages/: high-resolution JPG interior pages for the Smartphoto or Albelli editor.",
         "blurb-interior.pdf: single-page PDF interior; 693 x 594 pt per page (including bleed).",
         "covers/front.jpg and covers/back.jpg: standalone cover artwork.",

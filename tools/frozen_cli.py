@@ -18,5 +18,8 @@ if __name__ == "__main__":
         from albummaker.metadata import HEIF_SUPPORT
         if not HEIF_SUPPORT:
             sys.exit("HEIC support (pi-heif) is missing from this build.")
+    elif sys.argv[1:] == ["--renderer-packaging-smoke-test"]:
+        from albummaker.versatiles import check_renderer_runtime
+        check_renderer_runtime()
     else:
         main()
