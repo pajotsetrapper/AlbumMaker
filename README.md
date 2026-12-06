@@ -159,8 +159,9 @@ The export uses `trip_content.json` without changing it. It includes visible
 favourite photos and their captions, day titles and descriptions, route maps
 from GPS/GPX data, a selected-photo front cover and a matching back cover.
 Emoji in album text use the operating system's emoji font when available. The
-print design follows the chosen site theme: `classic`, `journal`, `scrapbook`
-or `cinema`.
+photos are scaled to fit without cropping or distorting their original aspect
+ratio. The print design follows the chosen site theme: `classic`, `journal`,
+`scrapbook` or `cinema`.
 
 The supported Belgium-facing workflows are Smartphoto and Albelli's online
 editors (JPG/PNG pages), plus Blurb's print-ready PDF service, which ships to

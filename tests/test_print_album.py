@@ -16,6 +16,7 @@ from albummaker.print_album import (
     _draw_story_page,
     _draw_title_page,
     _emoji_font,
+    _fit_contain,
     _font,
     build_parser,
     export_album,
@@ -92,6 +93,19 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             signatures.add(canvas.getpixel((400, 500)))
             canvas.close()
         self.assertEqual(len(signatures), 4)
+
+    def test_print_photos_fit_without_cropping_or_stretching(self):
+        source = Image.new("RGB", (4, 2), "red")
+        source.putpixel((0, 1), (0, 0, 255))
+        fitted = _fit_contain(source, (4, 4), "white")
+
+        self.assertEqual(fitted.size, (4, 4))
+        self.assertEqual(fitted.getpixel((2, 0)), (255, 255, 255))
+        self.assertEqual(fitted.getpixel((2, 1)), (255, 0, 0))
+        self.assertEqual(fitted.getpixel((0, 2)), (0, 0, 255))
+        self.assertEqual(fitted.getpixel((2, 3)), (255, 255, 255))
+        source.close()
+        fitted.close()
 
     def test_title_page_wraps_the_entire_subtitle(self):
         canvas = Image.new("RGB", (1500, 1200), "white")

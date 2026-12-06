@@ -231,19 +231,20 @@ def _rounded(draw, box, radius, fill, outline=None, width=1):
     draw.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=width)
 
 
-def _fit_crop(source: Image.Image, size: tuple[int, int]) -> Image.Image:
+def _fit_contain(source: Image.Image, size: tuple[int, int], background: str) -> Image.Image:
     width, height = size
-    ratio = max(width / source.width, height / source.height)
-    scaled = source.resize((max(width, round(source.width * ratio)),
-                            max(height, round(source.height * ratio))), LANCZOS)
-    left = (scaled.width - width) // 2
-    top = (scaled.height - height) // 2
-    cropped = scaled.crop((left, top, left + width, top + height))
+    ratio = min(width / source.width, height / source.height)
+    scaled = source.resize((max(1, round(source.width * ratio)),
+                            max(1, round(source.height * ratio))), LANCZOS)
+    fitted = Image.new("RGB", size, background)
+    left = (width - scaled.width) // 2
+    top = (height - scaled.height) // 2
+    fitted.paste(scaled, (left, top))
     scaled.close()
-    return cropped
+    return fitted
 
 
-def _photo_image(item: MediaItem, size: tuple[int, int]) -> Image.Image:
+def _photo_image(item: MediaItem, size: tuple[int, int], background: str) -> Image.Image:
     img, _ = open_upright(item.path, draft_to=max(size))
     try:
         profile = img.info.get("icc_profile")
@@ -257,7 +258,7 @@ def _photo_image(item: MediaItem, size: tuple[int, int]) -> Image.Image:
                 raise ValueError(f"Could not convert the colour profile in {item.path}: {exc}") from exc
             img.close()
             img = converted
-        result = _fit_crop(img, size)
+        result = _fit_contain(img, size, background)
         return result
     finally:
         img.close()
@@ -322,7 +323,8 @@ def _draw_image_card(canvas: Image.Image, item: MediaItem, box: tuple, style: Pr
     caption_h = max(130, canvas.height // 9)
     _rounded(draw, box, max(8, pad // 2), style.panel)
     image_box = (x1 + pad, y1 + pad, x2 - pad, y2 - caption_h)
-    with _photo_image(item, (image_box[2] - image_box[0], image_box[3] - image_box[1])) as photo:
+    with _photo_image(item, (image_box[2] - image_box[0], image_box[3] - image_box[1]),
+                      style.panel) as photo:
         canvas.paste(photo, (image_box[0], image_box[1]))
     if theme == "scrapbook":
         tape_w = max(60, canvas.width // 12)
@@ -451,7 +453,7 @@ def _cover_canvas(size: tuple[int, int], item: Optional[MediaItem], title: str,
                   subtitle: str, style: PrintStyle, front: bool, selected_count: int) -> Image.Image:
     canvas = Image.new("RGB", size, style.paper)
     if item is not None:
-        with _photo_image(item, size) as photo:
+        with _photo_image(item, size, style.paper) as photo:
             canvas.paste(photo)
     draw = ImageDraw.Draw(canvas, "RGBA")
     if front:
