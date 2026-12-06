@@ -233,6 +233,8 @@ def _pyinstaller(
         "albummaker.build",
         "--hidden-import",
         "albummaker.server",
+        "--hidden-import",
+        "albummaker.print_album",
         *extra,
         str(entry),
     ]

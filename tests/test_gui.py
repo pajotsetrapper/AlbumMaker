@@ -16,6 +16,7 @@ from albummaker.gui.commands import (
     build_command,
     ffmpeg_install_command,
     offline_assets_command,
+    print_album_command,
     server_command,
 )
 from albummaker.gui.progress import RunProgress
@@ -365,6 +366,12 @@ class PackagedLaunchTests(unittest.TestCase):
         source = (Path(__file__).resolve().parent.parent / "tools" / "frozen_cli.py").read_text(encoding="utf-8")
         self.assertIn("multiprocessing.freeze_support()", source)
 
+    def test_frozen_cli_includes_the_print_album_command_module(self):
+        source = (Path(__file__).resolve().parent.parent / "tools" / "build_executable.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("albummaker.print_album", source)
+
 
 class GuiCommandTests(unittest.TestCase):
     def setUp(self):
@@ -445,6 +452,34 @@ class GuiCommandTests(unittest.TestCase):
             read_trip_list(self.library)[0].options[-3:],
             ["--date-range", "2024-05-01", "2024-05-03"],
         )
+
+    def test_print_album_command_uses_the_selected_trip_template_and_build_options(self):
+        self.settings["library"]["template"] = "journal"
+        self.settings["build"].update({"no_dedupe": True, "no_gpx": True})
+        output = str(self.root / "Print album")
+        command = print_album_command("python", self.trip, output, self.settings, "Europe/Brussels", "9")
+
+        from albummaker.print_album import build_parser
+        args = build_parser().parse_args(command[command.index("album") + 1:])
+        self.assertEqual(args.input, self.trip)
+        self.assertEqual(args.output, Path(output))
+        self.assertEqual(args.template, "journal")
+        self.assertEqual(args.timezone, "Europe/Brussels")
+        self.assertEqual(args.blurb_spine_width_pt, 9.0)
+        self.assertEqual(args.date_range[0].strftime("%Y-%m-%d"), "2024-05-01")
+        self.assertIn("--no-dedupe", command)
+        self.assertIn("--no-gpx", command)
+
+    def test_print_album_command_rejects_conflicting_trip_timezone(self):
+        self.settings["build"]["tz_offset"] = "2"
+        with self.assertRaisesRegex(ValueError, "either the trip's time zone"):
+            print_album_command("python", self.trip, str(self.root / "out"), self.settings,
+                                "Europe/Brussels")
+
+    def test_print_album_command_rejects_invalid_blurb_spine_width(self):
+        with self.assertRaisesRegex(ValueError, "positive number"):
+            print_album_command("python", self.trip, str(self.root / "out"), self.settings,
+                                spine_width="-1")
 
     def test_date_range_appends_to_per_trip_timezone(self):
         timezone_library = write_library_file(
@@ -766,7 +801,8 @@ class MainWindowTests(unittest.TestCase):
                     if item is not None and isinstance(item.widget(), QLabel) and item.widget().text():
                         labels.add(item.widget().text())
         labels |= {"Refresh offline assets", "Hide activity", "Stop server", "Stop task",
-                   "Create static site", "Open trip site", "Open editing link (private)"}
+                   "Create static site", "Export print album", "Save album to", "Blurb spine width (pt)",
+                   "Open trip site", "Open editing link (private)"}
         labels |= {window.options_tabs.tabText(i) for i in range(window.options_tabs.count())}
         missing = sorted(label for label in labels
                          if label.replace("&", "").replace("\u2026", "&hellip;") not in text
@@ -880,6 +916,22 @@ class MainWindowTests(unittest.TestCase):
                                                            (QComboBox, QAbstractSpinBox)):
                     missing.append(f"QLineEdit {widget.placeholderText()}")
         self.assertEqual(missing, [])
+
+    def test_print_album_workflow_requires_one_trip_and_shows_spine_input(self):
+        window = self.make_window()
+        with tempfile.TemporaryDirectory() as tmp:
+            window._add_trip_item(tmp)
+            window._update_trip_count()
+            window.album_radio.setChecked(True)
+            window.output_dir.setText(str(Path(tmp) / "print"))
+            self.assertFalse(window.run_button.isEnabled())
+            window.trip_table.selectRow(0)
+            self.assertTrue(window.run_button.isEnabled())
+            self.assertFalse(window.output_row.isHidden())
+            self.assertFalse(window.blurb_row.isHidden())
+            self.assertEqual(window.output_label.text(), "Save album to")
+            self.assertEqual(window.blurb_spine_width.placeholderText(),
+                             "Optional; use Blurb's cover calculator")
 
 
     def test_trip_rows_hold_plain_text_and_no_per_row_widgets(self):

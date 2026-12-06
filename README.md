@@ -97,6 +97,9 @@ python album_gui.py
 # Give the site another look (see "Templates" below):
 python generate_site.py -i /path/to/your/photos -o site --template journal
 
+# Export favourites as print pages and a Blurb PDF interior:
+python -m albummaker album -i /path/to/your/photos -o print-album --template journal
+
 # Which version is this? (works with every script):
 python album_server.py --version
 ```
@@ -128,14 +131,67 @@ typical workflow is to curate in the live server, then run
 `generate_site.py` to produce the version you share.
 
 The same programs are also available as one command, `python -m albummaker`
-(`serve`, `build`, `gui`, `install-ffmpeg`); see [Other ways to run it](#2d-other-ways-to-run-it).
+(`serve`, `build`, `album`, `gui`, `install-ffmpeg`); see [Other ways to run it](#2d-other-ways-to-run-it).
+
+### Print a photo album
+
+After marking the trip's favourite photos and choosing its cover in the live
+server, export the album from the same photos folder:
+
+```bash
+python -m albummaker album -i "/path/to/your/photos" -o print-album --template journal
+```
+
+In the desktop app, select one trip row, choose **Export a print album**, and
+select an empty output folder. Its print design follows the **Site template**
+setting.
+
+The export uses `trip_content.json` without changing it. It includes visible
+favourite photos and their captions, day titles and descriptions, route maps
+from GPS/GPX data, a selected-photo front cover and a matching back cover.
+The print design follows the chosen site theme: `classic`, `journal`,
+`scrapbook` or `cinema`.
+
+The supported Belgium-facing workflows are Smartphoto and Albelli's online
+editors (JPG/PNG pages), plus Blurb's print-ready PDF service, which ships to
+Belgium. Their PDF and image-page workflows are intentionally separate.
+
+The output contains:
+
+* `pages/`: landscape JPG pages at 300 DPI, ready to place one-by-one in the
+  Smartphoto or Albelli online editor. Those editors accept JPG/PNG pages,
+  not a PDF book upload; choose a landscape product and review the editor's
+  crop/bleed preview before ordering. The pages are generic 10×8-inch images,
+  not a claim that every vendor's product has that exact trim size.
+* `blurb-interior.pdf`: single-page PDF interior pages for Blurb Standard
+  Landscape 10×8-inch softcover, with the verified 693×594 pt page size
+  including bleed. If needed, lined notes pages bring the interior to Blurb's
+  20-page minimum. Blurb requires a separate wrap-cover PDF, and its spine
+  width varies with the final page count. The first export reports the page
+  count; use Blurb's cover calculator for that count, then export to a new
+  empty folder with `--blurb-spine-width-pt WIDTH` to generate
+  `blurb-cover.pdf`. Do not guess the spine width.
+* `covers/front.jpg`, `covers/back.jpg` and `EXPORT-INFO.txt`.
+
+For example:
+
+```bash
+python -m albummaker album -i "/path/to/your/photos" -o print-album-blurb \
+  --template scrapbook --blurb-spine-width-pt 9
+```
+
+The width above is only an example: enter the exact point value returned by
+Blurb's cover calculator for the exported page count. The official vendor
+guidance is available from [Smartphoto support](https://www.smartphoto.be/en/faq),
+[Albelli Belgium](https://www.albelli.be/) and
+[Blurb PDF help](https://support.blurb.com/).
 
 <details>
 <summary><b>Desktop App Instructions & Download Guide</b></summary>
 
 The optional desktop app provides a resizable interface for managing a
 trip library, choosing the site template, starting the live server,
-generating static sites, and watching progress and HTTP requests. A
+generating static sites or exporting a selected trip's print album, and watching progress and HTTP requests. A
 *Please wait* window stays in front while a server or site is being prepared,
 and a big *Your trips are ready!* (or *problem*) window tells you when it is
 done. Every control is explained in its **Help** window.
@@ -274,6 +330,7 @@ Gather several trips on one page; both scripts take it. `generate_site.py` build
 ```bash
 python -m albummaker serve -i /path/to/photos      # = album_server.py
 python -m albummaker build -i /path/to/photos -o site   # = generate_site.py
+python -m albummaker album -i /path/to/photos -o print-album
 python -m albummaker gui                            # the desktop app
 python -m albummaker install-ffmpeg                 # winget / Homebrew
 python -m albummaker --version

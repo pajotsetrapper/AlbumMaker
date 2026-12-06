@@ -1,0 +1,827 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright (c) 2026 Pieter Remi Coppens
+"""Export a curated trip as print-oriented page images and PDFs."""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import math
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+from PIL import Image, ImageCms, ImageDraw, ImageFont
+
+from . import __version__
+from .cli import add_content_arg, add_date_check_args, add_location_args, add_timezone_arg, resolve_date_range
+from .content import ContentFileError, default_content, day_text, parse_content_file, photo_entry
+from .content import resolve_content_path, trip_subtitle, trip_title
+from .imaging import LANCZOS, open_upright
+from .locations import describe_days, localize_items, locate_items
+from .model import DayGroup, MediaItem
+from .render import trip_cover_item
+from .scan import apply_date_check, group_by_day
+from .server import build_index
+from .site_templates import template_arg, template_names
+from .util import read_resource, setup_console_output
+
+DPI = 300
+BLURB_PAGE_POINTS = (693, 594)
+BLURB_TRIM_POINTS = (684, 576)
+BLURB_BLEED_POINTS = 9
+PAGE_IMAGE_INCHES = (10, 8)
+
+
+@dataclass(frozen=True)
+class PrintStyle:
+    paper: str
+    ink: str
+    muted: str
+    accent: str
+    panel: str
+    map_land: str
+    route: str
+
+
+STYLES = {
+    "classic": PrintStyle("#12202d", "#263342", "#78818a", "#c89b5b",
+                          "#f2eadc", "#d9d2c3", "#b8664c"),
+    "journal": PrintStyle("#f4f0e7", "#263e39", "#66736d", "#bf7056",
+                          "#fffdf7", "#d9ded3", "#ba684e"),
+    "scrapbook": PrintStyle("#e7d8bd", "#483c31", "#827361", "#b9513c",
+                            "#fff8e9", "#d2c19e", "#a84839"),
+    "cinema": PrintStyle("#151a1c", "#f5f0e7", "#b1b8b5", "#e0ae61",
+                         "#242b2c", "#394241", "#e0ae61"),
+}
+
+_WORLD_LAND = json.loads(read_resource("static", "world_land.json"))
+_FONT_CACHE = {}
+_SRGB_ICC = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+
+
+def _font(size: int, bold: bool = False, serif: bool = False):
+    key = size, bold, serif
+    if key not in _FONT_CACHE:
+        names = []
+        if os.name == "nt":
+            names.append(r"C:\Windows\Fonts\georgiab.ttf" if serif and bold else
+                         r"C:\Windows\Fonts\georgia.ttf" if serif else
+                         r"C:\Windows\Fonts\arialbd.ttf" if bold else
+                         r"C:\Windows\Fonts\arial.ttf")
+        elif sys.platform == "darwin":
+            names.append("/System/Library/Fonts/Supplemental/Georgia Bold.ttf" if serif and bold else
+                         "/System/Library/Fonts/Supplemental/Georgia.ttf" if serif else
+                         "/System/Library/Fonts/Supplemental/Arial Bold.ttf" if bold else
+                         "/System/Library/Fonts/Supplemental/Arial.ttf")
+        names.extend([
+            "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf" if serif and bold else
+            "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf" if serif else
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "DejaVuSerif-Bold.ttf" if serif and bold else
+            "DejaVuSerif.ttf" if serif else
+            "DejaVuSans-Bold.ttf" if bold else
+            "DejaVuSans.ttf",
+        ])
+        for name in names:
+            try:
+                _FONT_CACHE[key] = ImageFont.truetype(name, size)
+                break
+            except OSError:
+                continue
+        else:
+            _FONT_CACHE[key] = ImageFont.load_default()
+    return _FONT_CACHE[key]
+
+
+def _measure(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont) -> int:
+    return int(draw.textlength(text, font=font))
+
+
+def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, width: int) -> list:
+    lines = []
+    for paragraph in text.splitlines() or [""]:
+        if not paragraph.strip():
+            lines.append("")
+            continue
+        line = ""
+        for word in paragraph.split():
+            candidate = f"{line} {word}".strip()
+            if line and _measure(draw, candidate, font) > width:
+                lines.append(line)
+                line = word
+            else:
+                line = candidate
+        if line:
+            lines.append(line)
+    return lines
+
+
+def _rounded(draw, box, radius, fill, outline=None, width=1):
+    draw.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=width)
+
+
+def _fit_crop(source: Image.Image, size: tuple[int, int]) -> Image.Image:
+    width, height = size
+    ratio = max(width / source.width, height / source.height)
+    scaled = source.resize((max(width, round(source.width * ratio)),
+                            max(height, round(source.height * ratio))), LANCZOS)
+    left = (scaled.width - width) // 2
+    top = (scaled.height - height) // 2
+    cropped = scaled.crop((left, top, left + width, top + height))
+    scaled.close()
+    return cropped
+
+
+def _photo_image(item: MediaItem, size: tuple[int, int]) -> Image.Image:
+    img, _ = open_upright(item.path, draft_to=max(size))
+    try:
+        profile = img.info.get("icc_profile")
+        if isinstance(profile, bytes):
+            try:
+                converted = ImageCms.profileToProfile(
+                    img, ImageCms.ImageCmsProfile(io.BytesIO(profile)),
+                    ImageCms.createProfile("sRGB"), outputMode="RGB"
+                )
+            except ImageCms.PyCMSError as exc:
+                raise ValueError(f"Could not convert the colour profile in {item.path}: {exc}") from exc
+            img.close()
+            img = converted
+        result = _fit_crop(img, size)
+        return result
+    finally:
+        img.close()
+
+
+def _map_points(days: list[DayGroup]) -> tuple[list, list]:
+    tracks, photos = [], []
+    for day in days:
+        for stretch in day.track:
+            if len(stretch) >= 2:
+                tracks.append([(float(lat), float(lon)) for lat, lon in stretch])
+        route = [(float(item.lat), float(item.lon)) for item in day.items
+                 if item.has_gps and not item.dt_is_fallback]
+        if len(route) >= 2:
+            tracks.append(route)
+        photos.extend((float(item.lat), float(item.lon)) for item in day.items if item.has_gps)
+    return tracks, photos
+
+
+def _draw_map(draw: ImageDraw.ImageDraw, box: tuple, days: list[DayGroup], style: PrintStyle) -> None:
+    left, top, right, bottom = box
+    draw.rounded_rectangle(box, radius=max(8, (right - left) // 35), fill=style.panel)
+    tracks, photo_points = _map_points(days)
+    all_points = photo_points + [point for track in tracks for point in track]
+    if not all_points:
+        draw.text((left + 24, (top + bottom) // 2), "No location data for this map",
+                  font=_font(max(18, (right - left) // 35)), fill=style.muted)
+        return
+
+    center_lon = sum(lon for _, lon in all_points) / len(all_points)
+
+    def project(lat, lon):
+        lon = center_lon + (lon - center_lon + 180) % 360 - 180
+        return lon * math.cos(math.radians(sum(lat for lat, _ in all_points) / len(all_points))), lat
+
+    projected = [project(*point) for point in all_points]
+    xs, ys = [p[0] for p in projected], [p[1] for p in projected]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    dx, dy = max_x - min_x, max_y - min_y
+    pad_x = max(dx * 0.13, 0.03)
+    pad_y = max(dy * 0.13, 0.03)
+    min_x, max_x = min_x - pad_x, max_x + pad_x
+    min_y, max_y = min_y - pad_y, max_y + pad_y
+    inner = (left + 18, top + 18, right - 18, bottom - 18)
+    iw, ih = inner[2] - inner[0], inner[3] - inner[1]
+    scale = min(iw / (max_x - min_x), ih / (max_y - min_y))
+    xoff = inner[0] + (iw - (max_x - min_x) * scale) / 2
+    yoff = inner[1] + (ih - (max_y - min_y) * scale) / 2
+
+    def xy(lat, lon):
+        x, y = project(lat, lon)
+        return xoff + (x - min_x) * scale, inner[3] - ((y - min_y) * scale + (ih - (max_y - min_y) * scale) / 2)
+
+    threshold = max((max_x - min_x), (max_y - min_y)) * 0.18
+    for polygon in _WORLD_LAND:
+        points = []
+        for i in range(0, len(polygon) - 1, 2):
+            lon, lat = polygon[i] / 10, polygon[i + 1] / 10
+            x, y = project(lat, lon)
+            if min_x - threshold <= x <= max_x + threshold and min_y - threshold <= y <= max_y + threshold:
+                points.append(xy(lat, lon))
+            else:
+                if len(points) > 1:
+                    draw.line(points, fill=style.map_land, width=max(2, iw // 900))
+                points = []
+        if len(points) > 1:
+            draw.line(points, fill=style.map_land, width=max(2, iw // 900))
+
+    for track in tracks:
+        points = [xy(lat, lon) for lat, lon in track]
+        if len(points) > 1:
+            draw.line(points, fill=style.route, width=max(4, iw // 220), joint="curve")
+    for lat, lon in photo_points:
+        x, y = xy(lat, lon)
+        radius = max(5, iw // 150)
+        draw.ellipse((x - radius, y - radius, x + radius, y + radius),
+                     fill=style.accent, outline=style.panel, width=max(2, radius // 3))
+
+
+def _draw_image_card(canvas: Image.Image, item: MediaItem, box: tuple, style: PrintStyle,
+                     caption: str, theme: str) -> str:
+    draw = ImageDraw.Draw(canvas)
+    x1, y1, x2, y2 = box
+    pad = max(12, canvas.width // 120)
+    caption_h = max(130, canvas.height // 9)
+    _rounded(draw, box, max(8, pad // 2), style.panel)
+    image_box = (x1 + pad, y1 + pad, x2 - pad, y2 - caption_h)
+    with _photo_image(item, (image_box[2] - image_box[0], image_box[3] - image_box[1])) as photo:
+        canvas.paste(photo, (image_box[0], image_box[1]))
+    if theme == "scrapbook":
+        tape_w = max(60, canvas.width // 12)
+        draw.rectangle((x1 + pad * 2, y1 + pad, x1 + pad * 2 + tape_w, y1 + pad * 2),
+                       fill="#e1c991")
+    caption_font = _font(max(18, canvas.width // 75), serif=theme in ("classic", "journal"))
+    all_lines = _wrap(draw, caption, caption_font, x2 - x1 - pad * 4)
+    line_height = max(26, canvas.width // 60)
+    visible_lines = max(1, (caption_h - pad) // line_height)
+    lines = all_lines[:visible_lines]
+    remainder = "\n".join(all_lines[visible_lines:])
+    if remainder and lines:
+        lines[-1] = lines[-1].rstrip() + " …"
+    y = y2 - caption_h + pad // 2
+    for line in lines:
+        draw.text((x1 + pad * 2, y), line, font=caption_font, fill=style.ink)
+        y += line_height
+    return remainder
+
+
+def _caption(item: MediaItem, content: dict) -> str:
+    entry = photo_entry(content, item)
+    if entry["caption"]:
+        return entry["caption"]
+    if item.place:
+        return f"{item.place} · {item.dt.strftime('%H:%M')}"
+    return item.dt.strftime("%B %-d, %Y · %H:%M") if os.name != "nt" else item.dt.strftime("%B %#d, %Y · %H:%M")
+
+
+def _draw_header(draw, canvas, style, text: str, subtext: str = "") -> int:
+    margin = max(72, canvas.width // 18)
+    title_size = max(52, canvas.width // 24)
+    title_font = _font(title_size, bold=True, serif=True)
+    title_lines = _wrap(draw, text, title_font, canvas.width - margin * 2)
+    y = margin
+    for line in title_lines:
+        draw.text((margin, y), line, font=title_font, fill=style.ink)
+        y += title_size + max(14, title_size // 5)
+    if subtext:
+        sub_font = _font(max(22, canvas.width // 65))
+        for line in _wrap(draw, subtext, sub_font, canvas.width - margin * 2):
+            draw.text((margin, y), line, font=sub_font, fill=style.muted)
+            y += max(34, canvas.width // 45)
+    draw.line((margin, y + 18, canvas.width - margin, y + 18),
+              fill=style.accent, width=max(3, canvas.width // 500))
+    return y + 48
+
+
+def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description: str,
+                     page_number: int, style: PrintStyle) -> list[str]:
+    draw = ImageDraw.Draw(canvas)
+    date = "Date unknown" if day.is_unknown else day.date_obj.strftime("%A, %B %d, %Y")
+    cursor_y = _draw_header(draw, canvas, style, title, date)
+    margin = max(72, canvas.width // 18)
+    map_w = canvas.width // 3
+    map_box = (canvas.width - margin - map_w, cursor_y + 12,
+               canvas.width - margin, canvas.height - margin)
+    _draw_map(draw, map_box, [day], style)
+    text_w = map_box[0] - margin * 2
+    paragraphs = _wrap(draw, description or "A collection of moments from this day.",
+                       _font(max(23, canvas.width // 68)), text_w)
+    line_height = max(38, canvas.width // 48)
+    available = canvas.height - margin - cursor_y
+    max_lines = max(1, available // line_height)
+    page_lines, remaining = paragraphs[:max_lines], paragraphs[max_lines:]
+    y = cursor_y + 24
+    for line in page_lines:
+        if line:
+            draw.text((margin, y), line, font=_font(max(23, canvas.width // 68)),
+                      fill=style.ink)
+        y += line_height
+    draw.text((margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
+              font=_font(max(16, canvas.width // 100)), fill=style.muted)
+    return remaining
+
+
+def _draw_photo_note_page(canvas: Image.Image, item: MediaItem, caption: str,
+                          page_number: int, style: PrintStyle) -> list[str]:
+    draw = ImageDraw.Draw(canvas)
+    title = f"Photo note · {item.path.name}"
+    cursor_y = _draw_header(draw, canvas, style, title, "Caption continued from the photo page")
+    margin = max(72, canvas.width // 18)
+    font = _font(max(23, canvas.width // 68))
+    line_height = max(38, canvas.width // 48)
+    lines = _wrap(draw, caption, font, canvas.width - margin * 2)
+    available = canvas.height - margin - cursor_y
+    max_lines = max(1, available // line_height)
+    visible, remaining = lines[:max_lines], lines[max_lines:]
+    y = cursor_y + 24
+    for line in visible:
+        draw.text((margin, y), line, font=font, fill=style.ink)
+        y += line_height
+    draw.text((margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
+              font=_font(max(16, canvas.width // 100)), fill=style.muted)
+    return remaining
+
+
+def _draw_title_page(canvas: Image.Image, title: str, subtitle: str, days: list[DayGroup],
+                     style: PrintStyle, favourite_count: int) -> None:
+    draw = ImageDraw.Draw(canvas)
+    margin = max(72, canvas.width // 18)
+    draw.rectangle((0, 0, canvas.width, canvas.height), fill=style.paper)
+    title_font = _font(max(62, canvas.width // 22), bold=True, serif=True)
+    title_lines = _wrap(draw, title, title_font, canvas.width - margin * 2)
+    y = margin
+    for line in title_lines:
+        draw.text((margin, y), line, font=title_font, fill=style.ink)
+        y += max(72, canvas.width // 20)
+    if subtitle:
+        draw.text((margin, y + 12), subtitle[:200], font=_font(max(25, canvas.width // 70)),
+                  fill=style.muted)
+    map_top = max(y + 90, canvas.height // 3)
+    _draw_map(draw, (margin, map_top, canvas.width - margin, canvas.height - margin),
+              days, style)
+    draw.text((margin, canvas.height - margin // 2),
+              f"{favourite_count} favourite photos · {len([d for d in days if not d.is_unknown])} days",
+              font=_font(max(18, canvas.width // 95)), fill=style.muted)
+
+
+def _cover_canvas(size: tuple[int, int], item: Optional[MediaItem], title: str,
+                  subtitle: str, style: PrintStyle, front: bool, selected_count: int) -> Image.Image:
+    canvas = Image.new("RGB", size, style.paper)
+    if item is not None:
+        with _photo_image(item, size) as photo:
+            canvas.paste(photo)
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    if front:
+        veil_h = size[1] // 2
+        draw.rectangle((0, size[1] - veil_h, size[0], size[1]), fill=(0, 0, 0, 142))
+        y = size[1] - veil_h + size[1] // 12
+        title_size = max(38, size[0] // 16)
+        available_h = size[1] - size[1] // 2 - size[1] // 5
+        while title_size > 38:
+            title_font = _font(title_size, True, True)
+            lines = _wrap(draw, title, title_font, size[0] - size[0] // 7)
+            if len(lines) * title_size * 1.2 <= available_h:
+                break
+            title_size = max(38, title_size - 10)
+        title_font = _font(title_size, True, True)
+        lines = _wrap(draw, title, title_font, size[0] - size[0] // 7)
+        for line in lines:
+            draw.text((size[0] // 14, y), line, font=title_font,
+                      fill="#ffffff")
+            y += int(title_size * 1.2)
+        if subtitle:
+            subtitle_font = _font(max(24, size[0] // 55))
+            for line in _wrap(draw, subtitle, subtitle_font, size[0] - size[0] // 7):
+                draw.text((size[0] // 14, y + 8), line,
+                          font=subtitle_font, fill="#f3eee6")
+                y += max(30, size[0] // 45)
+        draw.rectangle((size[0] // 14, size[1] - size[1] // 20,
+                        size[0] // 3, size[1] - size[1] // 20 + max(5, size[0] // 500)),
+                       fill=style.accent)
+    else:
+        draw.rectangle((0, 0, size[0], size[1]), fill=(0, 0, 0, 76))
+        x, y = size[0] // 12, size[1] // 8
+        draw.rounded_rectangle((x, y, size[0] - x, size[1] - y),
+                               radius=size[0] // 40, fill=(255, 255, 255, 222))
+        title_size = max(24, size[0] // 35)
+        while title_size > 24:
+            title_font = _font(title_size, True, True)
+            title_lines = _wrap(draw, title, title_font, size[0] - x * 4)
+            if len(title_lines) <= 3:
+                break
+            title_size = max(24, title_size - 10)
+        title_font = _font(title_size, True, True)
+        title_lines = _wrap(draw, title, title_font, size[0] - x * 4)
+        title_y = y * 2
+        for line in title_lines:
+            draw.text((x * 2, title_y), line, font=title_font, fill=style.ink)
+            title_y += max(30, title_size + title_size // 5)
+        note = f"{selected_count} favourite moments"
+        draw.text((x * 2, max(title_y, y * 2 + size[1] // 12)), note,
+                  font=_font(max(20, size[0] // 65)), fill=style.muted)
+        draw.text((x * 2, size[1] - y * 2), "AlbumMaker",
+                  font=_font(max(18, size[0] // 90)), fill=style.muted)
+    return canvas
+
+
+def _page_dimensions(dpi: int, points: tuple[float, float]) -> tuple[int, int]:
+    return round(points[0] / 72 * dpi), round(points[1] / 72 * dpi)
+
+
+def _save_jpeg(image: Image.Image, path: Path, dpi: int = DPI) -> None:
+    image.save(path, "JPEG", quality=94, subsampling=0, optimize=True, dpi=(dpi, dpi),
+               icc_profile=_SRGB_ICC)
+
+
+def _write_image_pdf(path: Path, pages: list[tuple[Path, tuple[float, float]]]) -> None:
+    page_ids = [3 + i * 3 for i in range(len(pages))]
+    object_count = 2 + len(pages) * 3
+    kids = " ".join(f"{page_id} 0 R" for page_id in page_ids)
+    offsets = [0] * (object_count + 1)
+    temporary = path.with_name(path.name + ".tmp")
+
+    def write_object(file, object_id: int, payload: bytes) -> None:
+        offsets[object_id] = file.tell()
+        file.write(f"{object_id} 0 obj\n".encode("ascii"))
+        file.write(payload)
+        file.write(b"\nendobj\n")
+
+    try:
+        with temporary.open("wb") as output:
+            output.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+            write_object(output, 1, b"<< /Type /Catalog /Pages 2 0 R >>")
+            write_object(
+                output, 2,
+                f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode("ascii"),
+            )
+            for index, (image_path, points) in enumerate(pages):
+                page_id = page_ids[index]
+                image_id, stream_id = page_id + 1, page_id + 2
+                with Image.open(image_path) as image:
+                    width, height = image.size
+                write_object(
+                    output,
+                    page_id,
+                    (
+                        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {points[0]:g} {points[1]:g}] "
+                        f"/Resources << /XObject << /Im0 {image_id} 0 R >> >> "
+                        f"/Contents {stream_id} 0 R >>"
+                    ).encode("ascii"),
+                )
+                offsets[image_id] = output.tell()
+                output.write(f"{image_id} 0 obj\n".encode("ascii"))
+                output.write(
+                    f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} "
+                    f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode "
+                    f"/Length {image_path.stat().st_size} >>\nstream\n".encode("ascii")
+                )
+                with image_path.open("rb") as image_file:
+                    while True:
+                        chunk = image_file.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                output.write(b"\nendstream\nendobj\n")
+                content = f"q {points[0]:g} 0 0 {points[1]:g} 0 0 cm /Im0 Do Q".encode("ascii")
+                write_object(
+                    output,
+                    stream_id,
+                    f"<< /Length {len(content)} >>\nstream\n".encode("ascii")
+                    + content + b"\nendstream",
+                )
+            xref_offset = output.tell()
+            output.write(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode("ascii"))
+            for offset in offsets[1:]:
+                output.write(f"{offset:010d} 00000 n \n".encode("ascii"))
+            output.write(
+                f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n".encode(
+                    "ascii"
+                )
+            )
+        temporary.replace(path)
+    finally:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _draw_blurb_wrap(path: Path, spine_pt: float, front_item: Optional[MediaItem],
+                     back_item: Optional[MediaItem], title: str,
+                     subtitle: str, style: PrintStyle, dpi: int,
+                     favourite_count: int) -> None:
+    if not math.isfinite(spine_pt) or spine_pt <= 0:
+        raise ValueError("--blurb-spine-width-pt must be a positive number.")
+    trim_w, trim_h = BLURB_TRIM_POINTS
+    wrap_w = trim_w * 2 + spine_pt + BLURB_BLEED_POINTS * 2
+    wrap_h = trim_h + BLURB_BLEED_POINTS * 2
+    size = _page_dimensions(dpi, (wrap_w, wrap_h))
+    cover = Image.new("RGB", size, style.paper)
+    draw = ImageDraw.Draw(cover)
+    bleed = round(BLURB_BLEED_POINTS / 72 * dpi)
+    trim_pixels_w = round(trim_w / 72 * dpi)
+    trim_pixels_h = round(trim_h / 72 * dpi)
+    spine_pixels = round(spine_pt / 72 * dpi)
+    back = _cover_canvas((trim_pixels_w, trim_pixels_h), back_item, title, subtitle,
+                         style, False, favourite_count)
+    front = _cover_canvas((trim_pixels_w, trim_pixels_h), front_item, title, subtitle,
+                          style, True, favourite_count)
+    cover.paste(back, (bleed, bleed))
+    front_x = bleed + trim_pixels_w + spine_pixels
+    cover.paste(front, (front_x, bleed))
+    draw.rectangle((bleed + trim_pixels_w, bleed, front_x, bleed + trim_pixels_h),
+                   fill=style.paper)
+    spine_title = title[:48]
+    if spine_pixels > 36:
+        spine_font = _font(max(14, min(30, spine_pixels // 3)), True, True)
+        layer = Image.new("RGBA", (trim_pixels_h, spine_pixels), (0, 0, 0, 0))
+        layer_draw = ImageDraw.Draw(layer)
+        text_height = layer_draw.textbbox((0, 0), spine_title, font=spine_font)[3]
+        layer_draw.text((max(2, (trim_pixels_h - _measure(layer_draw, spine_title, spine_font)) // 2),
+                         max(1, (spine_pixels - text_height) // 2)),
+                        spine_title, font=spine_font, fill=style.ink)
+        layer = layer.rotate(90, expand=True)
+        cover.paste(layer, (bleed + trim_pixels_w, bleed), layer)
+        layer.close()
+    cover_path = path.with_suffix(".jpg")
+    _save_jpeg(cover, cover_path, dpi)
+    _write_image_pdf(path, [(cover_path, (wrap_w, wrap_h))])
+    cover_path.unlink()
+    back.close()
+    front.close()
+    cover.close()
+
+
+def export_album(args) -> tuple[int, int]:
+    input_dir = args.input.resolve()
+    output_dir = args.output.resolve()
+    if args.blurb_spine_width_pt is not None and (
+        not math.isfinite(args.blurb_spine_width_pt) or args.blurb_spine_width_pt <= 0
+    ):
+        raise ValueError("--blurb-spine-width-pt must be a positive number.")
+    if not input_dir.is_dir():
+        raise ValueError(f"Input folder not found: {input_dir}")
+    if output_dir == input_dir or input_dir in output_dir.parents:
+        raise ValueError("The output folder cannot be inside the photos folder.")
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise ValueError(f"Output folder is not empty: {output_dir}")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    content_path = resolve_content_path(args.content, input_dir)
+    content = parse_content_file(content_path) if content_path.exists() else default_content()
+    items = build_index(input_dir, args.tz_offset, dedupe=not args.no_dedupe,
+                        live_photos=not args.no_live_photos, timezone_name=args.timezone)
+    if not items:
+        raise ValueError("No supported photos or videos found.")
+    localize_items(items, args)
+    date_range = resolve_date_range(args, _ParserProxy())
+    if not args.no_date_check:
+        apply_date_check(items, date_range)
+    located = locate_items(items, args)
+    days = group_by_day(items)
+    describe_days(days, items, located, args)
+
+    favourites = {
+        item.rel: item for item in items
+        if item.media_type == "image"
+        and not photo_entry(content, item)["hidden"]
+        and photo_entry(content, item)["favorite"]
+    }
+    if not favourites:
+        raise ValueError("No visible favourite photos found. Mark photos as favourites, then export again.")
+    ordered_favourites = [item for day in days for item in day.items if item.rel in favourites]
+
+    selected_days = []
+    for day in days:
+        day_favourites = [item for item in day.items if item.rel in favourites]
+        title, description = day_text(content, day.date_key)
+        if day_favourites or description or title:
+            selected_days.append(day)
+    if not selected_days:
+        raise ValueError("No days contain visible favourites or day descriptions.")
+
+    style = STYLES[args.template]
+    pages_dir = output_dir / "pages"
+    covers_dir = output_dir / "covers"
+    pages_dir.mkdir()
+    covers_dir.mkdir()
+    title, subtitle = trip_title(content), trip_subtitle(content)
+    image_size = _page_dimensions(args.dpi, (PAGE_IMAGE_INCHES[0] * 72, PAGE_IMAGE_INCHES[1] * 72))
+    pdf_size = _page_dimensions(args.dpi, BLURB_PAGE_POINTS)
+    image_pages: list[Path] = []
+    blurb_pages: list[tuple[Path, tuple[float, float]]] = []
+
+    def save_page(drawer):
+        page_number = len(image_pages) + 1
+        path = pages_dir / f"page-{page_number:03d}.jpg"
+        image = Image.new("RGB", image_size, style.paper)
+        drawer(image, style)
+        _save_jpeg(image, path, args.dpi)
+        image.close()
+        image_pages.append(path)
+
+        pdf_path = pages_dir / f".pdf-page-{page_number:03d}.jpg"
+        pdf_image = Image.new("RGB", pdf_size, style.paper)
+        drawer(pdf_image, style)
+        _save_jpeg(pdf_image, pdf_path, args.dpi)
+        pdf_image.close()
+        blurb_pages.append((pdf_path, BLURB_PAGE_POINTS))
+
+    def title_drawer(canvas, palette):
+        _draw_title_page(canvas, title, subtitle, selected_days, palette, len(favourites))
+
+    save_page(title_drawer)
+    real_days = [day for day in selected_days if not day.is_unknown]
+    day_rank = {day.date_key: index for index, day in enumerate(real_days, 1)}
+    for day in selected_days:
+        day_title, description = day_text(content, day.date_key)
+        if not day_title:
+            day_title = "Unsorted" if day.is_unknown else f"Day {day_rank[day.date_key]}"
+        remaining = description
+        section_start = len(image_pages) + 1
+        while True:
+            current_page = len(image_pages) + 1
+
+            def story_drawer(canvas, palette, day=day, day_title=day_title,
+                             text=remaining, current_page=current_page):
+                continuation_title = day_title if current_page == section_start else f"{day_title} · continued"
+                remaining_lines = _draw_story_page(canvas, day, continuation_title, text,
+                                                   current_page, palette)
+                canvas.info["remaining-lines"] = remaining_lines
+
+            temp_result = []
+
+            def measured_story(canvas, palette, drawer=story_drawer):
+                drawer(canvas, palette)
+                if not temp_result:
+                    temp_result.extend(canvas.info.get("remaining-lines", []))
+
+            save_page(measured_story)
+            if not temp_result:
+                break
+            remaining = "\n".join(temp_result)
+
+        day_favourites = [item for item in day.items if item.rel in favourites]
+        for offset in range(0, len(day_favourites), 2):
+            group = day_favourites[offset:offset + 2]
+            caption_overflow = []
+            captured = [False]
+
+            def photos_drawer(canvas, palette, group=group, day_title=day_title, offset=offset):
+                draw = ImageDraw.Draw(canvas)
+                header_y = _draw_header(draw, canvas, palette, day_title,
+                                        f"Favourite moments · {offset + 1}–{offset + len(group)}")
+                margin = max(72, canvas.width // 18)
+                gap = max(24, canvas.width // 60)
+                top, bottom = header_y + gap, canvas.height - margin
+                card_w = (canvas.width - margin * 2 - gap) // len(group)
+                for i, item in enumerate(group):
+                    left = margin + i * (card_w + gap)
+                    remainder = _draw_image_card(canvas, item, (left, top, left + card_w, bottom),
+                                                 palette, _caption(item, content), args.template)
+                    if remainder and not captured[0]:
+                        caption_overflow.append((item, remainder))
+                captured[0] = True
+
+            save_page(photos_drawer)
+            for item, caption in caption_overflow:
+                remaining_caption = caption
+                while remaining_caption:
+                    carry = []
+                    note_captured = [False]
+                    note_page = len(image_pages) + 1
+
+                    def note_drawer(canvas, palette, item=item, text=remaining_caption,
+                                    note_page=note_page):
+                        lines = _draw_photo_note_page(canvas, item, text, note_page, palette)
+                        if not note_captured[0]:
+                            carry.extend(lines)
+                            note_captured[0] = True
+
+                    save_page(note_drawer)
+                    if not carry:
+                        break
+                    remaining_caption = "\n".join(carry)
+
+    designed_page_count = len(image_pages)
+    while len(image_pages) < 20 or len(image_pages) % 2:
+        page_number = len(image_pages) + 1
+
+        def notes_drawer(canvas, palette, page_number=page_number):
+            draw = ImageDraw.Draw(canvas)
+            cursor = _draw_header(draw, canvas, palette, "Travel notes", "A few blank lines for the details worth keeping")
+            margin = max(72, canvas.width // 18)
+            line_gap = max(48, canvas.height // 18)
+            for y in range(cursor + line_gap, canvas.height - margin, line_gap):
+                draw.line((margin, y, canvas.width - margin, y), fill=palette.map_land,
+                          width=max(2, canvas.width // 1200))
+            draw.text((margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
+                      font=_font(max(16, canvas.width // 100)), fill=palette.muted)
+
+        save_page(notes_drawer)
+
+    trip_cover = trip_cover_item(days, content)
+    if trip_cover is None or photo_entry(content, trip_cover)["hidden"]:
+        trip_cover = ordered_favourites[0]
+    back_cover = ordered_favourites[-1]
+    cover_size = _page_dimensions(args.dpi, (PAGE_IMAGE_INCHES[0] * 72, PAGE_IMAGE_INCHES[1] * 72))
+    front_path, back_path = covers_dir / "front.jpg", covers_dir / "back.jpg"
+    front = _cover_canvas(cover_size, trip_cover, title, subtitle, style, True, len(favourites))
+    back = _cover_canvas(cover_size, back_cover, title, subtitle, style, False, len(favourites))
+    _save_jpeg(front, front_path, args.dpi)
+    _save_jpeg(back, back_path, args.dpi)
+    front.close()
+    back.close()
+
+    interior_pdf_pages = [(path, BLURB_PAGE_POINTS) for path, _ in blurb_pages]
+    interior_pdf = output_dir / "blurb-interior.pdf"
+    _write_image_pdf(interior_pdf, interior_pdf_pages)
+    if args.blurb_spine_width_pt is not None:
+        if not math.isfinite(args.blurb_spine_width_pt) or args.blurb_spine_width_pt <= 0:
+            raise ValueError("--blurb-spine-width-pt must be a positive number.")
+        wrap_path = output_dir / "blurb-cover.pdf"
+        _draw_blurb_wrap(wrap_path, args.blurb_spine_width_pt, trip_cover, back_cover,
+                         title, subtitle, style, args.dpi, len(favourites))
+
+    for path, _ in blurb_pages:
+        path.unlink()
+    page_count = len(image_pages)
+    notes = [
+        "AlbumMaker print album export",
+        f"Trip: {title}",
+        f"Theme: {args.template}",
+        f"Visible favourite photos: {len(favourites)}",
+        f"Pages: {page_count}",
+        f"Lined notes pages added for Blurb's 20-page minimum: {page_count - designed_page_count}",
+        f"Page image resolution: {args.dpi} DPI; 10 x 8 inches.",
+        "pages/: high-resolution JPG interior pages for the Smartphoto or Albelli editor.",
+        "blurb-interior.pdf: single-page PDF interior; 693 x 594 pt per page (including bleed).",
+        "covers/front.jpg and covers/back.jpg: standalone cover artwork.",
+        "Page images are generic landscape pages: choose the corresponding landscape book size",
+        "in the vendor's editor and review its crop/bleed preview before ordering.",
+    ]
+    if args.blurb_spine_width_pt is None:
+        notes.extend([
+            "",
+            "Blurb's cover spine width changes with the final page count. Get the exact spine width",
+            "from Blurb's cover calculator for this page count, then rerun with",
+            "  --blurb-spine-width-pt WIDTH",
+            "to create blurb-cover.pdf. Do not upload a cover with a guessed spine width.",
+        ])
+    else:
+        notes.extend([
+            f"blurb-cover.pdf was generated using a spine width of {args.blurb_spine_width_pt:g} pt.",
+            "Confirm this exact value matches the Blurb cover calculator for the page count above.",
+        ])
+    notes.extend([
+        "",
+        "Smartphoto JPG/PNG editor guidance: https://www.smartphoto.be/en/faq",
+        "Albelli photo book guidance: https://www.albelli.be/",
+        "Blurb PDF guidance: https://support.blurb.com/",
+    ])
+    (output_dir / "EXPORT-INFO.txt").write_text("\n".join(notes) + "\n", encoding="utf-8")
+    return len(favourites), page_count
+
+
+class _ParserProxy:
+    def error(self, message):
+        raise ValueError(message)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Export a trip's visible favourite photos as themed print pages and a Blurb PDF interior."
+    )
+    parser.add_argument("--version", action="version", version=f"AlbumMaker {__version__}")
+    parser.add_argument("-i", "--input", type=Path, required=True, help="Folder containing the trip's media.")
+    parser.add_argument("-o", "--output", type=Path, default=Path("print-album"),
+                        help="New or empty folder for the exported album (default: print-album).")
+    add_content_arg(parser)
+    parser.add_argument("--template", type=template_arg, default="cinema",
+                        help=f"Print design theme ({', '.join(template_names())}; default: cinema).")
+    parser.add_argument("--blurb-spine-width-pt", type=float, default=None,
+                        help="Exact spine width from Blurb's cover calculator for this exported page count.")
+    parser.add_argument("--dpi", type=int, default=DPI, help="Raster output resolution (default: 300 DPI).")
+    parser.add_argument("--tz-offset", type=float, default=None, help="Fixed UTC offset for video timestamps.")
+    add_timezone_arg(parser)
+    parser.add_argument("--no-dedupe", action="store_true", help="Keep exact duplicate files.")
+    parser.add_argument("--no-live-photos", action="store_true", help="Do not pair Live Photo clips.")
+    add_date_check_args(parser)
+    add_location_args(parser)
+    return parser
+
+
+def main(argv=None):
+    setup_console_output()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.dpi < 150 or args.dpi > 600:
+        parser.error("--dpi must be between 150 and 600.")
+    if args.tz_offset is not None and args.timezone:
+        parser.error("--tz-offset and --timezone cannot be used together.")
+    try:
+        favourites, pages = export_album(args)
+    except (ContentFileError, Image.DecompressionBombError, OSError, ValueError) as exc:
+        parser.exit(1, f"AlbumMaker print album: {exc}\n")
+    print(f"-> exported {favourites} favourite photo(s) across {pages} pages to {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    main()

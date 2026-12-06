@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import math
 from pathlib import Path
 import sys
 from typing import Optional
@@ -186,6 +187,35 @@ def build_command(python: str, library_file: Path, output_dir: str, settings: di
     _append_value(args, "--large-thumb-size", build.get("large_thumb_size", "1600"))
     _append_value(args, "--workers", build.get("workers", ""))
     _append_bool(args, build.get("force", False), "--force")
+    return args
+
+
+def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: dict,
+                        timezone: str = "", spine_width: str = "") -> list[str]:
+    build = settings["build"]
+    _validate_common(build)
+    if timezone and str(build.get("tz_offset", "")).strip():
+        raise ValueError("Choose either the trip's time zone or a fixed video UTC offset, not both.")
+    date_range = _validate_date_range(build)
+    args = _command_prefix(python, "album") + [
+        "-i", str(expand_user(trip_dir)), "-o", str(expand_user(output_dir)),
+        "--template", settings["library"].get("template") or DEFAULT_TEMPLATE,
+    ]
+    options = dict(build)
+    if timezone:
+        options["tz_offset"] = ""
+        args.extend(("--timezone", timezone))
+    args.extend(_shared_options(options))
+    if date_range:
+        args.extend(("--date-range", *date_range))
+    if spine_width:
+        try:
+            width = float(spine_width.replace(",", "."))
+        except ValueError as exc:
+            raise ValueError("Blurb spine width must be a positive number of points.") from exc
+        if not math.isfinite(width) or width <= 0:
+            raise ValueError("Blurb spine width must be a positive number of points.")
+        args.extend(("--blurb-spine-width-pt", str(width)))
     return args
 
 

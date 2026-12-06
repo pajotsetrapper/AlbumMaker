@@ -15,11 +15,13 @@ from typing import Optional
 HEADINGS = {
     "server": "Preparing your trips\u2026",
     "build": "Creating your site\u2026",
+    "print album": "Creating your print album\u2026",
     "offline assets": "Getting ready\u2026",
 }
 FIRST_DETAIL = {
     "server": "Starting the server\u2026",
     "build": "Starting\u2026",
+    "print album": "Starting\u2026",
     "offline assets": "Downloading the map and font files (this is only needed once)\u2026",
 }
 # what the user is told to expect, under the progress bar
@@ -31,6 +33,9 @@ HINTS = {
     "build": ("Your photos are being resized and your pages are being made. For a large album "
               "this can take a few minutes.\n\nPlease keep AlbumMaker open. A message will "
               "appear here the moment your site is ready."),
+    "print album": ("Your favourite photos, maps and descriptions are being laid out for print. "
+                    "High-resolution pages can take a little while.\n\nPlease keep AlbumMaker open "
+                    "until the export finishes."),
     "offline assets": ("AlbumMaker downloads the map and font files once, so the server does "
                        "not need the internet for them afterwards. The server starts by itself "
                        "when this is done."),

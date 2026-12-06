@@ -124,6 +124,7 @@ from .commands import (
     build_command,
     ffmpeg_install_command,
     offline_assets_command,
+    print_album_command,
     server_command,
 )
 from .settings import (LoadedSettings, expand_user, SettingsError, default_settings, load_settings_or_recover,
@@ -384,8 +385,8 @@ def _signals_blocked(*widgets: QWidget):
 
 HELP_HTML = """
 <h2>AlbumMaker help</h2>
-<p>Follow the three steps in the main window: add trip folders, choose whether to run a live server
-or create a static site, then start. Your choices are saved automatically. Most people can use the
+<p>Follow the three steps in the main window: add trip folders, choose whether to run a live server,
+create a static site, or export a print album, then start. Your choices are saved automatically. Most people can use the
 defaults; less common settings are under <b>Options</b>. The General tab applies to both workflows;
 the Live server and Static site tabs apply only to their named workflow. The version number is shown
 under the app name and at the bottom of this window; please include it when reporting a problem
@@ -424,11 +425,21 @@ Its required setup is in Options &rarr; Live server.</li>
 <li><b>Static site:</b> creates a standalone website folder you can copy, share or publish.
 <b>Save site to</b> is the folder it is created in; <b>Browse&hellip;</b> chooses it. It does not
 need the live-server setup. Its maps need the site to be served over http(s); see the note below.</li>
+<li><b>Print album:</b> select exactly one trip row, choose an empty output folder, and export its
+visible favourite photos, captions, day descriptions, route maps and covers. The album uses the
+selected <b>Site template</b> as its print theme. JPG pages are for placing in Smartphoto/Albelli's
+editors; the Blurb interior PDF uses the verified 10×8-inch page geometry. Blurb needs a separate
+wrap-cover PDF whose spine width depends on page count, so its exact width must be entered from
+Blurb's cover calculator after the first export. <b>Save album to</b> is the new or empty output folder;
+<b>Browse&hellip;</b> chooses it. <b>Blurb spine width (pt)</b> is optional: enter the exact value
+from Blurb's cover calculator after the first export; use a new empty output folder for that export.
+Review the vendor crop/bleed preview before ordering.</li>
 </ul>
 
 <h3>Step 3: Run</h3>
 <ul>
-<li>The button says <b>Start live server</b> or <b>Create static site</b>, depending on Step 2. The text
+<li>The button says <b>Start live server</b>, <b>Create static site</b> or <b>Export print album</b>,
+depending on Step 2. The text
 next to it says what is still missing, if anything.</li>
 <li>As soon as you start, a <b>Please wait</b> window appears and stays in front until your trips are
 ready. It shows what is happening (and how far along it is, when that is known) and how long it has
@@ -1095,7 +1106,7 @@ class MainWindow(QMainWindow):
         title = _label("AlbumMaker")
         title.setFont(QFont(title.font().family(), 21, QFont.Weight.Bold))
         title_block.addWidget(title)
-        title_block.addWidget(_label("A simple way to turn your trips into a photo site.", "muted"))
+        title_block.addWidget(_label("A simple way to turn your trips into photo stories and print albums.", "muted"))
         version_label = _VersionLabel(f"Version {__version__}")
         version_label.setObjectName("muted")
         title_block.addWidget(version_label)
@@ -1264,9 +1275,12 @@ class MainWindow(QMainWindow):
         self.live_radio.setToolTip("Open and browse your trips in a web browser on this computer.")
         self.site_radio = QRadioButton("Create a static site")
         self.site_radio.setToolTip("Create a standalone website folder that you can share or copy.")
+        self.album_radio = QRadioButton("Export a print album")
+        self.album_radio.setToolTip("Export one selected trip's favourites as themed print pages and PDFs.")
         for radio, title, description in (
             (self.live_radio, "Live server", "Browse your trips now; keep AlbumMaker running."),
             (self.site_radio, "Static site", "Create a folder you can share or publish."),
+            (self.album_radio, "Print album", "Create print pages from one trip's favourites."),
         ):
             card = QFrame()
             card.setObjectName("workflowChoice")
@@ -1286,15 +1300,30 @@ class MainWindow(QMainWindow):
         output_layout = QHBoxLayout(self.output_row)
         output_layout.setContentsMargins(0, 0, 0, 0)
         self.output_dir = QLineEdit()
-        self.output_dir.setToolTip("Folder where the static site will be created.")
-        output_layout.addWidget(_label("Save site to"))
+        self.output_dir.setToolTip("New or empty folder where the export will be created.")
+        self.output_label = _label("Save site to")
+        output_layout.addWidget(self.output_label)
         output_layout.addWidget(self.output_dir, 1)
         browse_output = QPushButton("Browse…")
-        browse_output.setToolTip("Choose the folder where the static site will be created.")
+        browse_output.setToolTip("Choose the new or empty folder for this export.")
         browse_output.clicked.connect(self._browse_output)
         output_layout.addWidget(browse_output)
         layout.addWidget(self.output_row)
         self.output_row.setVisible(False)
+
+        self.blurb_row = QWidget()
+        blurb_layout = QHBoxLayout(self.blurb_row)
+        blurb_layout.setContentsMargins(0, 0, 0, 0)
+        self.blurb_spine_width = QLineEdit()
+        self.blurb_spine_width.setPlaceholderText("Optional; use Blurb's cover calculator")
+        self.blurb_spine_width.setValidator(QDoubleValidator(0, 1000, 3, self.blurb_spine_width))
+        self.blurb_spine_width.setToolTip(
+            "Optional exact spine width in points from Blurb's cover calculator for this export's page count."
+        )
+        blurb_layout.addWidget(_label("Blurb spine width (pt)"))
+        blurb_layout.addWidget(self.blurb_spine_width, 1)
+        layout.addWidget(self.blurb_row)
+        self.blurb_row.setVisible(False)
 
         self.site_map_note = _label(
             "Note: the maps in a static site only work when the site is opened through a web server "
@@ -1311,8 +1340,18 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.site_map_note)
         self.site_map_note.setVisible(False)
 
+        self.album_note = _label(
+            "Select exactly one trip row above. The export includes visible favourites and uses the "
+            "Site template setting for its print design.",
+            "muted",
+        )
+        self.album_note.setWordWrap(True)
+        layout.addWidget(self.album_note)
+        self.album_note.setVisible(False)
+
         self.live_radio.toggled.connect(self._update_workflow)
         self.site_radio.toggled.connect(self._update_workflow)
+        self.album_radio.toggled.connect(self._update_workflow)
         return panel
 
     def _build_run_panel(self) -> QWidget:
@@ -1787,6 +1826,7 @@ class MainWindow(QMainWindow):
 
     def _update_trip_selection(self) -> None:
         self.remove_trip_button.setEnabled(bool(self.trip_table.selectionModel().selectedRows()))
+        self._update_workflow()
 
     def _update_trip_count(self) -> None:
         count = self.trip_table.rowCount()
@@ -1866,8 +1906,13 @@ class MainWindow(QMainWindow):
 
     def _update_workflow(self, *_args) -> None:
         is_site = self.site_radio.isChecked()
-        self.output_row.setVisible(is_site)
+        is_album = self.album_radio.isChecked()
+        wants_output = is_site or is_album
+        self.output_row.setVisible(wants_output)
+        self.output_label.setText("Save album to" if is_album else "Save site to")
         self.site_map_note.setVisible(is_site)
+        self.album_note.setVisible(is_album)
+        self.blurb_row.setVisible(is_album)
 
         running = bool(
             self._process and self._process.state() != QProcess.ProcessState.NotRunning
@@ -1895,24 +1940,41 @@ class MainWindow(QMainWindow):
                 )
             elif self._process_kind == "build":
                 status = "Creating your site \u2013 please wait. It is not ready yet."
+            elif self._process_kind == "print album":
+                status = "Exporting your print album \u2013 please wait."
             else:
                 status = f"{_task_name(self._process_kind)} is in progress."
             self.workflow_status.setText(status)
             return
 
-        self._set_run_button(
-            "Create static site" if is_site else "Start live server",
-            "primary",
-            "Create the static site in the selected output folder."
-            if is_site else "Start the live trip server."
-        )
+        if is_album:
+            button_text = "Export print album"
+            button_tip = "Export one selected trip's favourites to the chosen folder."
+        elif is_site:
+            button_text = "Create static site"
+            button_tip = "Create the static site in the selected output folder."
+        else:
+            button_text = "Start live server"
+            button_tip = "Start the live trip server."
+        self._set_run_button(button_text, "primary", button_tip)
         has_trips = self.trip_table.rowCount() > 0
         if not has_trips:
             self.workflow_status.setText("Add a trip folder to get started.")
             self.run_button.setEnabled(False)
             return
 
-        if is_site:
+        if is_album:
+            selected = self.trip_table.selectionModel().selectedRows()
+            if len(selected) != 1:
+                self.workflow_status.setText("Select exactly one trip row for a print album.")
+                ready = False
+            elif not self.output_dir.text().strip():
+                self.workflow_status.setText("Choose where to save the print album.")
+                ready = False
+            else:
+                self.workflow_status.setText("Ready to export this trip's print album.")
+                ready = True
+        elif is_site:
             ready = bool(self.output_dir.text().strip())
             self.workflow_status.setText(
                 "Ready to create your site." if ready else "Choose where to save your site."
@@ -2291,7 +2353,9 @@ class MainWindow(QMainWindow):
         self._update_actions()
         # a server or a site takes a while to prepare: say so in front of everything. The
         # offline-assets download is only announced when it is part of starting the server.
-        if kind in ("server", "build") or (kind == "offline assets" and self._pending_server_start):
+        if kind in ("server", "build", "print album") or (
+            kind == "offline assets" and self._pending_server_start
+        ):
             self._show_preparing(kind)
         process.start(arguments[0], arguments[1:])
 
@@ -2339,8 +2403,36 @@ class MainWindow(QMainWindow):
             return
         self._launch("build", arguments)
 
+    def _export_print_album(self) -> None:
+        selected = self.trip_table.selectionModel().selectedRows()
+        if len(selected) != 1:
+            QMessageBox.warning(self, "Choose one trip", "Select exactly one trip row to export as a print album.")
+            return
+        output = self.output_dir.text().strip()
+        if not output:
+            QMessageBox.warning(self, "Choose an output folder", "Choose where to save the print album.")
+            return
+        row = selected[0].row()
+        trip_item = self.trip_table.item(row, 0)
+        timezone_item = self.trip_table.item(row, 1)
+        trip_path = Path(str(trip_item.data(Qt.ItemDataRole.UserRole)))
+        timezone = str(timezone_item.data(ZONE_ROLE) or "")
+        try:
+            if not self._save_from_ui():
+                raise SettingsError(f"Could not persist settings to {settings_path()}.")
+            arguments = print_album_command(
+                sys.executable, trip_path, output, self.settings, timezone=timezone,
+                spine_width=self.blurb_spine_width.text().strip(),
+            )
+        except (OSError, SettingsError, ValueError, KeyError) as exc:
+            QMessageBox.warning(self, "Cannot export print album", str(exc))
+            return
+        self._launch("print album", arguments)
+
     def _run_selected_workflow(self) -> None:
-        if self.site_radio.isChecked():
+        if self.album_radio.isChecked():
+            self._export_print_album()
+        elif self.site_radio.isChecked():
             self._build_site()
         else:
             self._start_server()
@@ -2401,6 +2493,7 @@ class MainWindow(QMainWindow):
         states = {
             "server": "Preparing trips…",
             "build": "Creating site…",
+            "print album": "Exporting print album…",
             "offline assets": "Downloading assets",
         }
         self.status_label.setText(states.get(kind, f"{_task_name(kind)} running"))
@@ -2468,11 +2561,13 @@ class MainWindow(QMainWindow):
         starting_server = resume_server and exit_code == 0 and self._offline_assets_ready()
         if not starting_server:
             self._hide_preparing()      # done, failed or cancelled; when the server is about to start it stays up
-            if not user_stopped and (kind in ("server", "build") or resume_server):
+            if not user_stopped and (kind in ("server", "build", "print album") or resume_server):
                 if exit_code != 0 or resume_server:
                     self._show_problem(kind, was_ready)
                 elif kind == "build":
                     self._show_build_done()
+                elif kind == "print album":
+                    self._show_print_album_done()
         if resume_server:
             if exit_code == 0 and self._offline_assets_ready():
                 self._append_log("Offline assets are ready; starting the live server.")
@@ -2559,12 +2654,37 @@ class MainWindow(QMainWindow):
              ("Close", None, None, True)],
             address=folder))
 
+    def _show_print_album_done(self) -> None:
+        folder = self.output_dir.text().strip()
+        if self.blurb_spine_width.text().strip():
+            message = (
+                "The themed pages, covers and Blurb interior and wrap-cover PDFs are saved in this folder. "
+                "Confirm the supplied spine width matches Blurb's cover calculator, and review the vendor's "
+                "crop preview before ordering."
+            )
+        else:
+            message = (
+                "The themed pages, covers and Blurb interior PDF are saved in this folder. "
+                "For a Blurb wrap cover, use its cover calculator for the exported page count, "
+                "then export again with the exact spine width to a new empty folder. "
+                "Review the vendor's crop preview before ordering."
+            )
+        self._present_result(ResultDialog(
+            self, True, "Your print album is ready!",
+            message,
+            [("Show album folder", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(folder)),
+              "serverLink", True),
+             ("Close", None, None, True)],
+            address=folder))
+
     def _show_problem(self, kind: str, was_ready: bool, detail: str = "") -> None:
         """A task did not finish: say so in front of everything, and say where to look."""
         if kind == "server":
             title = "The server stopped unexpectedly" if was_ready else "The server could not start"
         elif kind == "build":
             title = "The site could not be created completely"
+        elif kind == "print album":
+            title = "The print album could not be exported completely"
         else:
             title = "AlbumMaker could not get ready"
         if not detail:
