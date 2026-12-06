@@ -1,8 +1,25 @@
 # Best value first
 
-0. Translation: Translated interface text (both GUI and website). Add support for Dutch (Belgium), French and Spanish
+0. Print or PDF “photo book” view. A print stylesheet for scrapbook and journal that produces clean pages (one day per page, with map and story). People often want a physical or PDF keepsake, and the scrapbook look suits it. Check what online print services offer as options & tailor it to that. You probably want to support different sizes. The photo book needs to have a nice trip cover & back. Chapters per day, with the descriptions and contai, the pictures that have been favourited.
+    PDF fotoboeken:
+    - Nu: 
+    - https://www.fotoalbum.nl/fotoboek-maken/
+    - https://www.drukland.be/drukken/fotoboeken
+    - https://www.fotofabriek.nl/faq/bestellen-via-pdf-uploader/
+    - https://www.cewe.be/nl/cewe-fotoboeken/indesign.html
+    - 
 
-1. Print or PDF “photo book” view. A print stylesheet for scrapbook and journal that produces clean pages (one day per page, with map and story). People often want a physical or PDF keepsake, and the scrapbook look suits it. Check what online print services offer as options & tailor it to that. You probably want to support different sizes. The photo book needs to have a nice trip cover & back. Chapters per day, with the descriptions and contai, the pictures that have been favourited.
+        Waar je op moet letten bij een PDF-album
+
+        • Formaat en afloop (bleed): het exacte paginaformaat en de marges moeten kloppen met het gekozen boekformaat, anders vallen randen weg of ontstaan er witte randen.
+        • Resolutie en kleurprofiel: gebruik foto's met voldoende resolutie (meestal 300 dpi) en controleer of de aanbieder RGB of CMYK verwacht.
+        • Omslag apart of samen: bij sommige aanbieders lever je de kaft (inclusief rugbreedte) als apart bestand aan.
+        Als je wilt helpen kiezen, laat dan even weten:
+        • Waarmee heb je de PDF gemaakt (bijvoorbeeld Canva, InDesign of een ander programma)?
+        • Welk formaat en kaft heb je in gedachten (zoals harde kaft of vlakliggend)?
+        • Levering in België of ook in Nederland?
+
+1. Translation: Translated interface text (both GUI and website). Add support for Dutch (Belgium), French and Spanish
 
 2. Allow the browser to read the descriptions out loud, default language is the browser language, but let the user select the language from a selector in the website and persist that in the trip's json (and would be even better if language could be detected).
 

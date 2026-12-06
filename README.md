@@ -146,8 +146,10 @@ python -m albummaker album -i "/path/to/your/photos" -o print-album --template j
 For exports run from source, `npm ci` installs the VersaTiles renderer and its
 pinned Node.js 22 runtime. The packaged desktop app includes the same runtime.
 Map tiles are fetched from VersaTiles while exporting, so an internet
-connection is needed for maps with GPS data. The renderer is experimental;
-inspect the maps before ordering a printed album.
+connection is needed for maps with GPS data. Temporary network failures are
+retried, while persistent tile errors still stop the export rather than produce
+an incomplete map. The renderer is experimental; inspect the maps before
+ordering a printed album.
 
 In the desktop app, select one trip row, choose **Export a print album**, and
 select an empty output folder. Its print design follows the **Site template**
@@ -156,8 +158,9 @@ setting.
 The export uses `trip_content.json` without changing it. It includes visible
 favourite photos and their captions, day titles and descriptions, route maps
 from GPS/GPX data, a selected-photo front cover and a matching back cover.
-The print design follows the chosen site theme: `classic`, `journal`,
-`scrapbook` or `cinema`.
+Emoji in album text use the operating system's emoji font when available. The
+print design follows the chosen site theme: `classic`, `journal`, `scrapbook`
+or `cinema`.
 
 The supported Belgium-facing workflows are Smartphoto and Albelli's online
 editors (JPG/PNG pages), plus Blurb's print-ready PDF service, which ships to

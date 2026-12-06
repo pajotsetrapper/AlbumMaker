@@ -1,23 +1,16 @@
 import { createInterface } from "node:readline";
 import { writeFile } from "node:fs/promises";
 import { PNGMapRenderer } from "@versatiles/png-renderer";
+import { fetchWithRetry } from "./versatiles_fetch.mjs";
 
 const styleUrl = "https://tiles.versatiles.org/assets/styles/colorful/style.json";
 const userAgent = process.env.ALBUMMAKER_USER_AGENT ?? "AlbumMaker";
 
 async function serviceFetch(url) {
-  const response = await fetch(url, {
+  return fetchWithRetry(url, () => ({
     headers: { "user-agent": userAgent },
     signal: AbortSignal.timeout(30000),
-  });
-  if (!response.ok) {
-    const retryAfter = response.headers.get("retry-after");
-    const retryHint = response.status === 429 && retryAfter
-      ? ` Retry after ${retryAfter} seconds.`
-      : "";
-    throw new Error(`VersaTiles returned HTTP ${response.status}.${retryHint}`);
-  }
-  return response;
+  }));
 }
 
 const style = await (await serviceFetch(styleUrl)).json();

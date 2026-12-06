@@ -9,6 +9,7 @@ import io
 import math
 import os
 import sys
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -59,6 +60,7 @@ STYLES = {
 }
 
 _FONT_CACHE = {}
+_EMOJI_FONT_CACHE = {}
 _SRGB_ICC = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
 
 
@@ -97,8 +99,113 @@ def _font(size: int, bold: bool = False, serif: bool = False):
     return _FONT_CACHE[key]
 
 
+def _emoji_font(size: int):
+    if size not in _EMOJI_FONT_CACHE:
+        names = []
+        if os.name == "nt":
+            names.append(r"C:\Windows\Fonts\seguiemj.ttf")
+        elif sys.platform == "darwin":
+            names.append("/System/Library/Fonts/Apple Color Emoji.ttc")
+        names.extend([
+            "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+            "/usr/share/fonts/truetype/noto/NotoEmoji-Regular.ttf",
+        ])
+        for name in names:
+            try:
+                _EMOJI_FONT_CACHE[size] = ImageFont.truetype(name, size)
+                break
+            except OSError:
+                continue
+        else:
+            _EMOJI_FONT_CACHE[size] = None
+    return _EMOJI_FONT_CACHE[size]
+
+
+_EMOJI_CODEPOINT_RANGES = (
+    (0x1F000, 0x1FAFF),
+    (0x2600, 0x27BF),
+    (0x2300, 0x23FF),
+    (0x2B00, 0x2BFF),
+    (0x2194, 0x21AA),
+)
+_EMOJI_CODEPOINTS = {
+    0x00A9, 0x00AE, 0x203C, 0x2049, 0x2122, 0x2139, 0x3030, 0x303D,
+    0x3297, 0x3299,
+}
+
+
+def _grapheme_clusters(text: str):
+    index = 0
+    while index < len(text):
+        start = index
+        first = ord(text[index])
+        index += 1
+        if 0x1F1E6 <= first <= 0x1F1FF and index < len(text):
+            following = ord(text[index])
+            if 0x1F1E6 <= following <= 0x1F1FF:
+                index += 1
+        while index < len(text):
+            codepoint = ord(text[index])
+            if codepoint == 0x200D and index + 1 < len(text):
+                index += 2
+            elif (unicodedata.category(text[index]).startswith("M")
+                  or 0x1F3FB <= codepoint <= 0x1F3FF
+                  or 0xE0020 <= codepoint <= 0xE007F):
+                index += 1
+            else:
+                break
+        yield text[start:index]
+
+
+def _is_emoji_cluster(cluster: str) -> bool:
+    if "\ufe0e" in cluster:
+        return False
+    for character in cluster:
+        codepoint = ord(character)
+        if (codepoint in _EMOJI_CODEPOINTS
+                or any(start <= codepoint <= end for start, end in _EMOJI_CODEPOINT_RANGES)):
+            return True
+    return "\ufe0f" in cluster or "\u20e3" in cluster
+
+
+def _text_runs(text: str, font: ImageFont.ImageFont):
+    clusters = list(_grapheme_clusters(text))
+    if not any(_is_emoji_cluster(cluster) for cluster in clusters):
+        return [(text, font, False)] if text else []
+
+    emoji_font = _emoji_font(getattr(font, "size", 0))
+    if emoji_font is None:
+        return [(text, font, False)]
+
+    runs = []
+    for cluster in clusters:
+        use_emoji_font = _is_emoji_cluster(cluster)
+        run_font = emoji_font if use_emoji_font else font
+        if runs and runs[-1][1] is run_font:
+            runs[-1] = (runs[-1][0] + cluster, run_font, use_emoji_font)
+        else:
+            runs.append((cluster, run_font, use_emoji_font))
+    return runs
+
+
 def _measure(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont) -> int:
-    return int(draw.textlength(text, font=font))
+    return int(sum(draw.textlength(run, font=run_font)
+                   for run, run_font, _ in _text_runs(text, font)))
+
+
+def _draw_text(draw: ImageDraw.ImageDraw, xy: tuple, text: str,
+               font: ImageFont.ImageFont, **kwargs) -> None:
+    x, y = xy
+    base_ascent = font.getmetrics()[0]
+    for run, run_font, is_emoji in _text_runs(text, font):
+        run_kwargs = dict(kwargs)
+        if is_emoji:
+            run_kwargs["embedded_color"] = True
+            y_offset = base_ascent - run_font.getmetrics()[0]
+        else:
+            y_offset = 0
+        draw.text((x, y + y_offset), run, font=run_font, **run_kwargs)
+        x += draw.textlength(run, font=run_font)
 
 
 def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, width: int) -> list:
@@ -231,7 +338,7 @@ def _draw_image_card(canvas: Image.Image, item: MediaItem, box: tuple, style: Pr
         lines[-1] = lines[-1].rstrip() + " …"
     y = y2 - caption_h + pad // 2
     for line in lines:
-        draw.text((x1 + pad * 2, y), line, font=caption_font, fill=style.ink)
+        _draw_text(draw, (x1 + pad * 2, y), line, font=caption_font, fill=style.ink)
         y += line_height
     return remainder
 
@@ -252,12 +359,12 @@ def _draw_header(draw, canvas, style, text: str, subtext: str = "") -> int:
     title_lines = _wrap(draw, text, title_font, canvas.width - margin * 2)
     y = margin
     for line in title_lines:
-        draw.text((margin, y), line, font=title_font, fill=style.ink)
+        _draw_text(draw, (margin, y), line, font=title_font, fill=style.ink)
         y += title_size + max(14, title_size // 5)
     if subtext:
         sub_font = _font(max(22, canvas.width // 65))
         for line in _wrap(draw, subtext, sub_font, canvas.width - margin * 2):
-            draw.text((margin, y), line, font=sub_font, fill=style.muted)
+            _draw_text(draw, (margin, y), line, font=sub_font, fill=style.muted)
             y += max(34, canvas.width // 45)
     draw.line((margin, y + 18, canvas.width - margin, y + 18),
               fill=style.accent, width=max(3, canvas.width // 500))
@@ -285,11 +392,11 @@ def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description
     y = cursor_y + 24
     for line in page_lines:
         if line:
-            draw.text((margin, y), line, font=_font(max(23, canvas.width // 68)),
-                      fill=style.ink)
+            _draw_text(draw, (margin, y), line, font=_font(max(23, canvas.width // 68)),
+                       fill=style.ink)
         y += line_height
-    draw.text((margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
-              font=_font(max(16, canvas.width // 100)), fill=style.muted)
+    _draw_text(draw, (margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
+               font=_font(max(16, canvas.width // 100)), fill=style.muted)
     return remaining
 
 
@@ -307,10 +414,10 @@ def _draw_photo_note_page(canvas: Image.Image, item: MediaItem, caption: str,
     visible, remaining = lines[:max_lines], lines[max_lines:]
     y = cursor_y + 24
     for line in visible:
-        draw.text((margin, y), line, font=font, fill=style.ink)
+        _draw_text(draw, (margin, y), line, font=font, fill=style.ink)
         y += line_height
-    draw.text((margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
-              font=_font(max(16, canvas.width // 100)), fill=style.muted)
+    _draw_text(draw, (margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
+               font=_font(max(16, canvas.width // 100)), fill=style.muted)
     return remaining
 
 
@@ -324,20 +431,20 @@ def _draw_title_page(canvas: Image.Image, title: str, subtitle: str, days: list[
     title_lines = _wrap(draw, title, title_font, canvas.width - margin * 2)
     y = margin
     for line in title_lines:
-        draw.text((margin, y), line, font=title_font, fill=style.ink)
+        _draw_text(draw, (margin, y), line, font=title_font, fill=style.ink)
         y += max(72, canvas.width // 20)
     if subtitle:
         subtitle_font = _font(max(25, canvas.width // 70))
         subtitle_line_height = max(34, canvas.width // 45)
         for line in _wrap(draw, subtitle, subtitle_font, canvas.width - margin * 2):
-            draw.text((margin, y + 12), line, font=subtitle_font, fill=style.muted)
+            _draw_text(draw, (margin, y + 12), line, font=subtitle_font, fill=style.muted)
             y += subtitle_line_height
     map_top = max(y + 90, canvas.height // 3)
     _draw_map(canvas, (margin, map_top, canvas.width - margin, canvas.height - margin),
               days, style, renderer, dpi)
-    draw.text((margin, canvas.height - margin // 2),
-              f"{favourite_count} favourite photos · {len([d for d in days if not d.is_unknown])} days",
-              font=_font(max(18, canvas.width // 95)), fill=style.muted)
+    _draw_text(draw, (margin, canvas.height - margin // 2),
+               f"{favourite_count} favourite photos · {len([d for d in days if not d.is_unknown])} days",
+               font=_font(max(18, canvas.width // 95)), fill=style.muted)
 
 
 def _cover_canvas(size: tuple[int, int], item: Optional[MediaItem], title: str,
@@ -362,14 +469,14 @@ def _cover_canvas(size: tuple[int, int], item: Optional[MediaItem], title: str,
         title_font = _font(title_size, True, True)
         lines = _wrap(draw, title, title_font, size[0] - size[0] // 7)
         for line in lines:
-            draw.text((size[0] // 14, y), line, font=title_font,
-                      fill="#ffffff")
+            _draw_text(draw, (size[0] // 14, y), line, font=title_font,
+                       fill="#ffffff")
             y += int(title_size * 1.2)
         if subtitle:
             subtitle_font = _font(max(24, size[0] // 55))
             for line in _wrap(draw, subtitle, subtitle_font, size[0] - size[0] // 7):
-                draw.text((size[0] // 14, y + 8), line,
-                          font=subtitle_font, fill="#f3eee6")
+                _draw_text(draw, (size[0] // 14, y + 8), line,
+                           font=subtitle_font, fill="#f3eee6")
                 y += max(30, size[0] // 45)
         draw.rectangle((size[0] // 14, size[1] - size[1] // 20,
                         size[0] // 3, size[1] - size[1] // 20 + max(5, size[0] // 500)),
@@ -390,13 +497,13 @@ def _cover_canvas(size: tuple[int, int], item: Optional[MediaItem], title: str,
         title_lines = _wrap(draw, title, title_font, size[0] - x * 4)
         title_y = y * 2
         for line in title_lines:
-            draw.text((x * 2, title_y), line, font=title_font, fill=style.ink)
+            _draw_text(draw, (x * 2, title_y), line, font=title_font, fill=style.ink)
             title_y += max(30, title_size + title_size // 5)
         note = f"{selected_count} favourite moments"
-        draw.text((x * 2, max(title_y, y * 2 + size[1] // 12)), note,
-                  font=_font(max(20, size[0] // 65)), fill=style.muted)
-        draw.text((x * 2, size[1] - y * 2), "AlbumMaker",
-                  font=_font(max(18, size[0] // 90)), fill=style.muted)
+        _draw_text(draw, (x * 2, max(title_y, y * 2 + size[1] // 12)), note,
+                   font=_font(max(20, size[0] // 65)), fill=style.muted)
+        _draw_text(draw, (x * 2, size[1] - y * 2), "AlbumMaker",
+                   font=_font(max(18, size[0] // 90)), fill=style.muted)
     return canvas
 
 
@@ -513,9 +620,10 @@ def _draw_blurb_wrap(path: Path, spine_pt: float, front_item: Optional[MediaItem
         layer = Image.new("RGBA", (trim_pixels_h, spine_pixels), (0, 0, 0, 0))
         layer_draw = ImageDraw.Draw(layer)
         text_height = layer_draw.textbbox((0, 0), spine_title, font=spine_font)[3]
-        layer_draw.text((max(2, (trim_pixels_h - _measure(layer_draw, spine_title, spine_font)) // 2),
-                         max(1, (spine_pixels - text_height) // 2)),
-                        spine_title, font=spine_font, fill=style.ink)
+        _draw_text(layer_draw,
+                   (max(2, (trim_pixels_h - _measure(layer_draw, spine_title, spine_font)) // 2),
+                    max(1, (spine_pixels - text_height) // 2)),
+                   spine_title, font=spine_font, fill=style.ink)
         layer = layer.rotate(90, expand=True)
         cover.paste(layer, (bleed + trim_pixels_w, bleed), layer)
         layer.close()
@@ -703,8 +811,8 @@ def export_album(args) -> tuple[int, int]:
             for y in range(cursor + line_gap, canvas.height - margin, line_gap):
                 draw.line((margin, y, canvas.width - margin, y), fill=palette.map_land,
                           width=max(2, canvas.width // 1200))
-            draw.text((margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
-                      font=_font(max(16, canvas.width // 100)), fill=palette.muted)
+            _draw_text(draw, (margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
+                       font=_font(max(16, canvas.width // 100)), fill=palette.muted)
 
         save_page(notes_drawer)
 

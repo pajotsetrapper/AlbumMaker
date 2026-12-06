@@ -12,8 +12,11 @@ from albummaker.print_album import (
     BLURB_PAGE_POINTS,
     _SRGB_ICC,
     STYLES,
+    _draw_text,
     _draw_story_page,
     _draw_title_page,
+    _emoji_font,
+    _font,
     build_parser,
     export_album,
 )
@@ -105,6 +108,20 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
 
         self.assertIn("END_MARKER", " ".join(drawn_text))
         self.assertEqual(" ".join(drawn_text).count("subtitle"), 15)
+        canvas.close()
+
+    def test_emoji_text_uses_the_platform_color_emoji_font(self):
+        if _emoji_font(64) is None:
+            self.skipTest("No platform color emoji font is installed")
+        canvas = Image.new("RGB", (100, 100), "white")
+        _draw_text(ImageDraw.Draw(canvas), (0, 0), "🚗", _font(64), fill="#000000")
+
+        colors = canvas.getcolors(100 * 100)
+        colored_pixels = sum(
+            count for count, color in colors
+            if color[0] != color[1] or color[1] != color[2]
+        )
+        self.assertGreater(colored_pixels, 0)
         canvas.close()
 
     def test_story_page_continuations_keep_every_description_token(self):
