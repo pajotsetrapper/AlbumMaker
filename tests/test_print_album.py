@@ -21,6 +21,7 @@ from albummaker.print_album import (
     build_parser,
     export_album,
 )
+from albummaker.print_formats import album_format, fotofabriek_spine_width_mm
 from albummaker.versatiles import _map_view
 from tests.helpers import TempDirMixin, make_jpeg, write_json
 
@@ -84,6 +85,59 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertIn("Lined notes pages added for Blurb's 20-page minimum: 13", export_info)
         self.assertIn("© OpenStreetMap contributors", export_info)
         self.assertFalse(any(path.name.startswith(".pdf-page-") for path in (output / "pages").iterdir()))
+
+    def test_fotofabriek_exports_exact_a4_pdfs_and_uses_its_page_minimum(self):
+        root = self.make_tmp()
+        photos = root / "trip"
+        make_jpeg(photos / "first.jpg", "2024:05:01 09:00:00")
+        write_json(photos / "trip_content.json", {
+            "title": "Belgian Weekend",
+            "photos": {"first.jpg": {"favorite": True}},
+        })
+        output = root / "fotofabriek"
+        args = build_parser().parse_args([
+            "-i", str(photos), "-o", str(output), "--provider", "fotofabriek",
+            "--album-format", "a4-portrait", "--no-date-check", "--no-gpx",
+            "--no-places", "--dpi", "150",
+        ])
+
+        with patch("albummaker.print_album.VersaTilesRenderer"):
+            favourite_count, page_count = export_album(args)
+
+        self.assertEqual(favourite_count, 1)
+        self.assertEqual(page_count, 24)
+        interior = (output / "fotofabriek-interior.pdf").read_bytes()
+        self.assertIn(b"/Count 24", interior)
+        self.assertIn(b"/MediaBox [0 0 612.283 858.898]", interior)
+        cover = (output / "fotofabriek-cover.pdf").read_bytes()
+        cover_box = re.search(rb"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]", cover)
+        self.assertIsNotNone(cover_box)
+        self.assertAlmostEqual(float(cover_box.group(1)), 477 * 72 / 25.4, places=2)
+        self.assertAlmostEqual(float(cover_box.group(2)), 342 * 72 / 25.4, places=2)
+        self.assertTrue((output / "fotofabriek-cover.jpg").is_file())
+        self.assertFalse((output / "blurb-interior.pdf").exists())
+        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        self.assertIn("Hardcover A4 staand; 24 pages; standard spine width 6 mm", export_info)
+        self.assertIn("Fotofabriek PDF uploader", export_info)
+
+    def test_fotofabriek_formats_and_spine_widths_match_uploader_products(self):
+        dimensions = {
+            "a4-portrait": ((216, 303), (477, 342)),
+            "a4-landscape": ((303, 216), (646, 253)),
+            "a5-portrait": ((154, 216), (354, 255)),
+            "a5-landscape": ((216, 154), (478, 193)),
+            "21x21-square": ((216, 216), (478, 254)),
+            "30x30-square": ((306, 306), (654, 343)),
+        }
+        for key, expected in dimensions.items():
+            profile = album_format("fotofabriek", key)
+            self.assertEqual((profile.page_mm, profile.cover_mm), expected)
+        self.assertEqual(fotofabriek_spine_width_mm(24), 6)
+        self.assertEqual(fotofabriek_spine_width_mm(36), 7)
+        self.assertEqual(fotofabriek_spine_width_mm(200), 19)
+        for page_count in (22, 202, 25):
+            with self.assertRaises(ValueError):
+                fotofabriek_spine_width_mm(page_count)
 
     def test_print_themes_render_distinct_page_palettes(self):
         signatures = set()

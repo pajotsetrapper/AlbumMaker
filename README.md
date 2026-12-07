@@ -163,9 +163,11 @@ photos are scaled to fit without cropping or distorting their original aspect
 ratio. The print design follows the chosen site theme: `classic`, `journal`,
 `scrapbook` or `cinema`.
 
-The supported Belgium-facing workflows are Smartphoto and Albelli's online
-editors (JPG/PNG pages), plus Blurb's print-ready PDF service, which ships to
-Belgium. Their PDF and image-page workflows are intentionally separate.
+The supported workflows are Smartphoto and Albelli's online editors (JPG/PNG
+pages), Blurb's print-ready PDF service, and Fotofabriek's PDF uploader. In the
+desktop app, choose the print service and then a format offered by that service.
+Fotofabriek hardcover formats include A4/A5 portrait and landscape, plus 21×21
+and 30×30 cm square.
 
 The output contains:
 
@@ -182,6 +184,13 @@ The output contains:
   count; use Blurb's cover calculator for that count, then export to a new
   empty folder with `--blurb-spine-width-pt WIDTH` to generate
   `blurb-cover.pdf`. Do not guess the spine width.
+* `fotofabriek-interior.pdf` and `fotofabriek-cover.pdf`: Fotofabriek hardcover
+  PDF-uploader files in the selected format. The interior size includes its
+  3 mm bleed; the cover includes the uploader's bleed and hinge dimensions.
+  AlbumMaker adds pages to meet Fotofabriek's 24-page minimum and applies the
+  standard hardcover spine width for the final even page count (up to 200 pages).
+  Upload both PDFs for the same product and confirm the uploader preview before
+  ordering.
 * `covers/front.jpg`, `covers/back.jpg` and `EXPORT-INFO.txt`.
 
 For example:
@@ -195,7 +204,18 @@ The width above is only an example: enter the exact point value returned by
 Blurb's cover calculator for the exported page count. The official vendor
 guidance is available from [Smartphoto support](https://www.smartphoto.be/en/faq),
 [Albelli Belgium](https://www.albelli.be/) and
-[Blurb PDF help](https://support.blurb.com/).
+[Blurb PDF help](https://support.blurb.com/). To export a Fotofabriek hardcover
+in A4 portrait, for example, use:
+
+```bash
+python -m albummaker album -i "/path/to/your/photos" -o print-album-fotofabriek \
+  --provider fotofabriek --album-format a4-portrait --template journal
+```
+
+The other Fotofabriek format keys are `a4-landscape`, `a5-portrait`,
+`a5-landscape`, `21x21-square` and `30x30-square`. See
+[Fotofabriek's PDF-uploader guidance](https://www.fotofabriek.nl/faq/bestellen-via-pdf-uploader/)
+for its current requirements.
 
 <details>
 <summary><b>Desktop App Instructions & Download Guide</b></summary>

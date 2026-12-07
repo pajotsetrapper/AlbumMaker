@@ -131,6 +131,7 @@ from .settings import (LoadedSettings, expand_user, SettingsError, default_setti
                        prepare_metadata_cache, prepare_tile_cache, save_settings, settings_path,
                        validate_settings, write_library_file)
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES
+from ..print_formats import PROVIDERS, formats_for_provider
 from ..timezones import (known_timezones, remember_recent_zone, timezone_dropdown_groups,
                          timezone_label)
 from ..offline import VENDOR_DIR, vendor_ready
@@ -427,13 +428,14 @@ Its required setup is in Options &rarr; Live server.</li>
 need the live-server setup. Its maps need the site to be served over http(s); see the note below.</li>
 <li><b>Print album:</b> select exactly one trip row, choose an empty output folder, and export its
 visible favourite photos, captions, day descriptions, route maps and covers. The album uses the
-selected <b>Site template</b> as its print theme. JPG pages are for placing in Smartphoto/Albelli's
-editors; the Blurb interior PDF uses the verified 10×8-inch page geometry. Blurb needs a separate
-wrap-cover PDF whose spine width depends on page count, so its exact width must be entered from
-Blurb's cover calculator after the first export. <b>Save album to</b> is the new or empty output folder;
-<b>Browse&hellip;</b> chooses it. <b>Blurb spine width (pt)</b> is optional: enter the exact value
-from Blurb's cover calculator after the first export; use a new empty output folder for that export.
-Review the vendor crop/bleed preview before ordering.</li>
+selected <b>Site template</b> as its print theme. Choose a <b>Print service</b> and its supported
+<b>Album format</b>. Fotofabriek creates separate interior and cover PDFs for its hardcover formats
+and calculates the standard spine width from the page count. Blurb creates its 10×8-inch interior
+PDF; its wrap-cover PDF needs the exact spine width from Blurb's cover calculator after the first
+export. Enter that value under <b>Blurb spine width (pt)</b>. JPG pages remain generic landscape
+pages for the Smartphoto/Albelli editors.
+<b>Save album to</b> is the new or empty output folder; <b>Browse&hellip;</b> chooses it.
+Review the selected product and crop/bleed preview in the vendor uploader before ordering.</li>
 </ul>
 
 <h3>Step 3: Run</h3>
@@ -1311,6 +1313,28 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.output_row)
         self.output_row.setVisible(False)
 
+        self.album_format_row = QWidget()
+        album_format_layout = QHBoxLayout(self.album_format_row)
+        album_format_layout.setContentsMargins(0, 0, 0, 0)
+        self.album_provider_combo = QComboBox()
+        for provider, label in PROVIDERS:
+            self.album_provider_combo.addItem(label, provider)
+        self.album_provider_combo.setToolTip(
+            "Choose the PDF print service. Available album formats depend on this choice."
+        )
+        self.album_format_combo = QComboBox()
+        self.album_format_combo.setToolTip(
+            "Choose a PDF format supported by the selected print service."
+        )
+        album_format_layout.addWidget(_label("Print service"))
+        album_format_layout.addWidget(self.album_provider_combo, 1)
+        album_format_layout.addWidget(_label("Album format"))
+        album_format_layout.addWidget(self.album_format_combo, 1)
+        layout.addWidget(self.album_format_row)
+        self.album_format_row.setVisible(False)
+        self.album_provider_combo.currentIndexChanged.connect(self._album_provider_changed)
+        self.album_format_combo.currentIndexChanged.connect(self._schedule_save)
+
         self.blurb_row = QWidget()
         blurb_layout = QHBoxLayout(self.blurb_row)
         blurb_layout.setContentsMargins(0, 0, 0, 0)
@@ -1324,6 +1348,7 @@ class MainWindow(QMainWindow):
         blurb_layout.addWidget(self.blurb_spine_width, 1)
         layout.addWidget(self.blurb_row)
         self.blurb_row.setVisible(False)
+        self._update_album_formats()
 
         self.site_map_note = _label(
             "Note: the maps in a static site only work when the site is opened through a web server "
@@ -1644,6 +1669,7 @@ class MainWindow(QMainWindow):
         widgets that are already connected are blocked. The caller refreshes the
         status once, with _update_actions(), when everything is in place."""
         with _signals_blocked(self.theme_combo, self.template_combo,
+                              self.album_provider_combo, self.album_format_combo,
                               self.index_cache, self.tile_cache):
             self._fill_widgets_from_settings()
 
@@ -1662,6 +1688,12 @@ class MainWindow(QMainWindow):
         self.library_title.setText(self.settings["library"]["title"])
         self.template_combo.setCurrentIndex(
             max(0, self.template_combo.findData(self.settings["library"].get("template", DEFAULT_TEMPLATE))))
+        self.album_provider_combo.setCurrentIndex(
+            max(0, self.album_provider_combo.findData(
+                self.settings["library"].get("album_provider", "blurb")
+            ))
+        )
+        self._update_album_formats(self.settings["library"].get("album_format", "10x8-landscape"))
         server = self.settings["server"]
         self.port.setValue(int(server["port"]))
         self.memory_cache.setValue(int(server["memory_cache_mb"]))
@@ -1912,11 +1944,17 @@ class MainWindow(QMainWindow):
         self.output_label.setText("Save album to" if is_album else "Save site to")
         self.site_map_note.setVisible(is_site)
         self.album_note.setVisible(is_album)
-        self.blurb_row.setVisible(is_album)
-
         running = bool(
             self._process and self._process.state() != QProcess.ProcessState.NotRunning
         )
+        self.album_format_row.setVisible(is_album)
+        is_blurb = self.album_provider_combo.currentData() == "blurb"
+        self.blurb_row.setVisible(is_album and is_blurb)
+        album_settings_enabled = is_album and not running
+        self.album_provider_combo.setEnabled(album_settings_enabled)
+        self.album_format_combo.setEnabled(album_settings_enabled)
+        self.blurb_spine_width.setEnabled(album_settings_enabled and is_blurb)
+
         if running:
             preparing = self._process_kind == "server" and not self._server_ready
             action = "Stop server" if self._process_kind == "server" else "Stop task"
@@ -2015,7 +2053,9 @@ class MainWindow(QMainWindow):
             "version": self.settings["version"],
             "appearance": {"theme": self.theme_combo.currentData()},
             "library": {"title": self.library_title.text().strip() or "Trips",
-                        "template": self.template_combo.currentData() or DEFAULT_TEMPLATE},
+                        "template": self.template_combo.currentData() or DEFAULT_TEMPLATE,
+                        "album_provider": self.album_provider_combo.currentData() or "blurb",
+                        "album_format": self.album_format_combo.currentData() or "10x8-landscape"},
             "trips": [
                 {
                     "path": str(self.trip_table.item(row, 0).data(Qt.ItemDataRole.UserRole)),
@@ -2266,6 +2306,21 @@ class MainWindow(QMainWindow):
     def _schedule_save(self, *_args) -> None:
         self._save_timer.start()
 
+    def _update_album_formats(self, selected_format: str = "") -> None:
+        provider = self.album_provider_combo.currentData() or "blurb"
+        with _signals_blocked(self.album_format_combo):
+            self.album_format_combo.clear()
+            formats = formats_for_provider(provider)
+            for profile in formats:
+                self.album_format_combo.addItem(profile.label, profile.key)
+            index = self.album_format_combo.findData(selected_format)
+            self.album_format_combo.setCurrentIndex(max(0, index))
+
+    def _album_provider_changed(self, *_args) -> None:
+        self._update_album_formats()
+        self._update_workflow()
+        self._schedule_save()
+
     def _save_from_ui(self) -> bool:
         settings = self._settings_from_ui()
         try:
@@ -2422,7 +2477,10 @@ class MainWindow(QMainWindow):
                 raise SettingsError(f"Could not persist settings to {settings_path()}.")
             arguments = print_album_command(
                 sys.executable, trip_path, output, self.settings, timezone=timezone,
-                spine_width=self.blurb_spine_width.text().strip(),
+                spine_width=(self.blurb_spine_width.text().strip()
+                             if self.album_provider_combo.currentData() == "blurb" else ""),
+                provider=self.album_provider_combo.currentData() or "blurb",
+                album_format=self.album_format_combo.currentData() or "10x8-landscape",
             )
         except (OSError, SettingsError, ValueError, KeyError) as exc:
             QMessageBox.warning(self, "Cannot export print album", str(exc))
@@ -2656,7 +2714,14 @@ class MainWindow(QMainWindow):
 
     def _show_print_album_done(self) -> None:
         folder = self.output_dir.text().strip()
-        if self.blurb_spine_width.text().strip():
+        provider = self.album_provider_combo.currentData() or "blurb"
+        if provider == "fotofabriek":
+            message = (
+                "The Fotofabriek interior and cover PDFs are saved in this folder. "
+                "Upload both files for the same hardcover format and page count, and review "
+                "the uploader preview before ordering."
+            )
+        elif self.blurb_spine_width.text().strip():
             message = (
                 "The themed pages, covers and Blurb interior and wrap-cover PDFs are saved in this folder. "
                 "Confirm the supplied spine width matches Blurb's cover calculator, and review the vendor's "

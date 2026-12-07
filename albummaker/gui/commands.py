@@ -191,7 +191,9 @@ def build_command(python: str, library_file: Path, output_dir: str, settings: di
 
 
 def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: dict,
-                        timezone: str = "", spine_width: str = "") -> list[str]:
+                        timezone: str = "", spine_width: str = "",
+                        provider: str = "blurb",
+                        album_format: str = "10x8-landscape") -> list[str]:
     build = settings["build"]
     _validate_common(build)
     if timezone and str(build.get("tz_offset", "")).strip():
@@ -200,6 +202,7 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
     args = _command_prefix(python, "album") + [
         "-i", str(expand_user(trip_dir)), "-o", str(expand_user(output_dir)),
         "--template", settings["library"].get("template") or DEFAULT_TEMPLATE,
+        "--provider", provider, "--album-format", album_format,
     ]
     options = dict(build)
     if timezone:
@@ -208,7 +211,7 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
     args.extend(_shared_options(options))
     if date_range:
         args.extend(("--date-range", *date_range))
-    if spine_width:
+    if spine_width and provider == "blurb":
         try:
             width = float(spine_width.replace(",", "."))
         except ValueError as exc:

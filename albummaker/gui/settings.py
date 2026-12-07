@@ -14,6 +14,7 @@ from typing import NamedTuple, Optional
 from ..app_paths import config_dir, settings_path
 from ..site_templates import DEFAULT_TEMPLATE, template_info
 from ..timezones import clean_recent_zones, get_timezone
+from ..print_formats import album_format
 
 SETTINGS_VERSION = 1
 
@@ -29,7 +30,12 @@ def default_settings() -> dict:
         "recent_time_zones": [],
         "output_dir": str(Path.home() / "AlbumMakerSites"),
         "appearance": {"theme": "dark"},
-        "library": {"title": "Trips", "template": DEFAULT_TEMPLATE},
+        "library": {
+            "title": "Trips",
+            "template": DEFAULT_TEMPLATE,
+            "album_provider": "blurb",
+            "album_format": "10x8-landscape",
+        },
         "server": {
             "port": 8000,
             "large_thumb_size": 2400,
@@ -129,6 +135,14 @@ def _merge_defaults(saved: object) -> dict:
         merged["library"]["template"] = template_info(merged["library"].get("template")).name
     except ValueError as exc:
         raise SettingsError(f"'library.template': {exc}") from exc
+    album_provider = merged["library"].get("album_provider", "blurb")
+    selected_album_format = merged["library"].get("album_format", "10x8-landscape")
+    if not isinstance(album_provider, str) or not isinstance(selected_album_format, str):
+        raise SettingsError("'library.album_provider' and 'library.album_format' must be text.")
+    try:
+        album_format(album_provider, selected_album_format)
+    except ValueError as exc:
+        raise SettingsError(f"'library.album_format': {exc}") from exc
     for key in ("port", "large_thumb_size", "memory_cache_mb"):
         value = merged["server"][key]
         if not isinstance(value, int) or isinstance(value, bool):

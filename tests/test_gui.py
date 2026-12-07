@@ -29,6 +29,7 @@ from albummaker.gui.settings import (
     prepare_tile_cache,
     save_settings,
     settings_path,
+    validate_settings,
     write_library_file,
 )
 from albummaker.app_paths import config_dir, offline_assets_dir
@@ -240,6 +241,17 @@ class GuiSettingsTests(unittest.TestCase):
             settings["library"]["title"] = "x" * 201
             with self.assertRaisesRegex(SettingsError, "library.title"):
                 save_settings(settings, Path(tmp) / "settings.json")
+
+    def test_album_format_must_be_available_for_its_print_service(self):
+        settings = default_settings()
+        settings["library"].update({
+            "album_provider": "fotofabriek",
+            "album_format": "10x8-landscape",
+        })
+        with self.assertRaisesRegex(SettingsError, "library.album_format"):
+            validate_settings(settings)
+        settings["library"]["album_format"] = "a4-portrait"
+        self.assertEqual(validate_settings(settings)["library"]["album_provider"], "fotofabriek")
 
     def test_default_cache_folders_live_beside_settings_file(self):
         settings = default_settings()
@@ -469,6 +481,21 @@ class GuiCommandTests(unittest.TestCase):
         self.assertEqual(args.date_range[0].strftime("%Y-%m-%d"), "2024-05-01")
         self.assertIn("--no-dedupe", command)
         self.assertIn("--no-gpx", command)
+
+    def test_print_album_command_passes_the_selected_service_and_format(self):
+        self.settings["library"].update({
+            "album_provider": "fotofabriek",
+            "album_format": "a5-landscape",
+        })
+        command = print_album_command(
+            "python", self.trip, str(self.root / "Print album"), self.settings,
+            provider="fotofabriek", album_format="a5-landscape",
+        )
+        from albummaker.print_album import build_parser
+        args = build_parser().parse_args(command[command.index("album") + 1:])
+        self.assertEqual(args.provider, "fotofabriek")
+        self.assertEqual(args.album_format, "a5-landscape")
+        self.assertIsNone(args.blurb_spine_width_pt)
 
     def test_print_album_command_rejects_conflicting_trip_timezone(self):
         self.settings["build"]["tz_offset"] = "2"
@@ -801,7 +828,8 @@ class MainWindowTests(unittest.TestCase):
                     if item is not None and isinstance(item.widget(), QLabel) and item.widget().text():
                         labels.add(item.widget().text())
         labels |= {"Refresh offline assets", "Hide activity", "Stop server", "Stop task",
-                   "Create static site", "Export print album", "Save album to", "Blurb spine width (pt)",
+                   "Create static site", "Export print album", "Save album to", "Print service",
+                   "Album format", "Blurb spine width (pt)",
                    "Open trip site", "Open editing link (private)"}
         labels |= {window.options_tabs.tabText(i) for i in range(window.options_tabs.count())}
         missing = sorted(label for label in labels
@@ -932,6 +960,18 @@ class MainWindowTests(unittest.TestCase):
             self.assertEqual(window.output_label.text(), "Save album to")
             self.assertEqual(window.blurb_spine_width.placeholderText(),
                              "Optional; use Blurb's cover calculator")
+            self.assertFalse(window.album_format_row.isHidden())
+            self.assertFalse(window.blurb_row.isHidden())
+            window.album_provider_combo.setCurrentIndex(
+                window.album_provider_combo.findData("fotofabriek")
+            )
+            self.assertEqual(window.album_format_combo.count(), 6)
+            self.assertEqual(window.album_format_combo.currentData(), "a4-portrait")
+            self.assertTrue(window.blurb_row.isHidden())
+            window.album_format_combo.setCurrentIndex(
+                window.album_format_combo.findData("30x30-square")
+            )
+            self.assertEqual(window._settings_from_ui()["library"]["album_format"], "30x30-square")
 
 
     def test_trip_rows_hold_plain_text_and_no_per_row_widgets(self):
