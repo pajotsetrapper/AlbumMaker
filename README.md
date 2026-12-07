@@ -161,7 +161,10 @@ from GPS/GPX data, a selected-photo front cover and a matching back cover.
 Emoji in album text use the operating system's emoji font when available. The
 photos are scaled to fit without cropping or distorting their original aspect
 ratio. The print design follows the chosen site theme: `classic`, `journal`,
-`scrapbook` or `cinema`.
+`scrapbook` or `cinema`. Each favourite gets its own large, consistently framed
+interior photo page. Only captions entered in the editor are printed; capture
+times and page numbers are omitted. Day titles and descriptions remain available
+on compact story pages.
 
 The supported workflows are Smartphoto and Albelli's online editors (JPG/PNG
 pages), Blurb's print-ready PDF service, and Fotofabriek's PDF uploader. In the

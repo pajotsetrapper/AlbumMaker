@@ -316,48 +316,56 @@ def _draw_map(canvas: Image.Image, box: tuple, days: list[DayGroup], style: Prin
               font=credit_font, fill=style.ink)
 
 
-def _draw_image_card(canvas: Image.Image, item: MediaItem, box: tuple, style: PrintStyle,
-                     caption: str, theme: str) -> str:
+def _draw_photo_page(canvas: Image.Image, item: MediaItem, caption: str,
+                     style: PrintStyle, theme: str) -> str:
     draw = ImageDraw.Draw(canvas)
-    x1, y1, x2, y2 = box
-    pad = max(12, canvas.width // 120)
-    caption_h = max(130, canvas.height // 9)
-    _rounded(draw, box, max(8, pad // 2), style.panel)
-    image_box = (x1 + pad, y1 + pad, x2 - pad, y2 - caption_h)
+    margin = max(24, canvas.width // 45)
+    footer_h = max(48, canvas.height // 16)
+    frame_pad = max(8, canvas.width // 300)
+    frame = (margin, margin, canvas.width - margin, canvas.height - margin)
+    _rounded(draw, frame, max(8, margin // 4), style.panel,
+             outline=style.accent, width=max(2, canvas.width // 500))
+    image_box = (frame[0] + frame_pad, frame[1] + frame_pad,
+                 frame[2] - frame_pad, frame[3] - footer_h)
     with _photo_image(item, (image_box[2] - image_box[0], image_box[3] - image_box[1]),
                       style.panel) as photo:
         canvas.paste(photo, (image_box[0], image_box[1]))
     if theme == "scrapbook":
-        tape_w = max(60, canvas.width // 12)
-        draw.rectangle((x1 + pad * 2, y1 + pad, x1 + pad * 2 + tape_w, y1 + pad * 2),
-                       fill="#e1c991")
-    caption_font = _font(max(18, canvas.width // 75), serif=theme in ("classic", "journal"))
-    all_lines = _wrap(draw, caption, caption_font, x2 - x1 - pad * 4)
-    line_height = max(26, canvas.width // 60)
-    visible_lines = max(1, (caption_h - pad) // line_height)
-    lines = all_lines[:visible_lines]
-    remainder = "\n".join(all_lines[visible_lines:])
-    if remainder and lines:
-        lines[-1] = lines[-1].rstrip() + " …"
-    y = y2 - caption_h + pad // 2
-    for line in lines:
-        _draw_text(draw, (x1 + pad * 2, y), line, font=caption_font, fill=style.ink)
+        tape_w = max(64, canvas.width // 14)
+        tape_h = max(16, canvas.width // 150)
+        draw.rectangle((frame[0] + margin, frame[1], frame[0] + margin + tape_w,
+                        frame[1] + tape_h), fill="#e1c991")
+    elif theme == "journal":
+        draw.line((frame[0] + margin, frame[3] - footer_h // 2,
+                   frame[0] + margin + max(40, canvas.width // 12),
+                   frame[3] - footer_h // 2), fill=style.accent,
+                  width=max(3, canvas.width // 400))
+
+    caption_font = _font(max(18, canvas.width // 90),
+                         serif=theme in ("classic", "journal"))
+    lines = _wrap(draw, caption, caption_font, frame[2] - frame[0] - margin * 2)
+    line_height = max(24, canvas.width // 70)
+    visible_lines = max(1, (footer_h - frame_pad * 2) // line_height)
+    visible = lines[:visible_lines]
+    remainder = "\n".join(lines[visible_lines:])
+    if remainder and visible:
+        visible[-1] = visible[-1].rstrip() + " …"
+    y = frame[3] - footer_h + (footer_h - len(visible) * line_height) // 2
+    for line in visible:
+        _draw_text(draw, (frame[0] + margin, y), line,
+                   font=caption_font, fill=style.ink)
         y += line_height
     return remainder
 
 
 def _caption(item: MediaItem, content: dict) -> str:
     entry = photo_entry(content, item)
-    if entry["caption"]:
-        return entry["caption"]
-    if item.place:
-        return f"{item.place} · {item.dt.strftime('%H:%M')}"
-    return item.dt.strftime("%B %-d, %Y · %H:%M") if os.name != "nt" else item.dt.strftime("%B %#d, %Y · %H:%M")
+    return entry["caption"].strip()
 
 
 def _draw_header(draw, canvas, style, text: str, subtext: str = "") -> int:
     margin = max(72, canvas.width // 18)
-    title_size = max(52, canvas.width // 24)
+    title_size = max(34, canvas.width // 38)
     title_font = _font(title_size, bold=True, serif=True)
     title_lines = _wrap(draw, text, title_font, canvas.width - margin * 2)
     y = margin
@@ -365,17 +373,17 @@ def _draw_header(draw, canvas, style, text: str, subtext: str = "") -> int:
         _draw_text(draw, (margin, y), line, font=title_font, fill=style.ink)
         y += title_size + max(14, title_size // 5)
     if subtext:
-        sub_font = _font(max(22, canvas.width // 65))
+        sub_font = _font(max(18, canvas.width // 85))
         for line in _wrap(draw, subtext, sub_font, canvas.width - margin * 2):
             _draw_text(draw, (margin, y), line, font=sub_font, fill=style.muted)
-            y += max(34, canvas.width // 45)
+            y += max(28, canvas.width // 55)
     draw.line((margin, y + 18, canvas.width - margin, y + 18),
               fill=style.accent, width=max(3, canvas.width // 500))
     return y + 48
 
 
 def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description: str,
-                     page_number: int, style: PrintStyle,
+                     style: PrintStyle,
                      renderer: Optional[VersaTilesRenderer] = None, dpi: int = DPI) -> list[str]:
     draw = ImageDraw.Draw(canvas)
     date = "Date unknown" if day.is_unknown else day.date_obj.strftime("%A, %B %d, %Y")
@@ -386,8 +394,7 @@ def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description
                canvas.width - margin, canvas.height - margin)
     _draw_map(canvas, map_box, [day], style, renderer, dpi)
     text_w = map_box[0] - margin * 2
-    paragraphs = _wrap(draw, description or "A collection of moments from this day.",
-                       _font(max(23, canvas.width // 68)), text_w)
+    paragraphs = _wrap(draw, description, _font(max(23, canvas.width // 68)), text_w)
     line_height = max(38, canvas.width // 48)
     available = canvas.height - margin - cursor_y
     max_lines = max(1, available // line_height)
@@ -398,56 +405,45 @@ def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description
             _draw_text(draw, (margin, y), line, font=_font(max(23, canvas.width // 68)),
                        fill=style.ink)
         y += line_height
-    _draw_text(draw, (margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
-               font=_font(max(16, canvas.width // 100)), fill=style.muted)
     return remaining
 
 
-def _draw_photo_note_page(canvas: Image.Image, item: MediaItem, caption: str,
-                          page_number: int, style: PrintStyle) -> list[str]:
+def _draw_photo_note_page(canvas: Image.Image, caption: str, style: PrintStyle) -> list[str]:
     draw = ImageDraw.Draw(canvas)
-    title = f"Photo note · {item.path.name}"
-    cursor_y = _draw_header(draw, canvas, style, title, "Caption continued from the photo page")
     margin = max(72, canvas.width // 18)
-    font = _font(max(23, canvas.width // 68))
-    line_height = max(38, canvas.width // 48)
+    font = _font(max(20, canvas.width // 75))
+    line_height = max(32, canvas.width // 48)
     lines = _wrap(draw, caption, font, canvas.width - margin * 2)
-    available = canvas.height - margin - cursor_y
-    max_lines = max(1, available // line_height)
+    max_lines = max(1, (canvas.height - margin * 2) // line_height)
     visible, remaining = lines[:max_lines], lines[max_lines:]
-    y = cursor_y + 24
+    y = margin
     for line in visible:
         _draw_text(draw, (margin, y), line, font=font, fill=style.ink)
         y += line_height
-    _draw_text(draw, (margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
-               font=_font(max(16, canvas.width // 100)), fill=style.muted)
     return remaining
 
 
 def _draw_title_page(canvas: Image.Image, title: str, subtitle: str, days: list[DayGroup],
-                     style: PrintStyle, favourite_count: int,
+                     style: PrintStyle,
                      renderer: Optional[VersaTilesRenderer] = None, dpi: int = DPI) -> None:
     draw = ImageDraw.Draw(canvas)
     margin = max(72, canvas.width // 18)
     draw.rectangle((0, 0, canvas.width, canvas.height), fill=style.paper)
-    title_font = _font(max(62, canvas.width // 22), bold=True, serif=True)
+    title_font = _font(max(42, canvas.width // 34), bold=True, serif=True)
     title_lines = _wrap(draw, title, title_font, canvas.width - margin * 2)
     y = margin
     for line in title_lines:
         _draw_text(draw, (margin, y), line, font=title_font, fill=style.ink)
         y += max(72, canvas.width // 20)
     if subtitle:
-        subtitle_font = _font(max(25, canvas.width // 70))
-        subtitle_line_height = max(34, canvas.width // 45)
+        subtitle_font = _font(max(20, canvas.width // 85))
+        subtitle_line_height = max(28, canvas.width // 55)
         for line in _wrap(draw, subtitle, subtitle_font, canvas.width - margin * 2):
             _draw_text(draw, (margin, y + 12), line, font=subtitle_font, fill=style.muted)
             y += subtitle_line_height
     map_top = max(y + 90, canvas.height // 3)
     _draw_map(canvas, (margin, map_top, canvas.width - margin, canvas.height - margin),
               days, style, renderer, dpi)
-    _draw_text(draw, (margin, canvas.height - margin // 2),
-               f"{favourite_count} favourite photos · {len([d for d in days if not d.is_unknown])} days",
-               font=_font(max(18, canvas.width // 95)), fill=style.muted)
 
 
 def _cover_canvas(size: tuple[int, int], item: Optional[MediaItem], title: str,
@@ -799,82 +795,66 @@ def export_album(args) -> tuple[int, int]:
     with VersaTilesRenderer() as map_renderer:
         def title_drawer(canvas, palette):
             _draw_title_page(canvas, title, subtitle, selected_days, palette,
-                             len(favourites), map_renderer, args.dpi)
+                             map_renderer, args.dpi)
 
         save_page(title_drawer)
         real_days = [day for day in selected_days if not day.is_unknown]
         day_rank = {day.date_key: index for index, day in enumerate(real_days, 1)}
         for day in selected_days:
             day_title, description = day_text(content, day.date_key)
+            has_day_text = bool(day_title or description)
             if not day_title:
                 day_title = "Unsorted" if day.is_unknown else f"Day {day_rank[day.date_key]}"
-            remaining = description
-            section_start = len(image_pages) + 1
-            while True:
-                current_page = len(image_pages) + 1
+            if has_day_text:
+                remaining = description
+                section_start = len(image_pages) + 1
+                while True:
+                    current_page = len(image_pages) + 1
 
-                def story_drawer(canvas, palette, day=day, day_title=day_title,
-                                 text=remaining, current_page=current_page):
-                    continuation_title = (
-                        day_title if current_page == section_start else f"{day_title} · continued"
-                    )
-                    remaining_lines = _draw_story_page(
-                        canvas, day, continuation_title, text, current_page, palette,
-                        map_renderer, args.dpi,
-                    )
-                    canvas.info["remaining-lines"] = remaining_lines
+                    def story_drawer(canvas, palette, day=day, day_title=day_title,
+                                     text=remaining, current_page=current_page):
+                        continuation_title = (
+                            day_title if current_page == section_start else f"{day_title} · continued"
+                        )
+                        remaining_lines = _draw_story_page(
+                            canvas, day, continuation_title, text, palette,
+                            map_renderer, args.dpi,
+                        )
+                        canvas.info["remaining-lines"] = remaining_lines
 
-                temp_result = []
+                    temp_result = []
 
-                def measured_story(canvas, palette, drawer=story_drawer):
-                    drawer(canvas, palette)
+                    def measured_story(canvas, palette, drawer=story_drawer):
+                        drawer(canvas, palette)
+                        if not temp_result:
+                            temp_result.extend(canvas.info.get("remaining-lines", []))
+
+                    save_page(measured_story)
                     if not temp_result:
-                        temp_result.extend(canvas.info.get("remaining-lines", []))
-
-                save_page(measured_story)
-                if not temp_result:
-                    break
-                remaining = "\n".join(temp_result)
+                        break
+                    remaining = "\n".join(temp_result)
 
             day_favourites = [item for item in day.items if item.rel in favourites]
-            for offset in range(0, len(day_favourites), 2):
-                group = day_favourites[offset:offset + 2]
+            for item in day_favourites:
+                caption = _caption(item, content)
                 caption_overflow = []
                 captured = [False]
 
-                def photos_drawer(canvas, palette, group=group, day_title=day_title, offset=offset):
-                    draw = ImageDraw.Draw(canvas)
-                    header_y = _draw_header(
-                        draw, canvas, palette, day_title,
-                        f"Favourite moments · {offset + 1}–{offset + len(group)}",
-                    )
-                    margin = max(72, canvas.width // 18)
-                    gap = max(24, canvas.width // 60)
-                    top, bottom = header_y + gap, canvas.height - margin
-                    card_w = (canvas.width - margin * 2 - gap) // len(group)
-                    for i, item in enumerate(group):
-                        left = margin + i * (card_w + gap)
-                        remainder = _draw_image_card(
-                            canvas, item, (left, top, left + card_w, bottom),
-                            palette, _caption(item, content), args.template,
-                        )
-                        if remainder and not captured[0]:
-                            caption_overflow.append((item, remainder))
+                def photos_drawer(canvas, palette, item=item, caption=caption):
+                    remainder = _draw_photo_page(canvas, item, caption, palette, args.template)
+                    if remainder and not captured[0]:
+                        caption_overflow.append(remainder)
                     captured[0] = True
 
                 save_page(photos_drawer)
-                for item, caption in caption_overflow:
+                for caption in caption_overflow:
                     remaining_caption = caption
                     while remaining_caption:
                         carry = []
                         note_captured = [False]
-                        note_page = len(image_pages) + 1
 
-                        def note_drawer(canvas, palette, item=item, text=remaining_caption,
-                                        note_page=note_page):
-                            lines = _draw_photo_note_page(
-                                canvas, item, text, note_page, palette
-                            )
+                        def note_drawer(canvas, palette, text=remaining_caption):
+                            lines = _draw_photo_note_page(canvas, text, palette)
                             if not note_captured[0]:
                                 carry.extend(lines)
                                 note_captured[0] = True
@@ -886,18 +866,13 @@ def export_album(args) -> tuple[int, int]:
 
     designed_page_count = len(image_pages)
     while len(image_pages) < profile.min_pages or len(image_pages) % 2:
-        page_number = len(image_pages) + 1
-
-        def notes_drawer(canvas, palette, page_number=page_number):
+        def notes_drawer(canvas, palette):
             draw = ImageDraw.Draw(canvas)
-            cursor = _draw_header(draw, canvas, palette, "Travel notes", "A few blank lines for the details worth keeping")
             margin = max(72, canvas.width // 18)
             line_gap = max(48, canvas.height // 18)
-            for y in range(cursor + line_gap, canvas.height - margin, line_gap):
+            for y in range(margin, canvas.height - margin, line_gap):
                 draw.line((margin, y, canvas.width - margin, y), fill=palette.map_land,
                           width=max(2, canvas.width // 1200))
-            _draw_text(draw, (margin, canvas.height - margin // 2), f"PAGE {page_number:02d}",
-                       font=_font(max(16, canvas.width // 100)), fill=palette.muted)
 
         save_page(notes_drawer)
 

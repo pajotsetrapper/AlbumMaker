@@ -12,7 +12,9 @@ from albummaker.print_album import (
     BLURB_PAGE_POINTS,
     _SRGB_ICC,
     STYLES,
+    _caption,
     _draw_text,
+    _draw_photo_page,
     _draw_story_page,
     _draw_title_page,
     _emoji_font,
@@ -71,8 +73,13 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             self.assertEqual(page.size, (1500, 1200))
             self.assertEqual(page.info["dpi"], (150, 150))
             self.assertTrue(page.info.get("icc_profile"))
+            theme_pixel = page.getpixel((0, 0))
+            self.assertLess(max(abs(a - b) for a, b in zip(theme_pixel, (244, 240, 231))), 10)
             map_pixel = page.getpixel((750, 800))
             self.assertLess(max(abs(a - b) for a, b in zip(map_pixel, (39, 90, 120))), 25)
+        with Image.open(output / "pages" / "page-003.jpg") as page:
+            photo_pixel = page.getpixel((750, 600))
+            self.assertLess(max(abs(a - b) for a, b in zip(photo_pixel, (90, 120, 200))), 20)
         interior = (output / "blurb-interior.pdf").read_bytes()
         self.assertIn(f"/Count {page_count}".encode("ascii"), interior)
         self.assertIn(b"/MediaBox [0 0 693 594]", interior)
@@ -82,7 +89,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertTrue((output / "covers" / "back.jpg").is_file())
         export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
         self.assertIn("journal", export_info)
-        self.assertIn("Lined notes pages added for Blurb's 20-page minimum: 13", export_info)
+        self.assertIn("Lined notes pages added for Blurb's 20-page minimum: 14", export_info)
         self.assertIn("© OpenStreetMap contributors", export_info)
         self.assertFalse(any(path.name.startswith(".pdf-page-") for path in (output / "pages").iterdir()))
 
@@ -120,6 +127,26 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertIn("Hardcover A4 staand; 24 pages; standard spine width 6 mm", export_info)
         self.assertIn("Fotofabriek PDF uploader", export_info)
 
+    def test_photo_page_uses_a_large_fixed_frame_and_optional_caption_only(self):
+        canvas = Image.new("RGB", (800, 640), "white")
+        style = STYLES["journal"]
+        with patch("albummaker.print_album._photo_image",
+                   return_value=Image.new("RGB", (700, 500), "red")) as photo_image:
+            remainder = _draw_photo_page(canvas, object(), "", style, "journal")
+
+        requested_size = photo_image.call_args.args[1]
+        self.assertGreater(requested_size[0], canvas.width * 0.9)
+        self.assertGreater(requested_size[1], canvas.height * 0.8)
+        self.assertEqual(remainder, "")
+        self.assertEqual(canvas.getpixel((canvas.width // 2, canvas.height // 2)), (255, 0, 0))
+        canvas.close()
+
+    def test_photo_caption_does_not_invent_a_timestamp(self):
+        with patch("albummaker.print_album.photo_entry", return_value={"caption": ""}):
+            self.assertEqual(_caption(object(), {}), "")
+        with patch("albummaker.print_album.photo_entry", return_value={"caption": "  A caption  "}):
+            self.assertEqual(_caption(object(), {}), "A caption")
+
     def test_fotofabriek_formats_and_spine_widths_match_uploader_products(self):
         dimensions = {
             "a4-portrait": ((216, 303), (477, 342)),
@@ -143,7 +170,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         signatures = set()
         for style in STYLES.values():
             canvas = Image.new("RGB", (800, 640), style.paper)
-            _draw_title_page(canvas, "Theme", "", [], style, 2)
+            _draw_title_page(canvas, "Theme", "", [], style)
             signatures.add(canvas.getpixel((400, 500)))
             canvas.close()
         self.assertEqual(len(signatures), 4)
@@ -172,7 +199,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
 
         subtitle = "long subtitle " * 15 + "END_MARKER"
         with patch.object(ImageDraw.ImageDraw, "text", capture_text):
-            _draw_title_page(canvas, "Trip", subtitle, [], STYLES["journal"], 2)
+            _draw_title_page(canvas, "Trip", subtitle, [], STYLES["journal"])
 
         self.assertIn("END_MARKER", " ".join(drawn_text))
         self.assertEqual(" ".join(drawn_text).count("subtitle"), 15)
@@ -205,16 +232,17 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             return original_text(draw, xy, text, *args, **kwargs)
 
         with patch.object(ImageDraw.ImageDraw, "text", capture_text):
-            page_number = 1
+            page_count = 0
             while remaining:
                 carry = _draw_story_page(
-                    canvas, day, "A day", remaining, page_number, STYLES["journal"]
+                    canvas, day, "A day", remaining, STYLES["journal"]
                 )
                 remaining = "\n".join(carry)
-                page_number += 1
-                self.assertLess(page_number, 30)
+                page_count += 1
+                self.assertLess(page_count, 30)
 
         self.assertEqual(tokens, re.findall(r"TOKEN\d{4}X", " ".join(drawn_text)))
+        self.assertFalse(any(text.startswith("PAGE ") for text in drawn_text))
         canvas.close()
 
     def test_blurb_page_size_is_the_verified_standard_landscape_size(self):
