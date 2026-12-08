@@ -167,9 +167,11 @@ the sequence. A lead photo stays at its largest useful size; additional photos
 fill the remaining space only when they remain large enough to view comfortably.
 No photo is cropped or distorted. Fotofabriek JPG previews use the selected
 PDF page's dimensions and safe area. Photos may also fill available space on
-story pages. Only captions entered in the editor are printed; capture times and
-page numbers are omitted. Day titles and descriptions remain available on story
-pages.
+story pages when they remain large enough to view comfortably; smaller photos
+are deferred to photo pages. Story continuation pages use the full text width
+without repeating the map. Only captions entered in the editor are printed;
+capture times and page numbers are omitted. Day titles and descriptions remain
+available on story pages.
 
 The supported workflows are Smartphoto and Albelli's online editors (JPG/PNG
 pages), Blurb's print-ready PDF service, and Fotofabriek's PDF uploader. In the

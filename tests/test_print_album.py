@@ -303,6 +303,23 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertGreater(sum(areas), page_area * 0.85)
         self.assertGreaterEqual(min(areas), page_area * 0.1)
 
+    def test_three_wide_photos_align_the_collage_outer_edges(self):
+        entries = [(SimpleNamespace(width=22, height=10), "") for _ in range(3)]
+        page_area = 998 * 598
+        count, boxes = _photo_collage_layout(
+            entries, 1000, 600, exact_count=3,
+            minimum_photo_area=page_area * 0.1, allow_fallback=False,
+        )
+
+        self.assertEqual(count, 3)
+        self.assertEqual(boxes[0][0], boxes[1][0])
+        self.assertEqual(boxes[0][2], boxes[2][2])
+        self.assertLess(boxes[1][2], boxes[2][0])
+        self.assertGreaterEqual(
+            min(_photo_area_in_box(2.2, box) for box in boxes),
+            page_area * 0.1,
+        )
+
     def test_photo_page_planner_defers_a_companion_that_would_be_too_small(self):
         entries = [
             (SimpleNamespace(width=3, height=2), ""),
@@ -329,6 +346,30 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
 
         self.assertEqual(count, 1)
         self.assertEqual(photo_image.call_count, 1)
+        canvas.close()
+
+    def test_rendered_collage_uses_planner_minimum_photo_area_without_fallback(self):
+        entries = [
+            (SimpleNamespace(width=22, height=10), ""),
+            (SimpleNamespace(width=3, height=2), ""),
+            (SimpleNamespace(width=46, height=100), ""),
+        ]
+        page_area = 958 * 766
+        canvas = Image.new("RGB", (960, 768), "white")
+        with patch("albummaker.print_album._photo_image",
+                   side_effect=lambda *args: Image.new("RGB", args[1], "blue")) as photo_image:
+            count, _ = _draw_photo_collage(
+                canvas, entries, STYLES["journal"], "journal",
+                exact_count=3, minimum_photo_area=page_area * 0.1,
+                allow_fallback=False,
+            )
+
+        self.assertEqual(count, 3)
+        rendered_areas = [
+            size[0] * size[1] for size in
+            (call.args[1] for call in photo_image.call_args_list)
+        ]
+        self.assertGreaterEqual(min(rendered_areas), page_area * 0.1)
         canvas.close()
 
     def test_collage_rejects_a_too_small_lead_photo(self):
@@ -364,6 +405,38 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertGreaterEqual(photo_image.call_count, 1)
         self.assertLessEqual(photo_image.call_count, 3)
         self.assertLess(_page_margin(canvas.width), canvas.width * 0.03)
+        canvas.close()
+
+    def test_too_small_story_photo_is_deferred_to_photo_pages(self):
+        canvas = Image.new("RGB", (1500, 1200), "white")
+        day = DayGroup("2024-05-01", datetime(2024, 5, 1))
+        item = SimpleNamespace(width=1, height=20)
+        with patch("albummaker.print_album._photo_image") as photo_image:
+            _draw_story_page(
+                canvas, day, "A day", "A short story.", STYLES["journal"],
+                favourite_items=[(item, "")],
+            )
+
+        self.assertEqual(canvas.info["photos-used"], 0)
+        photo_image.assert_not_called()
+        canvas.close()
+
+    def test_near_fit_story_text_compacts_to_avoid_a_sparse_continuation(self):
+        canvas = Image.new("RGB", (1500, 1200), "white")
+        day = DayGroup("2024-05-01", datetime(2024, 5, 1))
+        description = "compact me"
+
+        def wrap(*args):
+            text = args[1]
+            return ["story line"] * 28 if text == description else [text]
+
+        with patch("albummaker.print_album._wrap", side_effect=wrap), \
+                patch("albummaker.print_album._draw_map"):
+            remaining = _draw_story_page(
+                canvas, day, "A day", description, STYLES["journal"]
+            )
+
+        self.assertEqual(remaining, [])
         canvas.close()
 
     def test_photo_caption_does_not_invent_a_timestamp(self):

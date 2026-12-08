@@ -329,6 +329,11 @@ def _page_margin(width: int) -> int:
     return max(24, width // 40)
 
 
+def _photo_page_area(width: int, height: int) -> int:
+    edge = max(1, width // 1500)
+    return (width - edge * 2) * (height - edge * 2)
+
+
 def _photo_collage_layout(
     entries: list[tuple[MediaItem, str]],
     width: int,
@@ -337,6 +342,7 @@ def _photo_collage_layout(
     max_photos: int = _MAX_PHOTOS_PER_PAGE,
     minimum_photo_area: Optional[float] = None,
     allow_fallback: bool = True,
+    minimum_single_photo_area: Optional[float] = None,
 ) -> tuple[int, list[tuple[int, int, int, int]]]:
     """Choose aspect-preserving boxes, trying each photo as the lead."""
     edge = max(1, width // 1500)
@@ -382,6 +388,9 @@ def _photo_collage_layout(
     ) -> tuple[Optional[list[tuple[int, int, int, int]]], int]:
         hero_box, _, hero_area = fit(ratios[hero_index], page_box)
         if batch_size > 1 and hero_area < min_area:
+            return None, 0
+        if (batch_size == 1 and minimum_single_photo_area is not None
+                and hero_area < minimum_single_photo_area):
             return None, 0
         hero_width, hero_height = hero_box[2] - hero_box[0], hero_box[3] - hero_box[1]
         centered_hero = (
@@ -445,6 +454,61 @@ def _photo_collage_layout(
                     complete_boxes.append(box)
             if area > best_area:
                 best_boxes, best_area = complete_boxes, area
+
+        if batch_size == 3 and ratios[hero_index] > page_ratio:
+            companion_indices = [index for index in range(batch_size) if index != hero_index]
+            max_cell_width = max(1, (available_width - gap) // 2)
+
+            def row_height(cell_width: int) -> tuple[int, int, int]:
+                group_width = cell_width * 2 + gap
+                hero_height = round(group_width / ratios[hero_index])
+                companion_heights = [
+                    max(1, round(cell_width / ratios[index]))
+                    for index in companion_indices
+                ]
+                return (
+                    hero_height + gap + max(companion_heights),
+                    hero_height,
+                    max(companion_heights),
+                )
+
+            low, high = 1, max_cell_width
+            while low < high:
+                middle = (low + high + 1) // 2
+                if row_height(middle)[0] <= available_height:
+                    low = middle
+                else:
+                    high = middle - 1
+
+            cell_width = low
+            total_height, hero_height, companions_height = row_height(cell_width)
+            group_width = cell_width * 2 + gap
+            if total_height <= available_height:
+                row_boxes: list[Optional[tuple[int, int, int, int]]] = [None] * batch_size
+                group_left = left + (available_width - group_width) // 2
+                row_boxes[hero_index] = (
+                    group_left, top, group_left + group_width, top + hero_height
+                )
+                row_top = top + hero_height + gap
+                area = 0
+                for position, index in enumerate(companion_indices):
+                    box_height = max(1, round(cell_width / ratios[index]))
+                    cell_left = group_left + position * (cell_width + gap)
+                    y1 = row_top + companions_height - box_height
+                    row_boxes[index] = (
+                        cell_left, y1, cell_left + cell_width, y1 + box_height
+                    )
+                    area += cell_width * box_height
+                area += group_width * hero_height
+                if (area > best_area
+                        and all(box is not None for box in row_boxes)
+                        and all(
+                            _photo_area_in_box(ratios[index], box) >= min_area
+                            for index, box in enumerate(row_boxes)
+                            if box is not None
+                        )):
+                    best_boxes = [box for box in row_boxes if box is not None]
+                    best_area = area
         return best_boxes, best_area
 
     if exact_count is not None:
@@ -502,8 +566,7 @@ def _plan_photo_page_counts(
     if not entries:
         return []
 
-    edge = max(1, width // 1500)
-    page_area = (width - edge * 2) * (height - edge * 2)
+    page_area = _photo_page_area(width, height)
     count = len(entries)
     scores = [float("-inf")] * (count + 1)
     page_totals = [count + 1] * (count + 1)
@@ -562,13 +625,15 @@ def _draw_photo_collage(
     exact_count: Optional[int] = None,
     max_photos: int = _MAX_PHOTOS_PER_PAGE,
     minimum_photo_area: Optional[float] = None,
+    allow_fallback: bool = True,
+    minimum_single_photo_area: Optional[float] = None,
 ) -> tuple[int, list[str]]:
     draw = ImageDraw.Draw(canvas, "RGBA")
     bounds = bounds or (0, 0, canvas.width, canvas.height)
     left, top, right, bottom = bounds
     count, boxes = _photo_collage_layout(
         entries, right - left, bottom - top, exact_count, max_photos,
-        minimum_photo_area,
+        minimum_photo_area, allow_fallback, minimum_single_photo_area,
     )
     caption_remainders = []
     for (item, caption), box in zip(entries[:count], boxes):
@@ -633,7 +698,8 @@ def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description
                      renderer: Optional[VersaTilesRenderer] = None, dpi: int = DPI,
                      favourite_items: Optional[list[tuple[MediaItem, str]]] = None,
                      theme: str = "classic",
-                     exact_photo_count: Optional[int] = None) -> list[str]:
+                     exact_photo_count: Optional[int] = None,
+                     show_map: bool = True) -> list[str]:
     draw = ImageDraw.Draw(canvas)
     date = "Date unknown" if day.is_unknown else day.date_obj.strftime("%A, %B %d, %Y")
     cursor_y = _draw_header(draw, canvas, style, title, date)
@@ -641,30 +707,45 @@ def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description
     map_w = canvas.width // 3
     map_box = (canvas.width - margin - map_w, cursor_y + 12,
                canvas.width - margin, canvas.height - margin)
-    _draw_map(canvas, map_box, [day], style, renderer, dpi)
-    text_w = map_box[0] - margin * 2
-    paragraphs = _wrap(draw, description, _font(max(23, canvas.width // 68)), text_w)
+    if show_map:
+        _draw_map(canvas, map_box, [day], style, renderer, dpi)
+        text_w = map_box[0] - margin * 2
+    else:
+        text_w = canvas.width - margin * 2
+    font_size = max(23, canvas.width // 68)
+    body_font = _font(font_size)
+    paragraphs = _wrap(draw, description, body_font, text_w)
     line_height = max(38, canvas.width // 48)
-    available = canvas.height - margin - cursor_y
-    max_lines = max(1, available // line_height)
+    text_top = cursor_y + 24
+    text_bottom = canvas.height - margin
+    text_height = text_bottom - text_top
+    if paragraphs:
+        compact_line_height = text_height // len(paragraphs)
+        minimum_line_height = max(29, font_size + 6)
+        if minimum_line_height <= compact_line_height < line_height:
+            line_height = compact_line_height
+    max_lines = max(1, text_height // line_height)
     page_lines, remaining = paragraphs[:max_lines], paragraphs[max_lines:]
-    y = cursor_y + 24
+    y = text_top
     for line in page_lines:
         if line:
-            _draw_text(draw, (margin, y), line, font=_font(max(23, canvas.width // 68)),
-                       fill=style.ink)
+            _draw_text(draw, (margin, y), line, font=body_font, fill=style.ink)
         y += line_height
-    text_bottom = canvas.height - margin
     photo_top = y + max(24, canvas.width // 60)
     canvas.info["photos-used"] = 0
     canvas.info["caption-overflows"] = []
-    photo_right = map_box[0] - max(12, canvas.width // 100)
+    photo_right = (map_box[0] - max(12, canvas.width // 100)
+                   if show_map else canvas.width - margin)
     if favourite_items and photo_top < text_bottom - max(24, canvas.height // 10):
         used, overflows = _draw_photo_collage(
             canvas, favourite_items, style, theme,
             (margin, photo_top, photo_right, text_bottom), exact_photo_count,
             max_photos=3,
             minimum_photo_area=canvas.width * canvas.height * _MIN_PHOTO_AREA_FRACTION,
+            allow_fallback=exact_photo_count is None,
+            minimum_single_photo_area=(
+                canvas.width * canvas.height * _MIN_PHOTO_AREA_FRACTION
+            ),
         )
         canvas.info["photos-used"] = used
         canvas.info["caption-overflows"] = overflows
@@ -1095,12 +1176,18 @@ def export_album(args) -> tuple[int, int]:
                 page_entries = entries[position:position + page_count]
                 caption_overflows = []
                 overflow_captured = [False]
+                minimum_photo_area = (
+                    _photo_page_area(*layout_size) * _MIN_PHOTO_AREA_FRACTION
+                )
 
                 def collage_drawer(canvas, palette, drawing_entries=page_entries,
-                                   selected_count=page_count):
+                                   selected_count=page_count,
+                                   min_photo_area=minimum_photo_area):
                     _, overflows = _draw_photo_collage(
                         canvas, drawing_entries, palette, args.template,
                         exact_count=selected_count,
+                        minimum_photo_area=min_photo_area,
+                        allow_fallback=False,
                     )
                     if not overflow_captured[0]:
                         caption_overflows.extend(overflows)
@@ -1143,6 +1230,7 @@ def export_album(args) -> tuple[int, int]:
                             entries if current_page == section_start else None,
                             args.template,
                             len(entries) if selection[0] is not None else None,
+                            show_map=current_page == section_start,
                         )
                         canvas.info["remaining-lines"] = remaining_lines
                         if current_page == section_start:
