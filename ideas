@@ -15,9 +15,8 @@
         • Resolutie en kleurprofiel: gebruik foto's met voldoende resolutie (meestal 300 dpi) en controleer of de aanbieder RGB of CMYK verwacht.
         • Omslag apart of samen: bij sommige aanbieders lever je de kaft (inclusief rugbreedte) als apart bestand aan.
         
-    - Fixme: Template wordt niet gebruikt in de PDF afdruk (steeds Ciname style nu)
-    - Fixme, de cover - achterkant: heeft een overlay waardoor je de foto niet goed ziet. Doe die overlay weg.
-    - Fixme: nu is er 1 foto per pagina, dat is niet goed. Betere layout, creatief en niet steeds hetzelfde.
+    - Verbeter de foto-layout methode
+    - Fixme, de cover - achterkant: heeft een overlay waardoor je de foto niet goed ziet. Doe die overlay weg.    
     - Fixme: lijnen tussen 2 punten op kaart zijn rechten. Dat is niet mooi!
     
 
