@@ -36,6 +36,10 @@ BLURB_PAGE_POINTS = (693, 594)
 BLURB_TRIM_POINTS = (684, 576)
 BLURB_BLEED_POINTS = 9
 PAGE_IMAGE_INCHES = (10, 8)
+_MAX_PHOTOS_PER_PAGE = 6
+_MIN_PHOTO_AREA_FRACTION = 0.10
+_SINGLE_PHOTO_FILL_TARGET = 0.78
+_PHOTO_PAGE_COST = 0.9
 
 
 @dataclass(frozen=True)
@@ -330,9 +334,11 @@ def _photo_collage_layout(
     width: int,
     height: int,
     exact_count: Optional[int] = None,
-    max_photos: int = 4,
+    max_photos: int = _MAX_PHOTOS_PER_PAGE,
+    minimum_photo_area: Optional[float] = None,
+    allow_fallback: bool = True,
 ) -> tuple[int, list[tuple[int, int, int, int]]]:
-    """Keep the lead photo at its largest size, then pack extras into the leftover area."""
+    """Choose aspect-preserving boxes, trying each photo as the lead."""
     edge = max(1, width // 1500)
     gap = max(3, width // 500)
     left, top = edge, edge
@@ -342,7 +348,11 @@ def _photo_collage_layout(
         return 0, []
     ratios = [_photo_aspect_ratio(item) for item, _ in entries[:limit]]
     page_area = available_width * available_height
-    minimum_photo_area = 0 if exact_count is not None else page_area * 0.09
+    min_area = (
+        minimum_photo_area if minimum_photo_area is not None
+        else 0 if exact_count is not None
+        else page_area * _MIN_PHOTO_AREA_FRACTION
+    )
 
     def fit(ratio: float, rect: tuple[int, int, int, int]):
         x1, y1, x2, y2 = rect
@@ -364,79 +374,183 @@ def _photo_collage_layout(
         return box, remaining, photo_width * photo_height
 
     page_box = (left, top, left + available_width, top + available_height)
-    hero_box, _, hero_area = fit(ratios[0], page_box)
-    hero_width, hero_height = hero_box[2] - hero_box[0], hero_box[3] - hero_box[1]
-    centered_hero = (
-        left + (available_width - hero_width) // 2,
-        top + (available_height - hero_height) // 2,
-        left + (available_width + hero_width) // 2,
-        top + (available_height + hero_height) // 2,
-    )
-    if exact_count == 1:
-        return 1, [centered_hero]
-
     page_ratio = available_width / available_height
-    if ratios[0] > page_ratio:
-        anchor_rects = [
-            ((left, top, left + available_width, top + hero_height),
-             [(left, top + hero_height + gap, left + available_width, top + available_height)]),
-            ((left, top + available_height - hero_height,
-              left + available_width, top + available_height),
-             [(left, top, left + available_width, top + available_height - hero_height - gap)]),
-        ]
-    elif ratios[0] < page_ratio:
-        anchor_rects = [
-            ((left, top, left + hero_width, top + available_height),
-             [(left + hero_width + gap, top, left + available_width, top + available_height)]),
-            ((left + available_width - hero_width, top,
-              left + available_width, top + available_height),
-             [(left, top, left + available_width - hero_width - gap, top + available_height)]),
-        ]
-    else:
-        anchor_rects = [(centered_hero, [])]
 
-    best_boxes = [centered_hero]
-    best_area = hero_area
-    for anchor_box, free_rects in anchor_rects:
-        boxes = [anchor_box]
-        free = [rect for rect in free_rects if rect[2] > rect[0] and rect[3] > rect[1]]
-        area = hero_area
-        for index in range(1, limit):
-            placements = []
-            for rect_index, rect in enumerate(free):
-                box, remaining, photo_area = fit(ratios[index], rect)
-                if photo_area >= minimum_photo_area:
-                    placements.append((photo_area, rect_index, box, remaining))
-            if not placements:
-                break
-            photo_area, rect_index, box, remaining = max(placements, key=lambda p: p[0])
-            boxes.append(box)
-            area += photo_area
-            free.pop(rect_index)
-            if remaining and remaining[2] > remaining[0] and remaining[3] > remaining[1]:
-                free.append(remaining)
-        better = (
-            len(boxes) > len(best_boxes)
-            or (len(boxes) == len(best_boxes) and area > best_area)
+    def layout_batch(
+        batch_size: int,
+        hero_index: int,
+    ) -> tuple[Optional[list[tuple[int, int, int, int]]], int]:
+        hero_box, _, hero_area = fit(ratios[hero_index], page_box)
+        if batch_size > 1 and hero_area < min_area:
+            return None, 0
+        hero_width, hero_height = hero_box[2] - hero_box[0], hero_box[3] - hero_box[1]
+        centered_hero = (
+            left + (available_width - hero_width) // 2,
+            top + (available_height - hero_height) // 2,
+            left + (available_width + hero_width) // 2,
+            top + (available_height + hero_height) // 2,
         )
-        if better:
-            best_boxes, best_area = boxes, area
+        if batch_size == 1:
+            return [centered_hero], hero_area
 
-    if exact_count is not None and len(best_boxes) < exact_count:
-        columns = max(1, round((available_width / available_height) ** 0.5 * exact_count ** 0.5))
-        rows = (exact_count + columns - 1) // columns
+        if ratios[hero_index] > page_ratio:
+            anchor_rects = [
+                ((left, top, left + available_width, top + hero_height),
+                 [(left, top + hero_height + gap, left + available_width, top + available_height)]),
+                ((left, top + available_height - hero_height,
+                  left + available_width, top + available_height),
+                 [(left, top, left + available_width,
+                   top + available_height - hero_height - gap)]),
+            ]
+        elif ratios[hero_index] < page_ratio:
+            anchor_rects = [
+                ((left, top, left + hero_width, top + available_height),
+                 [(left + hero_width + gap, top, left + available_width, top + available_height)]),
+                ((left + available_width - hero_width, top,
+                  left + available_width, top + available_height),
+                 [(left, top, left + available_width - hero_width - gap,
+                   top + available_height)]),
+            ]
+        else:
+            anchor_rects = [(centered_hero, [])]
+
+        best_boxes = None
+        best_area = 0
+        for anchor_box, free_rects in anchor_rects:
+            boxes: list[Optional[tuple[int, int, int, int]]] = [None] * batch_size
+            boxes[hero_index] = anchor_box
+            free = [rect for rect in free_rects if rect[2] > rect[0] and rect[3] > rect[1]]
+            area = hero_area
+            for index in range(batch_size):
+                if index == hero_index:
+                    continue
+                placements = []
+                for rect_index, rect in enumerate(free):
+                    box, remaining, photo_area = fit(ratios[index], rect)
+                    if photo_area >= min_area:
+                        placements.append((photo_area, rect_index, box, remaining))
+                if not placements:
+                    break
+                photo_area, rect_index, box, remaining = max(placements, key=lambda p: p[0])
+                boxes[index] = box
+                area += photo_area
+                free.pop(rect_index)
+                if remaining and remaining[2] > remaining[0] and remaining[3] > remaining[1]:
+                    free.append(remaining)
+            if any(box is None for box in boxes):
+                continue
+            complete_boxes = []
+            for box in boxes:
+                if box is not None:
+                    complete_boxes.append(box)
+            if area > best_area:
+                best_boxes, best_area = complete_boxes, area
+        return best_boxes, best_area
+
+    if exact_count is not None:
+        batch_size = limit
+        best_boxes = None
+        best_area = 0
+        for hero_index in range(batch_size):
+            boxes, area = layout_batch(batch_size, hero_index)
+            if boxes is not None and area > 0:
+                if area > best_area:
+                    best_boxes, best_area = boxes, area
+        if best_boxes is not None:
+            return batch_size, best_boxes
+        if not allow_fallback:
+            return 0, []
+
+        columns = max(1, round(page_ratio ** 0.5 * batch_size ** 0.5))
+        rows = (batch_size + columns - 1) // columns
         boxes = []
-        for index in range(exact_count):
+        for index in range(batch_size):
             row, column = divmod(index, columns)
             x1 = left + column * available_width // columns
             x2 = left + (column + 1) * available_width // columns
             y1 = top + row * available_height // rows
             y2 = top + (row + 1) * available_height // rows
             boxes.append((x1, y1, x2, y2))
-        return exact_count, boxes
-    if len(best_boxes) == 1:
-        best_boxes = [centered_hero]
-    return len(best_boxes), best_boxes
+        return batch_size, boxes
+
+    for batch_size in range(limit, 0, -1):
+        best_boxes = None
+        best_area = 0
+        for hero_index in range(batch_size):
+            boxes, area = layout_batch(batch_size, hero_index)
+            if boxes is not None and area > best_area:
+                best_boxes, best_area = boxes, area
+        if best_boxes is not None:
+            return batch_size, best_boxes
+    return 0, []
+
+
+def _photo_area_in_box(ratio: float, box: tuple[int, int, int, int]) -> int:
+    box_width, box_height = box[2] - box[0], box[3] - box[1]
+    if box_width / box_height > ratio:
+        return round(box_height * ratio) * box_height
+    return box_width * round(box_width / ratio)
+
+
+def _plan_photo_page_counts(
+    entries: list[tuple[MediaItem, str]],
+    width: int,
+    height: int,
+    max_photos: int = _MAX_PHOTOS_PER_PAGE,
+) -> list[int]:
+    """Choose consecutive photo batches that balance page fill and page count."""
+    if not entries:
+        return []
+
+    edge = max(1, width // 1500)
+    page_area = (width - edge * 2) * (height - edge * 2)
+    count = len(entries)
+    scores = [float("-inf")] * (count + 1)
+    page_totals = [count + 1] * (count + 1)
+    choices = [0] * count
+    scores[count] = 0
+    page_totals[count] = 0
+
+    for start in range(count - 1, -1, -1):
+        for batch_size in range(1, min(max_photos, count - start) + 1):
+            batch = entries[start:start + batch_size]
+            placed, boxes = _photo_collage_layout(
+                batch, width, height, exact_count=batch_size, max_photos=batch_size,
+                minimum_photo_area=page_area * _MIN_PHOTO_AREA_FRACTION,
+                allow_fallback=False,
+            )
+            if placed != batch_size:
+                continue
+            ratios = [_photo_aspect_ratio(item) for item, _ in batch]
+            photo_areas = [
+                _photo_area_in_box(ratio, box) for ratio, box in zip(ratios, boxes)
+            ]
+            if (batch_size > 1
+                    and min(photo_areas) < page_area * _MIN_PHOTO_AREA_FRACTION):
+                continue
+
+            coverage = sum(photo_areas) / page_area
+            page_score = coverage - _PHOTO_PAGE_COST
+            if batch_size == 1 and coverage < _SINGLE_PHOTO_FILL_TARGET:
+                page_score -= _SINGLE_PHOTO_FILL_TARGET - coverage
+            total_score = page_score + scores[start + batch_size]
+            total_pages = 1 + page_totals[start + batch_size]
+            if (total_score > scores[start] + 1e-9
+                    or (abs(total_score - scores[start]) <= 1e-9
+                        and total_pages < page_totals[start])):
+                scores[start] = total_score
+                page_totals[start] = total_pages
+                choices[start] = batch_size
+
+    page_counts = []
+    position = 0
+    while position < count:
+        batch_size = choices[position]
+        if not batch_size:
+            raise ValueError("Could not plan a print page for the remaining photos.")
+        page_counts.append(batch_size)
+        position += batch_size
+    return page_counts
 
 
 def _draw_photo_collage(
@@ -446,13 +560,15 @@ def _draw_photo_collage(
     theme: str,
     bounds: Optional[tuple[int, int, int, int]] = None,
     exact_count: Optional[int] = None,
-    max_photos: int = 4,
+    max_photos: int = _MAX_PHOTOS_PER_PAGE,
+    minimum_photo_area: Optional[float] = None,
 ) -> tuple[int, list[str]]:
     draw = ImageDraw.Draw(canvas, "RGBA")
     bounds = bounds or (0, 0, canvas.width, canvas.height)
     left, top, right, bottom = bounds
     count, boxes = _photo_collage_layout(
-        entries, right - left, bottom - top, exact_count, max_photos
+        entries, right - left, bottom - top, exact_count, max_photos,
+        minimum_photo_area,
     )
     caption_remainders = []
     for (item, caption), box in zip(entries[:count], boxes):
@@ -548,6 +664,7 @@ def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description
             canvas, favourite_items, style, theme,
             (margin, photo_top, photo_right, text_bottom), exact_photo_count,
             max_photos=3,
+            minimum_photo_area=canvas.width * canvas.height * _MIN_PHOTO_AREA_FRACTION,
         )
         canvas.info["photos-used"] = used
         canvas.info["caption-overflows"] = overflows
@@ -902,7 +1019,6 @@ def export_album(args) -> tuple[int, int]:
     pages_dir.mkdir()
     covers_dir.mkdir()
     title, subtitle = trip_title(content), trip_subtitle(content)
-    image_size = _page_dimensions(args.dpi, (PAGE_IMAGE_INCHES[0] * 72, PAGE_IMAGE_INCHES[1] * 72))
     if profile.page_points is not None:
         pdf_points = profile.page_points
     elif profile.page_mm is not None:
@@ -910,30 +1026,41 @@ def export_album(args) -> tuple[int, int]:
     else:
         raise ValueError(f"{profile.label} has no interior page dimensions.")
     pdf_size = _page_dimensions(args.dpi, pdf_points)
+    if profile.page_mm is None:
+        image_size = _page_dimensions(
+            args.dpi, (PAGE_IMAGE_INCHES[0] * 72, PAGE_IMAGE_INCHES[1] * 72)
+        )
+        layout_size = image_size
+        inset = 0
+    else:
+        image_size = pdf_size
+        safe_inset_mm = 20 + max(profile.interior_bleed_mm)
+        inset = round(safe_inset_mm / 25.4 * args.dpi)
+        layout_size = (pdf_size[0] - inset * 2, pdf_size[1] - inset * 2)
     image_pages: list[Path] = []
     pdf_pages: list[tuple[Path, tuple[float, float]]] = []
+
+    def draw_page(canvas: Image.Image, drawer) -> None:
+        if profile.page_mm is None:
+            drawer(canvas, style)
+            return
+        content_image = Image.new("RGB", layout_size, style.paper)
+        drawer(content_image, style)
+        canvas.paste(content_image, (inset, inset))
+        content_image.close()
 
     def save_page(drawer):
         page_number = len(image_pages) + 1
         path = pages_dir / f"page-{page_number:03d}.jpg"
         image = Image.new("RGB", image_size, style.paper)
-        drawer(image, style)
+        draw_page(image, drawer)
         _save_jpeg(image, path, args.dpi)
         image.close()
         image_pages.append(path)
 
         pdf_path = pages_dir / f".pdf-page-{page_number:03d}.jpg"
         pdf_image = Image.new("RGB", pdf_size, style.paper)
-        if profile.page_mm is None:
-            drawer(pdf_image, style)
-        else:
-            safe_inset_mm = 20 + max(profile.interior_bleed_mm)
-            inset = round(safe_inset_mm / 25.4 * args.dpi)
-            content_size = (pdf_size[0] - inset * 2, pdf_size[1] - inset * 2)
-            content_image = Image.new("RGB", content_size, style.paper)
-            drawer(content_image, style)
-            pdf_image.paste(content_image, (inset, inset))
-            content_image.close()
+        draw_page(pdf_image, drawer)
         _save_jpeg(pdf_image, pdf_path, args.dpi)
         pdf_image.close()
         pdf_pages.append((pdf_path, pdf_points))
@@ -961,8 +1088,31 @@ def export_album(args) -> tuple[int, int]:
                              map_renderer, args.dpi)
 
         save_page(title_drawer)
+
+        def save_photo_pages(entries: list[tuple[MediaItem, str]]) -> None:
+            position = 0
+            for page_count in _plan_photo_page_counts(entries, *layout_size):
+                page_entries = entries[position:position + page_count]
+                caption_overflows = []
+                overflow_captured = [False]
+
+                def collage_drawer(canvas, palette, drawing_entries=page_entries,
+                                   selected_count=page_count):
+                    _, overflows = _draw_photo_collage(
+                        canvas, drawing_entries, palette, args.template,
+                        exact_count=selected_count,
+                    )
+                    if not overflow_captured[0]:
+                        caption_overflows.extend(overflows)
+                        overflow_captured[0] = True
+
+                save_page(collage_drawer)
+                save_caption_notes(caption_overflows)
+                position += page_count
+
         real_days = [day for day in selected_days if not day.is_unknown]
         day_rank = {day.date_key: index for index, day in enumerate(real_days, 1)}
+        pending_photo_entries: list[tuple[MediaItem, str]] = []
         for day in selected_days:
             day_favourites = [item for item in day.items if item.rel in favourites]
             day_entries = [(item, _caption(item, content)) for item in day_favourites]
@@ -973,6 +1123,8 @@ def export_album(args) -> tuple[int, int]:
             story_photo_selection = [None]
             story_caption_overflows = []
             if has_day_text:
+                save_photo_pages(pending_photo_entries)
+                pending_photo_entries = []
                 remaining = description
                 section_start = len(image_pages) + 1
                 while True:
@@ -1013,33 +1165,12 @@ def export_album(args) -> tuple[int, int]:
                         break
                     remaining = "\n".join(temp_result)
 
-            save_caption_notes(story_caption_overflows)
-            remaining_entries = day_entries[len(story_photo_selection[0] or []):]
-            position = 0
-            while position < len(remaining_entries):
-                candidates = remaining_entries[position:position + 4]
-                chosen_count = [None]
-                caption_overflows = []
-                overflow_captured = [False]
-
-                def collage_drawer(canvas, palette, entries=candidates,
-                                   selected_count=chosen_count):
-                    drawing_entries = entries if selected_count[0] is None else entries[:selected_count[0]]
-                    count, overflows = _draw_photo_collage(
-                        canvas, drawing_entries, palette, args.template,
-                        exact_count=selected_count[0],
-                    )
-                    if selected_count[0] is None:
-                        selected_count[0] = count
-                    if not overflow_captured[0]:
-                        caption_overflows.extend(overflows)
-                        overflow_captured[0] = True
-
-                save_page(collage_drawer)
-                if not chosen_count[0]:
-                    raise ValueError("Could not place any favourite photos on a print page.")
-                position += chosen_count[0]
-                save_caption_notes(caption_overflows)
+                save_caption_notes(story_caption_overflows)
+                remaining_entries = day_entries[len(story_photo_selection[0] or []):]
+            else:
+                remaining_entries = day_entries
+            pending_photo_entries.extend(remaining_entries)
+        save_photo_pages(pending_photo_entries)
 
     designed_page_count = len(image_pages)
     while len(image_pages) < profile.min_pages or len(image_pages) % 2:

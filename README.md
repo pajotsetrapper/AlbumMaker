@@ -161,11 +161,15 @@ from GPS/GPX data, a selected-photo front cover and a matching back cover.
 Emoji in album text use the operating system's emoji font when available. The
 photos are scaled to fit without cropping or distorting their original aspect
 ratio. The print design follows the chosen site theme: `classic`, `journal`,
-`scrapbook` or `cinema`. Photo pages keep a lead photo at its largest size, then
-pack additional photos into leftover space without cropping or distorting them.
-Photos may also fill available space on story pages. Only captions entered in the
-editor are printed; capture times and page numbers are omitted. Day titles and
-descriptions remain available on story pages.
+`scrapbook` or `cinema`. Photo pages are planned in consecutive batches: nearby
+days without story pages can share a page, while story pages keep their place in
+the sequence. A lead photo stays at its largest useful size; additional photos
+fill the remaining space only when they remain large enough to view comfortably.
+No photo is cropped or distorted. Fotofabriek JPG previews use the selected
+PDF page's dimensions and safe area. Photos may also fill available space on
+story pages. Only captions entered in the editor are printed; capture times and
+page numbers are omitted. Day titles and descriptions remain available on story
+pages.
 
 The supported workflows are Smartphoto and Albelli's online editors (JPG/PNG
 pages), Blurb's print-ready PDF service, and Fotofabriek's PDF uploader. In the
