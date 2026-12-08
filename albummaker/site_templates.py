@@ -19,7 +19,9 @@ the desktop app and the renderer can all use it.
 from __future__ import annotations
 
 import argparse
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 
@@ -101,6 +103,29 @@ def template_arg(value: str) -> str:
 def template_choices() -> list:
     """name, label and description of every template, for a page that lets you pick one."""
     return [{"name": t.name, "label": t.label, "description": t.description} for t in TEMPLATES.values()]
+
+
+def effective_library_template(library_file: Optional[Path], fallback: Optional[str] = None) -> str:
+    """The template currently used by a library, including a live-server choice.
+
+    Static sites use the fallback from the desktop settings. For live-server libraries,
+    the browser selection is stored in library_settings.json beside the library list.
+    """
+    fallback_name = template_info(fallback).name
+    if library_file is None:
+        return fallback_name
+
+    settings_path = Path(library_file).expanduser().resolve().parent / LIBRARY_SETTINGS_NAME
+    try:
+        data = json.loads(settings_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return fallback_name
+    if not isinstance(data, dict):
+        return fallback_name
+    try:
+        return template_info(data.get("template")).name
+    except ValueError:
+        return fallback_name
 
 
 def add_template_arg(parser, saved_choice: bool = False) -> None:

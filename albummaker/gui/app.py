@@ -2475,12 +2475,14 @@ class MainWindow(QMainWindow):
         try:
             if not self._save_from_ui():
                 raise SettingsError(f"Could not persist settings to {settings_path()}.")
+            library_file = self._prepare_library()
             arguments = print_album_command(
                 sys.executable, trip_path, output, self.settings, timezone=timezone,
                 spine_width=(self.blurb_spine_width.text().strip()
                              if self.album_provider_combo.currentData() == "blurb" else ""),
                 provider=self.album_provider_combo.currentData() or "blurb",
                 album_format=self.album_format_combo.currentData() or "10x8-landscape",
+                library_file=library_file,
             )
         except (OSError, SettingsError, ValueError, KeyError) as exc:
             QMessageBox.warning(self, "Cannot export print album", str(exc))

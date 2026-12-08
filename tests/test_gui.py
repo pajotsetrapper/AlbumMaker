@@ -482,6 +482,24 @@ class GuiCommandTests(unittest.TestCase):
         self.assertIn("--no-dedupe", command)
         self.assertIn("--no-gpx", command)
 
+    def test_print_album_command_uses_the_live_library_template_choice(self):
+        self.settings["library"]["template"] = "classic"
+        (self.root / "library_settings.json").write_text(
+            '{"template": "scrapbook"}',
+            encoding="utf-8",
+        )
+        command = print_album_command(
+            "python",
+            self.trip,
+            str(self.root / "Print album"),
+            self.settings,
+            library_file=self.library,
+        )
+
+        from albummaker.print_album import build_parser
+        args = build_parser().parse_args(command[command.index("album") + 1:])
+        self.assertEqual(args.template, "scrapbook")
+
     def test_print_album_command_passes_the_selected_service_and_format(self):
         self.settings["library"].update({
             "album_provider": "fotofabriek",
