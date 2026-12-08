@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import unittest
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from PIL import Image, ImageDraw
@@ -14,11 +15,13 @@ from albummaker.print_album import (
     STYLES,
     _caption,
     _draw_text,
-    _draw_photo_page,
+    _draw_photo_collage,
     _draw_story_page,
     _draw_title_page,
     _emoji_font,
     _fit_contain,
+    _photo_collage_layout,
+    _page_margin,
     _font,
     build_parser,
     export_album,
@@ -77,9 +80,18 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             self.assertLess(max(abs(a - b) for a, b in zip(theme_pixel, (244, 240, 231))), 10)
             map_pixel = page.getpixel((750, 800))
             self.assertLess(max(abs(a - b) for a, b in zip(map_pixel, (39, 90, 120))), 25)
-        with Image.open(output / "pages" / "page-003.jpg") as page:
-            photo_pixel = page.getpixel((750, 600))
-            self.assertLess(max(abs(a - b) for a, b in zip(photo_pixel, (90, 120, 200))), 20)
+        photo_visible = False
+        for path in sorted((output / "pages").glob("page-*.jpg")):
+            with Image.open(path) as page:
+                colors = page.getcolors(page.width * page.height)
+                matching_pixels = sum(
+                    count for count, color in colors
+                    if max(abs(a - b) for a, b in zip(color, (90, 120, 200))) < 20
+                )
+                if matching_pixels > page.width * page.height * 0.1:
+                    photo_visible = True
+                    break
+        self.assertTrue(photo_visible)
         interior = (output / "blurb-interior.pdf").read_bytes()
         self.assertIn(f"/Count {page_count}".encode("ascii"), interior)
         self.assertIn(b"/MediaBox [0 0 693 594]", interior)
@@ -89,7 +101,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertTrue((output / "covers" / "back.jpg").is_file())
         export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
         self.assertIn("journal", export_info)
-        self.assertIn("Lined notes pages added for Blurb's 20-page minimum: 14", export_info)
+        self.assertIn("Lined notes pages added for Blurb's 20-page minimum: 16", export_info)
         self.assertIn("© OpenStreetMap contributors", export_info)
         self.assertFalse(any(path.name.startswith(".pdf-page-") for path in (output / "pages").iterdir()))
 
@@ -127,18 +139,101 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertIn("Hardcover A4 staand; 24 pages; standard spine width 6 mm", export_info)
         self.assertIn("Fotofabriek PDF uploader", export_info)
 
-    def test_photo_page_uses_a_large_fixed_frame_and_optional_caption_only(self):
+    def test_photo_page_uses_nearly_the_whole_page_without_a_picture_frame(self):
         canvas = Image.new("RGB", (800, 640), "white")
         style = STYLES["journal"]
+        item = SimpleNamespace(width=3, height=2)
         with patch("albummaker.print_album._photo_image",
                    return_value=Image.new("RGB", (700, 500), "red")) as photo_image:
-            remainder = _draw_photo_page(canvas, object(), "", style, "journal")
+            count, remainders = _draw_photo_collage(
+                canvas, [(item, "")], style, "journal", exact_count=1
+            )
 
         requested_size = photo_image.call_args.args[1]
         self.assertGreater(requested_size[0], canvas.width * 0.9)
         self.assertGreater(requested_size[1], canvas.height * 0.8)
-        self.assertEqual(remainder, "")
+        self.assertEqual(count, 1)
+        self.assertEqual(remainders, [])
         self.assertEqual(canvas.getpixel((canvas.width // 2, canvas.height // 2)), (255, 0, 0))
+        canvas.close()
+
+    def test_justified_collage_adapts_to_photo_aspect_ratios(self):
+        canvas = Image.new("RGB", (800, 640), "white")
+        entries = [(SimpleNamespace(width=3, height=4), "") for _ in range(4)]
+        count, boxes = _photo_collage_layout(entries, canvas.width, canvas.height)
+        coverage = sum((x2 - x1) * (y2 - y1) for x1, y1, x2, y2 in boxes)
+
+        with patch("albummaker.print_album._photo_image",
+                   side_effect=lambda _item, size, _background:
+                   Image.new("RGB", size, "blue")) as photo_image:
+            drawn_count, _ = _draw_photo_collage(
+                canvas, entries, STYLES["scrapbook"], "scrapbook"
+            )
+
+        self.assertEqual(drawn_count, count)
+        self.assertGreater(count, 1)
+        self.assertGreater(coverage, canvas.width * canvas.height * 0.7)
+        for x1, y1, x2, y2 in boxes:
+            self.assertAlmostEqual((x2 - x1) / (y2 - y1), 0.75, delta=0.01)
+        self.assertGreater(len({(x2 - x1, y2 - y1) for x1, y1, x2, y2 in boxes}), 1)
+        self.assertEqual(photo_image.call_count, count)
+        canvas.close()
+
+    def test_too_small_last_collage_photo_is_deferred_to_its_own_page(self):
+        entries = [
+            (SimpleNamespace(width=3, height=2), ""),
+            (SimpleNamespace(width=2, height=1), ""),
+            (SimpleNamespace(width=2, height=1), ""),
+        ]
+        used, boxes = _photo_collage_layout(entries, 800, 250, max_photos=3)
+        deferred, deferred_boxes = _photo_collage_layout(entries[used:], 800, 640)
+
+        self.assertEqual(used, 2)
+        self.assertEqual(len(boxes), 2)
+        self.assertEqual(deferred, 1)
+        first_page_area = sum((x2 - x1) * (y2 - y1) for x1, y1, x2, y2 in boxes)
+        next_page_area = sum(
+            (x2 - x1) * (y2 - y1) for x1, y1, x2, y2 in deferred_boxes
+        )
+        self.assertGreater(next_page_area, first_page_area / 3)
+
+    def test_collage_keeps_large_lead_photo_and_fills_its_unused_band(self):
+        entries = [
+            (SimpleNamespace(width=12, height=5), ""),
+            (SimpleNamespace(width=3, height=2), ""),
+        ]
+        solo_count, solo_boxes = _photo_collage_layout(entries[:1], 800, 800)
+        collage_count, collage_boxes = _photo_collage_layout(entries, 800, 800)
+
+        self.assertEqual(solo_count, 1)
+        self.assertEqual(collage_count, 2)
+        self.assertEqual(
+            (solo_boxes[0][2] - solo_boxes[0][0], solo_boxes[0][3] - solo_boxes[0][1]),
+            (collage_boxes[0][2] - collage_boxes[0][0],
+             collage_boxes[0][3] - collage_boxes[0][1]),
+        )
+
+    def test_photo_collage_preserves_aspect_ratio_and_story_page_reuses_space(self):
+        source = Image.new("RGB", (4, 2), "red")
+        fitted = _fit_contain(source, (100, 100), "white")
+        self.assertEqual(fitted.getpixel((50, 0)), (255, 255, 255))
+        self.assertEqual(fitted.getpixel((50, 50)), (255, 0, 0))
+        source.close()
+        fitted.close()
+
+        canvas = Image.new("RGB", (1500, 1200), "white")
+        day = DayGroup("2024-05-01", datetime(2024, 5, 1))
+        item = SimpleNamespace(width=3, height=2)
+        with patch("albummaker.print_album._photo_image",
+                   side_effect=lambda _item, size, _background:
+                   Image.new("RGB", size, "green")) as photo_image:
+            _draw_story_page(canvas, day, "A day", "A short story.",
+                             STYLES["journal"],
+                             favourite_items=[(item, "") for _ in range(6)],
+                             theme="journal")
+        self.assertGreaterEqual(photo_image.call_count, 1)
+        self.assertLessEqual(photo_image.call_count, 3)
+        self.assertLess(_page_margin(canvas.width), canvas.width * 0.03)
         canvas.close()
 
     def test_photo_caption_does_not_invent_a_timestamp(self):

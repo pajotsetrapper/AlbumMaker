@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from PIL import Image, ImageCms, ImageDraw, ImageFont
+from PIL import Image, ImageCms, ImageColor, ImageDraw, ImageFont
 
 from . import __version__
 from .cli import add_content_arg, add_date_check_args, add_location_args, add_timezone_arg, resolve_date_range
@@ -228,10 +228,6 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, width
     return lines
 
 
-def _rounded(draw, box, radius, fill, outline=None, width=1):
-    draw.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=width)
-
-
 def _fit_contain(source: Image.Image, size: tuple[int, int], background: str) -> Image.Image:
     width, height = size
     ratio = min(width / source.width, height / source.height)
@@ -259,8 +255,7 @@ def _photo_image(item: MediaItem, size: tuple[int, int], background: str) -> Ima
                 raise ValueError(f"Could not convert the colour profile in {item.path}: {exc}") from exc
             img.close()
             img = converted
-        result = _fit_contain(img, size, background)
-        return result
+        return _fit_contain(img, size, background)
     finally:
         img.close()
 
@@ -316,46 +311,181 @@ def _draw_map(canvas: Image.Image, box: tuple, days: list[DayGroup], style: Prin
               font=credit_font, fill=style.ink)
 
 
-def _draw_photo_page(canvas: Image.Image, item: MediaItem, caption: str,
-                     style: PrintStyle, theme: str) -> str:
-    draw = ImageDraw.Draw(canvas)
-    margin = max(24, canvas.width // 45)
-    footer_h = max(48, canvas.height // 16)
-    frame_pad = max(8, canvas.width // 300)
-    frame = (margin, margin, canvas.width - margin, canvas.height - margin)
-    _rounded(draw, frame, max(8, margin // 4), style.panel,
-             outline=style.accent, width=max(2, canvas.width // 500))
-    image_box = (frame[0] + frame_pad, frame[1] + frame_pad,
-                 frame[2] - frame_pad, frame[3] - footer_h)
-    with _photo_image(item, (image_box[2] - image_box[0], image_box[3] - image_box[1]),
-                      style.panel) as photo:
-        canvas.paste(photo, (image_box[0], image_box[1]))
-    if theme == "scrapbook":
-        tape_w = max(64, canvas.width // 14)
-        tape_h = max(16, canvas.width // 150)
-        draw.rectangle((frame[0] + margin, frame[1], frame[0] + margin + tape_w,
-                        frame[1] + tape_h), fill="#e1c991")
-    elif theme == "journal":
-        draw.line((frame[0] + margin, frame[3] - footer_h // 2,
-                   frame[0] + margin + max(40, canvas.width // 12),
-                   frame[3] - footer_h // 2), fill=style.accent,
-                  width=max(3, canvas.width // 400))
+def _photo_aspect_ratio(item: MediaItem) -> float:
+    if item.width and item.height:
+        return item.width / item.height
+    image, _ = open_upright(item.path, draft_to=1)
+    try:
+        return image.width / image.height
+    finally:
+        image.close()
 
-    caption_font = _font(max(18, canvas.width // 90),
-                         serif=theme in ("classic", "journal"))
-    lines = _wrap(draw, caption, caption_font, frame[2] - frame[0] - margin * 2)
-    line_height = max(24, canvas.width // 70)
-    visible_lines = max(1, (footer_h - frame_pad * 2) // line_height)
-    visible = lines[:visible_lines]
-    remainder = "\n".join(lines[visible_lines:])
-    if remainder and visible:
-        visible[-1] = visible[-1].rstrip() + " …"
-    y = frame[3] - footer_h + (footer_h - len(visible) * line_height) // 2
-    for line in visible:
-        _draw_text(draw, (frame[0] + margin, y), line,
-                   font=caption_font, fill=style.ink)
-        y += line_height
-    return remainder
+
+def _page_margin(width: int) -> int:
+    return max(24, width // 40)
+
+
+def _photo_collage_layout(
+    entries: list[tuple[MediaItem, str]],
+    width: int,
+    height: int,
+    exact_count: Optional[int] = None,
+    max_photos: int = 4,
+) -> tuple[int, list[tuple[int, int, int, int]]]:
+    """Keep the lead photo at its largest size, then pack extras into the leftover area."""
+    edge = max(1, width // 1500)
+    gap = max(3, width // 500)
+    left, top = edge, edge
+    available_width, available_height = width - edge * 2, height - edge * 2
+    limit = min(len(entries), exact_count if exact_count is not None else max_photos)
+    if limit <= 0:
+        return 0, []
+    ratios = [_photo_aspect_ratio(item) for item, _ in entries[:limit]]
+    page_area = available_width * available_height
+    minimum_photo_area = 0 if exact_count is not None else page_area * 0.09
+
+    def fit(ratio: float, rect: tuple[int, int, int, int]):
+        x1, y1, x2, y2 = rect
+        rect_width, rect_height = x2 - x1, y2 - y1
+        rect_ratio = rect_width / rect_height
+        if ratio >= rect_ratio:
+            photo_width = rect_width
+            photo_height = min(rect_height, round(photo_width / ratio))
+        else:
+            photo_height = rect_height
+            photo_width = min(rect_width, round(photo_height * ratio))
+        photo_width, photo_height = max(1, photo_width), max(1, photo_height)
+        box = (x1, y1, x1 + photo_width, y1 + photo_height)
+        remaining = None
+        if photo_width < rect_width - gap:
+            remaining = (x1 + photo_width + gap, y1, x2, y2)
+        elif photo_height < rect_height - gap:
+            remaining = (x1, y1 + photo_height + gap, x2, y2)
+        return box, remaining, photo_width * photo_height
+
+    page_box = (left, top, left + available_width, top + available_height)
+    hero_box, _, hero_area = fit(ratios[0], page_box)
+    hero_width, hero_height = hero_box[2] - hero_box[0], hero_box[3] - hero_box[1]
+    centered_hero = (
+        left + (available_width - hero_width) // 2,
+        top + (available_height - hero_height) // 2,
+        left + (available_width + hero_width) // 2,
+        top + (available_height + hero_height) // 2,
+    )
+    if exact_count == 1:
+        return 1, [centered_hero]
+
+    page_ratio = available_width / available_height
+    if ratios[0] > page_ratio:
+        anchor_rects = [
+            ((left, top, left + available_width, top + hero_height),
+             [(left, top + hero_height + gap, left + available_width, top + available_height)]),
+            ((left, top + available_height - hero_height,
+              left + available_width, top + available_height),
+             [(left, top, left + available_width, top + available_height - hero_height - gap)]),
+        ]
+    elif ratios[0] < page_ratio:
+        anchor_rects = [
+            ((left, top, left + hero_width, top + available_height),
+             [(left + hero_width + gap, top, left + available_width, top + available_height)]),
+            ((left + available_width - hero_width, top,
+              left + available_width, top + available_height),
+             [(left, top, left + available_width - hero_width - gap, top + available_height)]),
+        ]
+    else:
+        anchor_rects = [(centered_hero, [])]
+
+    best_boxes = [centered_hero]
+    best_area = hero_area
+    for anchor_box, free_rects in anchor_rects:
+        boxes = [anchor_box]
+        free = [rect for rect in free_rects if rect[2] > rect[0] and rect[3] > rect[1]]
+        area = hero_area
+        for index in range(1, limit):
+            placements = []
+            for rect_index, rect in enumerate(free):
+                box, remaining, photo_area = fit(ratios[index], rect)
+                if photo_area >= minimum_photo_area:
+                    placements.append((photo_area, rect_index, box, remaining))
+            if not placements:
+                break
+            photo_area, rect_index, box, remaining = max(placements, key=lambda p: p[0])
+            boxes.append(box)
+            area += photo_area
+            free.pop(rect_index)
+            if remaining and remaining[2] > remaining[0] and remaining[3] > remaining[1]:
+                free.append(remaining)
+        better = (
+            len(boxes) > len(best_boxes)
+            or (len(boxes) == len(best_boxes) and area > best_area)
+        )
+        if better:
+            best_boxes, best_area = boxes, area
+
+    if exact_count is not None and len(best_boxes) < exact_count:
+        columns = max(1, round((available_width / available_height) ** 0.5 * exact_count ** 0.5))
+        rows = (exact_count + columns - 1) // columns
+        boxes = []
+        for index in range(exact_count):
+            row, column = divmod(index, columns)
+            x1 = left + column * available_width // columns
+            x2 = left + (column + 1) * available_width // columns
+            y1 = top + row * available_height // rows
+            y2 = top + (row + 1) * available_height // rows
+            boxes.append((x1, y1, x2, y2))
+        return exact_count, boxes
+    if len(best_boxes) == 1:
+        best_boxes = [centered_hero]
+    return len(best_boxes), best_boxes
+
+
+def _draw_photo_collage(
+    canvas: Image.Image,
+    entries: list[tuple[MediaItem, str]],
+    style: PrintStyle,
+    theme: str,
+    bounds: Optional[tuple[int, int, int, int]] = None,
+    exact_count: Optional[int] = None,
+    max_photos: int = 4,
+) -> tuple[int, list[str]]:
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    bounds = bounds or (0, 0, canvas.width, canvas.height)
+    left, top, right, bottom = bounds
+    count, boxes = _photo_collage_layout(
+        entries, right - left, bottom - top, exact_count, max_photos
+    )
+    caption_remainders = []
+    for (item, caption), box in zip(entries[:count], boxes):
+        box = (box[0] + left, box[1] + top, box[2] + left, box[3] + top)
+        image_size = (box[2] - box[0], box[3] - box[1])
+        with _photo_image(item, image_size, style.paper) as photo:
+            canvas.paste(photo, (box[0] + (image_size[0] - photo.width) // 2,
+                                 box[1] + (image_size[1] - photo.height) // 2))
+        if not caption:
+            continue
+        caption_size = max(11, min(24, min(image_size[0] // 35, image_size[1] // 6)))
+        caption_font = _font(caption_size,
+                             serif=theme in ("classic", "journal"))
+        line_height = max(16, caption_size + 4)
+        padding = max(5, canvas.width // 400)
+        footer_h = min(max(line_height + padding * 2, image_size[1] // 8),
+                       max(1, image_size[1] // 3))
+        footer = (box[0], box[3] - footer_h, box[2], box[3])
+        draw.rectangle(footer, fill=(*ImageColor.getrgb(style.panel), 220))
+        lines = _wrap(draw, caption, caption_font, image_size[0] - padding * 2)
+        visible_lines = max(1, (footer_h - padding) // line_height)
+        visible = lines[:visible_lines]
+        remainder = "\n".join(lines[visible_lines:])
+        if remainder:
+            visible[-1] = visible[-1].rstrip() + " …"
+        y = footer[1] + max(padding, (footer_h - len(visible) * line_height) // 2)
+        for line in visible:
+            _draw_text(draw, (footer[0] + padding, y), line,
+                       font=caption_font, fill=style.ink)
+            y += line_height
+        if remainder:
+            caption_remainders.append(remainder)
+    return count, caption_remainders
 
 
 def _caption(item: MediaItem, content: dict) -> str:
@@ -364,7 +494,7 @@ def _caption(item: MediaItem, content: dict) -> str:
 
 
 def _draw_header(draw, canvas, style, text: str, subtext: str = "") -> int:
-    margin = max(72, canvas.width // 18)
+    margin = _page_margin(canvas.width)
     title_size = max(34, canvas.width // 38)
     title_font = _font(title_size, bold=True, serif=True)
     title_lines = _wrap(draw, text, title_font, canvas.width - margin * 2)
@@ -384,11 +514,14 @@ def _draw_header(draw, canvas, style, text: str, subtext: str = "") -> int:
 
 def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description: str,
                      style: PrintStyle,
-                     renderer: Optional[VersaTilesRenderer] = None, dpi: int = DPI) -> list[str]:
+                     renderer: Optional[VersaTilesRenderer] = None, dpi: int = DPI,
+                     favourite_items: Optional[list[tuple[MediaItem, str]]] = None,
+                     theme: str = "classic",
+                     exact_photo_count: Optional[int] = None) -> list[str]:
     draw = ImageDraw.Draw(canvas)
     date = "Date unknown" if day.is_unknown else day.date_obj.strftime("%A, %B %d, %Y")
     cursor_y = _draw_header(draw, canvas, style, title, date)
-    margin = max(72, canvas.width // 18)
+    margin = _page_margin(canvas.width)
     map_w = canvas.width // 3
     map_box = (canvas.width - margin - map_w, cursor_y + 12,
                canvas.width - margin, canvas.height - margin)
@@ -405,12 +538,25 @@ def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description
             _draw_text(draw, (margin, y), line, font=_font(max(23, canvas.width // 68)),
                        fill=style.ink)
         y += line_height
+    text_bottom = canvas.height - margin
+    photo_top = y + max(24, canvas.width // 60)
+    canvas.info["photos-used"] = 0
+    canvas.info["caption-overflows"] = []
+    photo_right = map_box[0] - max(12, canvas.width // 100)
+    if favourite_items and photo_top < text_bottom - max(24, canvas.height // 10):
+        used, overflows = _draw_photo_collage(
+            canvas, favourite_items, style, theme,
+            (margin, photo_top, photo_right, text_bottom), exact_photo_count,
+            max_photos=3,
+        )
+        canvas.info["photos-used"] = used
+        canvas.info["caption-overflows"] = overflows
     return remaining
 
 
 def _draw_photo_note_page(canvas: Image.Image, caption: str, style: PrintStyle) -> list[str]:
     draw = ImageDraw.Draw(canvas)
-    margin = max(72, canvas.width // 18)
+    margin = _page_margin(canvas.width)
     font = _font(max(20, canvas.width // 75))
     line_height = max(32, canvas.width // 48)
     lines = _wrap(draw, caption, font, canvas.width - margin * 2)
@@ -427,7 +573,7 @@ def _draw_title_page(canvas: Image.Image, title: str, subtitle: str, days: list[
                      style: PrintStyle,
                      renderer: Optional[VersaTilesRenderer] = None, dpi: int = DPI) -> None:
     draw = ImageDraw.Draw(canvas)
-    margin = max(72, canvas.width // 18)
+    margin = _page_margin(canvas.width)
     draw.rectangle((0, 0, canvas.width, canvas.height), fill=style.paper)
     title_font = _font(max(42, canvas.width // 34), bold=True, serif=True)
     title_lines = _wrap(draw, title, title_font, canvas.width - margin * 2)
@@ -792,6 +938,23 @@ def export_album(args) -> tuple[int, int]:
         pdf_image.close()
         pdf_pages.append((pdf_path, pdf_points))
 
+    def save_caption_notes(captions: list[str]) -> None:
+        for remaining_caption in captions:
+            while remaining_caption:
+                carry = []
+                note_captured = [False]
+
+                def note_drawer(canvas, palette, text=remaining_caption):
+                    lines = _draw_photo_note_page(canvas, text, palette)
+                    if not note_captured[0]:
+                        carry.extend(lines)
+                        note_captured[0] = True
+
+                save_page(note_drawer)
+                if not carry:
+                    break
+                remaining_caption = "\n".join(carry)
+
     with VersaTilesRenderer() as map_renderer:
         def title_drawer(canvas, palette):
             _draw_title_page(canvas, title, subtitle, selected_days, palette,
@@ -801,10 +964,14 @@ def export_album(args) -> tuple[int, int]:
         real_days = [day for day in selected_days if not day.is_unknown]
         day_rank = {day.date_key: index for index, day in enumerate(real_days, 1)}
         for day in selected_days:
+            day_favourites = [item for item in day.items if item.rel in favourites]
+            day_entries = [(item, _caption(item, content)) for item in day_favourites]
             day_title, description = day_text(content, day.date_key)
             has_day_text = bool(day_title or description)
             if not day_title:
                 day_title = "Unsorted" if day.is_unknown else f"Day {day_rank[day.date_key]}"
+            story_photo_selection = [None]
+            story_caption_overflows = []
             if has_day_text:
                 remaining = description
                 section_start = len(image_pages) + 1
@@ -812,15 +979,27 @@ def export_album(args) -> tuple[int, int]:
                     current_page = len(image_pages) + 1
 
                     def story_drawer(canvas, palette, day=day, day_title=day_title,
-                                     text=remaining, current_page=current_page):
+                                     text=remaining, current_page=current_page,
+                                     selection=story_photo_selection):
                         continuation_title = (
                             day_title if current_page == section_start else f"{day_title} · continued"
                         )
+                        entries = day_entries if selection[0] is None else selection[0]
                         remaining_lines = _draw_story_page(
                             canvas, day, continuation_title, text, palette,
                             map_renderer, args.dpi,
+                            entries if current_page == section_start else None,
+                            args.template,
+                            len(entries) if selection[0] is not None else None,
                         )
                         canvas.info["remaining-lines"] = remaining_lines
+                        if current_page == section_start:
+                            if selection[0] is None:
+                                used = canvas.info.get("photos-used", 0)
+                                selection[0] = entries[:used]
+                                story_caption_overflows.extend(
+                                    canvas.info.get("caption-overflows", [])
+                                )
 
                     temp_result = []
 
@@ -834,41 +1013,39 @@ def export_album(args) -> tuple[int, int]:
                         break
                     remaining = "\n".join(temp_result)
 
-            day_favourites = [item for item in day.items if item.rel in favourites]
-            for item in day_favourites:
-                caption = _caption(item, content)
-                caption_overflow = []
-                captured = [False]
+            save_caption_notes(story_caption_overflows)
+            remaining_entries = day_entries[len(story_photo_selection[0] or []):]
+            position = 0
+            while position < len(remaining_entries):
+                candidates = remaining_entries[position:position + 4]
+                chosen_count = [None]
+                caption_overflows = []
+                overflow_captured = [False]
 
-                def photos_drawer(canvas, palette, item=item, caption=caption):
-                    remainder = _draw_photo_page(canvas, item, caption, palette, args.template)
-                    if remainder and not captured[0]:
-                        caption_overflow.append(remainder)
-                    captured[0] = True
+                def collage_drawer(canvas, palette, entries=candidates,
+                                   selected_count=chosen_count):
+                    drawing_entries = entries if selected_count[0] is None else entries[:selected_count[0]]
+                    count, overflows = _draw_photo_collage(
+                        canvas, drawing_entries, palette, args.template,
+                        exact_count=selected_count[0],
+                    )
+                    if selected_count[0] is None:
+                        selected_count[0] = count
+                    if not overflow_captured[0]:
+                        caption_overflows.extend(overflows)
+                        overflow_captured[0] = True
 
-                save_page(photos_drawer)
-                for caption in caption_overflow:
-                    remaining_caption = caption
-                    while remaining_caption:
-                        carry = []
-                        note_captured = [False]
-
-                        def note_drawer(canvas, palette, text=remaining_caption):
-                            lines = _draw_photo_note_page(canvas, text, palette)
-                            if not note_captured[0]:
-                                carry.extend(lines)
-                                note_captured[0] = True
-
-                        save_page(note_drawer)
-                        if not carry:
-                            break
-                        remaining_caption = "\n".join(carry)
+                save_page(collage_drawer)
+                if not chosen_count[0]:
+                    raise ValueError("Could not place any favourite photos on a print page.")
+                position += chosen_count[0]
+                save_caption_notes(caption_overflows)
 
     designed_page_count = len(image_pages)
     while len(image_pages) < profile.min_pages or len(image_pages) % 2:
         def notes_drawer(canvas, palette):
             draw = ImageDraw.Draw(canvas)
-            margin = max(72, canvas.width // 18)
+            margin = _page_margin(canvas.width)
             line_gap = max(48, canvas.height // 18)
             for y in range(margin, canvas.height - margin, line_gap):
                 draw.line((margin, y, canvas.width - margin, y), fill=palette.map_land,
