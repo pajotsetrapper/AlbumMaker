@@ -34,6 +34,7 @@ from albummaker.gui.settings import (
 )
 from albummaker.app_paths import config_dir, offline_assets_dir
 from albummaker.library import read_trip_list, trip_args
+from albummaker.print_formats import formats_for_provider
 from albummaker import timezones
 from albummaker.timezones import (
     clean_recent_zones,
@@ -983,7 +984,9 @@ class MainWindowTests(unittest.TestCase):
             window.album_provider_combo.setCurrentIndex(
                 window.album_provider_combo.findData("fotofabriek")
             )
-            self.assertEqual(window.album_format_combo.count(), 6)
+            self.assertEqual(
+                window.album_format_combo.count(), len(formats_for_provider("fotofabriek"))
+            )
             self.assertEqual(window.album_format_combo.currentData(), "a4-portrait")
             self.assertTrue(window.blurb_row.isHidden())
             window.album_format_combo.setCurrentIndex(

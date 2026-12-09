@@ -429,11 +429,11 @@ need the live-server setup. Its maps need the site to be served over http(s); se
 <li><b>Print album:</b> select exactly one trip row, choose an empty output folder, and export its
 visible favourite photos, captions, day descriptions, route maps and covers. The album uses the
 selected <b>Site template</b> as its print theme. Choose a <b>Print service</b> and its supported
-<b>Album format</b>. Fotofabriek creates separate interior and cover PDFs for its hardcover formats
-and calculates the standard spine width from the page count. Blurb creates its 10×8-inch interior
-PDF; its wrap-cover PDF needs the exact spine width from Blurb's cover calculator after the first
-export. Enter that value under <b>Blurb spine width (pt)</b>. JPG pages remain generic landscape
-pages for the Smartphoto/Albelli editors.
+<b>Album format</b>. Fotofabriek creates separate interior and cover PDFs for its hardcover and
+softcover formats and calculates the standard spine width from the page count. Blurb creates its
+10×8-inch interior PDF; its wrap-cover PDF needs the exact spine width from Blurb's cover calculator
+after the first export. Enter that value under <b>Blurb spine width (pt)</b>. JPG pages remain
+generic landscape pages for the Smartphoto/Albelli editors.
 <b>Save album to</b> is the new or empty output folder; <b>Browse&hellip;</b> chooses it.
 Review the selected product and crop/bleed preview in the vendor uploader before ordering.</li>
 </ul>

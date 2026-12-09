@@ -176,8 +176,10 @@ available on story pages.
 The supported workflows are Smartphoto and Albelli's online editors (JPG/PNG
 pages), Blurb's print-ready PDF service, and Fotofabriek's PDF uploader. In the
 desktop app, choose the print service and then a format offered by that service.
-Fotofabriek hardcover formats include A4/A5 portrait and landscape, plus 21×21
-and 30×30 cm square.
+Fotofabriek offers hardcover and softcover formats. Hardcover sizes include A4,
+A5 and A6 landscape, 29×35 cm portrait and 35×29 cm landscape, plus 15×15,
+21×21 and 30×30 cm square. Softcover sizes include A4/A5 portrait and landscape,
+A6 landscape, and 15×15, 21×21 and 30×30 cm square.
 
 The output contains:
 
@@ -195,10 +197,11 @@ The output contains:
   empty folder with `--blurb-spine-width-pt WIDTH` to generate
   `blurb-cover.pdf`. Do not guess the spine width.
 * `fotofabriek-interior.pdf` and `fotofabriek-cover.pdf`: Fotofabriek hardcover
-  PDF-uploader files in the selected format. The interior size includes its
-  3 mm bleed; the cover includes the uploader's bleed and hinge dimensions.
-  AlbumMaker adds pages to meet Fotofabriek's 24-page minimum and applies the
-  standard hardcover spine width for the final even page count (up to 200 pages).
+  or softcover PDF-uploader files in the selected format. The interior size includes its
+  3 mm bleed; the cover includes the uploader's bleed and, for hardcovers, hinge
+  dimensions. AlbumMaker adds pages to meet Fotofabriek's 24-page minimum and
+  applies the hardcover or softcover spine width for the final even page count
+  (up to 200 pages).
   Upload both PDFs for the same product and confirm the uploader preview before
   ordering.
 * `covers/front.jpg`, `covers/back.jpg` and `EXPORT-INFO.txt`.
@@ -222,8 +225,9 @@ python -m albummaker album -i "/path/to/your/photos" -o print-album-fotofabriek 
   --provider fotofabriek --album-format a4-portrait --template journal
 ```
 
-The other Fotofabriek format keys are `a4-landscape`, `a5-portrait`,
-`a5-landscape`, `21x21-square` and `30x30-square`. See
+Other Fotofabriek format keys include `a4-landscape`, `a5-portrait`,
+`a5-landscape`, `a6-landscape`, `15x15-square`, `21x21-square` and
+`30x30-square`. Softcover keys end in `-softcover`. See
 [Fotofabriek's PDF-uploader guidance](https://www.fotofabriek.nl/faq/bestellen-via-pdf-uploader/)
 for its current requirements.
 

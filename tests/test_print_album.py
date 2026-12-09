@@ -28,7 +28,11 @@ from albummaker.print_album import (
     build_parser,
     export_album,
 )
-from albummaker.print_formats import album_format, fotofabriek_spine_width_mm
+from albummaker.print_formats import (
+    album_format,
+    formats_for_provider,
+    fotofabriek_spine_width_mm,
+)
 from albummaker.versatiles import _map_view
 from tests.helpers import TempDirMixin, make_jpeg, write_json
 
@@ -171,6 +175,38 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
         self.assertIn("Hardcover A4 staand; 24 pages; standard spine width 6 mm", export_info)
         self.assertIn("Fotofabriek PDF uploader", export_info)
+
+    def test_fotofabriek_exports_softcover_with_softcover_spine_width(self):
+        root = self.make_tmp()
+        photos = root / "trip"
+        make_jpeg(photos / "first.jpg", "2024:05:01 09:00:00")
+        write_json(photos / "trip_content.json", {
+            "photos": {"first.jpg": {"favorite": True}},
+        })
+        output = root / "softcover"
+        args = build_parser().parse_args([
+            "-i", str(photos), "-o", str(output), "--provider", "fotofabriek",
+            "--album-format", "a4-portrait-softcover", "--no-date-check", "--no-gpx",
+            "--no-places", "--dpi", "72",
+        ])
+
+        with patch("albummaker.print_album.VersaTilesRenderer"):
+            favourite_count, page_count = export_album(args)
+
+        self.assertEqual((favourite_count, page_count), (1, 24))
+        interior = (output / "fotofabriek-interior.pdf").read_bytes()
+        self.assertIn(b"/MediaBox [0 0 612.283 858.898]", interior)
+        cover = (output / "fotofabriek-cover.pdf").read_bytes()
+        cover_box = re.search(rb"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]", cover)
+        self.assertIsNotNone(cover_box)
+        self.assertAlmostEqual(float(cover_box.group(1)), 429 * 72 / 25.4, places=2)
+        self.assertAlmostEqual(float(cover_box.group(2)), 303 * 72 / 25.4, places=2)
+        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        self.assertIn(
+            "Selected softcover format: Softcover A4 staand; 24 pages; "
+            "standard spine width 3 mm",
+            export_info,
+        )
 
     def test_a4_landscape_page_preview_matches_pdf_geometry(self):
         root = self.make_tmp()
@@ -449,20 +485,59 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         dimensions = {
             "a4-portrait": ((216, 303), (477, 342)),
             "a4-landscape": ((303, 216), (646, 253)),
+            "35x29-landscape": ((356, 296), (758, 335)),
+            "29x35-portrait": ((296, 356), (642, 395)),
             "a5-portrait": ((154, 216), (354, 255)),
             "a5-landscape": ((216, 154), (478, 193)),
             "21x21-square": ((216, 216), (478, 254)),
             "30x30-square": ((306, 306), (654, 343)),
+            "a6-landscape": ((154, 111), (358, 150)),
+            "15x15-square": ((154, 154), (354, 193)),
+            "30x30-square-softcover": ((306, 306), (609, 306)),
+            "a4-portrait-softcover": ((216, 303), (429, 303)),
+            "a4-landscape-softcover": ((303, 216), (603, 216)),
+            "a5-portrait-softcover": ((154, 216), (305, 216)),
+            "a5-landscape-softcover": ((216, 154), (429, 154)),
+            "21x21-square-softcover": ((216, 216), (429, 216)),
+            "15x15-square-softcover": ((154, 154), (305, 154)),
+            "a6-landscape-softcover": ((154, 111), (305, 111)),
         }
         for key, expected in dimensions.items():
             profile = album_format("fotofabriek", key)
             self.assertEqual((profile.page_mm, profile.cover_mm), expected)
+        self.assertEqual(
+            album_format("fotofabriek", "a4-portrait-softcover").spine_adjustment_mm,
+            -3,
+        )
         self.assertEqual(fotofabriek_spine_width_mm(24), 6)
         self.assertEqual(fotofabriek_spine_width_mm(36), 7)
         self.assertEqual(fotofabriek_spine_width_mm(200), 19)
         for page_count in (22, 202, 25):
             with self.assertRaises(ValueError):
                 fotofabriek_spine_width_mm(page_count)
+
+    def test_fotofabriek_dropdown_formats_are_grouped_and_size_ordered(self):
+        labels = [profile.label for profile in formats_for_provider("fotofabriek")]
+        self.assertEqual(labels, [
+            "Hardcover A4 staand",
+            "Hardcover A4 liggend",
+            "Hardcover 35 × 29 cm liggend",
+            "Hardcover 29 × 35 cm staand",
+            "Hardcover A5 staand",
+            "Hardcover A5 liggend",
+            "Hardcover A6 liggend",
+            "Hardcover 30 × 30 cm vierkant",
+            "Hardcover 21 × 21 cm vierkant",
+            "Hardcover 15 × 15 cm vierkant",
+            "Softcover A4 staand",
+            "Softcover A4 liggend",
+            "Softcover A5 staand",
+            "Softcover A5 liggend",
+            "Softcover A6 liggend",
+            "Softcover 30 × 30 cm vierkant",
+            "Softcover 21 × 21 cm vierkant",
+            "Softcover 15 × 15 cm vierkant",
+        ])
 
     def test_print_themes_render_distinct_page_palettes(self):
         signatures = set()

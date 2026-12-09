@@ -987,7 +987,9 @@ def _draw_fotofabriek_wrap(path: Path, profile: AlbumFormat, page_count: int,
                            favourite_count: int) -> None:
     if profile.cover_mm is None:
         raise ValueError(f"{profile.label} has no cover dimensions.")
-    spine_mm = fotofabriek_spine_width_mm(page_count)
+    spine_mm = (
+        fotofabriek_spine_width_mm(page_count) + profile.spine_adjustment_mm
+    )
     cover_width_mm = profile.cover_mm[0] + spine_mm - profile.reference_spine_mm
     cover_height_mm = profile.cover_mm[1]
     bleed_x, bleed_y = profile.cover_bleed_mm
@@ -1343,10 +1345,12 @@ def export_album(args) -> tuple[int, int]:
             "Confirm this exact value matches the Blurb cover calculator for the page count above.",
         ])
     else:
-        spine_mm = fotofabriek_spine_width_mm(page_count)
+        spine_mm = (
+            fotofabriek_spine_width_mm(page_count) + profile.spine_adjustment_mm
+        )
         notes.extend([
             "Fotofabriek PDF uploader: upload fotofabriek-interior.pdf and fotofabriek-cover.pdf.",
-            f"Selected hardcover format: {profile.label}; {page_count} pages; "
+            f"Selected {profile.cover_type} format: {profile.label}; {page_count} pages; "
             f"standard spine width {spine_mm} mm.",
             "The PDF page sizes, bleed, and base cover dimensions match the Fotofabriek PDF uploader.",
             "Interior text and photos are inset at least 20 mm from the trim edge.",
