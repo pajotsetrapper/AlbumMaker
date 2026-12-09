@@ -1,23 +1,19 @@
 # Best value first
 
-0. Ongoing: Print or PDF “photo book” view. A print stylesheet for scrapbook and journal that produces clean pages (one day per page, with map and story). People often want a physical or PDF keepsake, and the scrapbook look suits it. Check what online print services offer as options & tailor it to that. You probably want to support different sizes. The photo book needs to have a nice trip cover & back. Chapters per day, with the descriptions and contai, the pictures that have been favourited.
-    PDF fotoboeken:
-    - Nu: 
-    - https://www.fotofabriek.nl/faq/bestellen-via-pdf-uploader/ (ongoing)
-    - https://www.cewe.be/nl/cewe-fotoboeken/indesign.html
+0. Ongoing: PDF “photo book” export. A PDF containing the full photo book, with map, story and the favourited images. 
+   Options were already implemented for
+    - https://www.fotofabriek.nl
+    - https://www.cewe.be/nl/cewe-fotoboeken
+
+    I may add support for
     - https://www.fotoalbum.nl/fotoboek-maken/
     - https://www.drukland.be/drukken/fotoboeken
     
 
-        Waar je op moet letten bij een PDF-album
-
-        • Formaat en afloop (bleed): het exacte paginaformaat en de marges moeten kloppen met het gekozen boekformaat, anders vallen randen weg of ontstaan er witte randen.
-        • Resolutie en kleurprofiel: gebruik foto's met voldoende resolutie (meestal 300 dpi) en controleer of de aanbieder RGB of CMYK verwacht.
-        • Omslag apart of samen: bij sommige aanbieders lever je de kaft (inclusief rugbreedte) als apart bestand aan.
-        
-    - Verbeter de foto-layout methode
-    - Fixme, de cover - achterkant: heeft een overlay waardoor je de foto niet goed ziet. Doe die overlay weg.    
-    - Fixme: lijnen tussen 2 punten op kaart zijn rechten. Dat is niet mooi!
+    Current state        
+        - Auto-layouting needs to improve
+        - Fixme: the back cover has an overlay, wiping out the back cover image. Remove it. 
+        - Fixme: maps: straight lines on the maps in between points looks messy
     
 
 1. Translation: Translated interface text (both GUI and website). Add support for Dutch (Belgium), French and Spanish
