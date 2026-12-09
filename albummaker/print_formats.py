@@ -23,11 +23,14 @@ class AlbumFormat:
     spine_adjustment_mm: int = 0
     min_pages: int = 0
     max_pages: Optional[int] = None
+    page_increment: int = 2
+    spine_widths_mm: tuple[tuple[int, float], ...] = ()
 
 
 PROVIDERS = (
     ("blurb", "Blurb"),
     ("fotofabriek", "Fotofabriek"),
+    ("cewe", "CEWE"),
 )
 
 _BLURB_FORMATS = (
@@ -120,9 +123,125 @@ _FOTOFABRIEK_FORMATS = (
                 spine_adjustment_mm=-3, min_pages=24, max_pages=200),
 )
 
+
+def _cewe_spine_table(
+    ranges: tuple[tuple[int, int, float], ...]
+) -> tuple[tuple[int, float], ...]:
+    return tuple(
+        (page_count, width_mm)
+        for first, last, width_mm in ranges
+        for page_count in range(first, last + 1, 4)
+    )
+
+
+_CEWE_HARDCOVER_SPINES = _cewe_spine_table((
+    (26, 38, 7.0), (42, 54, 8.3), (58, 70, 9.6), (74, 86, 10.9),
+    (90, 102, 12.2), (106, 118, 13.5), (122, 134, 14.8),
+    (138, 150, 16.1), (154, 166, 17.4), (170, 178, 18.7),
+))
+_CEWE_SOFTCOVER_SPINES = _cewe_spine_table((
+    (26, 38, 3.2), (42, 54, 4.6), (58, 70, 5.9), (74, 86, 7.3),
+    (90, 102, 8.7), (106, 118, 10.1), (122, 134, 11.5),
+    (138, 150, 12.9), (154, 154, 14.3),
+))
+_CEWE_COMPACT_HARDCOVER_SPINES = _cewe_spine_table((
+    (26, 38, 7.0), (42, 54, 8.3), (58, 70, 9.6), (74, 74, 10.9),
+))
+_CEWE_COMPACT_SOFTCOVER_SPINES = _cewe_spine_table((
+    (26, 38, 3.2), (42, 54, 4.6), (58, 70, 5.9), (74, 74, 7.3),
+))
+_CEWE_XXL_LANDSCAPE_SPINES = _cewe_spine_table((
+    (26, 38, 8.6), (42, 54, 10.0), (58, 70, 11.3), (74, 86, 12.7),
+    (90, 102, 14.0), (106, 118, 15.4), (122, 134, 16.8),
+    (138, 150, 18.2), (154, 166, 19.6), (170, 178, 21.0),
+))
+
+# Dimensions and page/spine tables are from the CEWE Photobook Template
+# Generator v0.1.24 (2020). Cover sizes include the template's hinge area.
+_CEWE_FORMATS = (
+    AlbumFormat(
+        "compact-landscape-hardcover", "CEWE Compact liggend (19 × 15 cm) hardcover",
+        page_mm=(190, 148), interior_bleed_mm=(3, 3),
+        cover_mm=(397.5, 153), cover_hinge_mm=5, reference_spine_mm=7.5,
+        min_pages=26, max_pages=74, page_increment=4,
+        spine_widths_mm=_CEWE_COMPACT_HARDCOVER_SPINES,
+    ),
+    AlbumFormat(
+        "medium-square-hardcover", "CEWE Medium vierkant (21 × 21 cm) hardcover",
+        page_mm=(205, 205), interior_bleed_mm=(3, 3),
+        cover_mm=(427.5, 210), cover_hinge_mm=5, reference_spine_mm=7.5,
+        min_pages=26, max_pages=154, page_increment=4,
+        spine_widths_mm=_CEWE_HARDCOVER_SPINES[:33],
+    ),
+    AlbumFormat(
+        "large-portrait-hardcover", "CEWE Large staand (21 × 28 cm) hardcover",
+        page_mm=(205, 270), interior_bleed_mm=(3, 3),
+        cover_mm=(427.5, 275), cover_hinge_mm=5, reference_spine_mm=7.5,
+        min_pages=26, max_pages=178, page_increment=4,
+        spine_widths_mm=_CEWE_HARDCOVER_SPINES,
+    ),
+    AlbumFormat(
+        "large-landscape-hardcover", "CEWE Large liggend (28 × 21 cm) hardcover",
+        page_mm=(270, 205), interior_bleed_mm=(3, 3),
+        cover_mm=(557.5, 210), cover_hinge_mm=5, reference_spine_mm=7.5,
+        min_pages=26, max_pages=178, page_increment=4,
+        spine_widths_mm=_CEWE_HARDCOVER_SPINES,
+    ),
+    AlbumFormat(
+        "xl-square-hardcover", "CEWE XL vierkant (30 × 30 cm) hardcover",
+        page_mm=(290, 290), interior_bleed_mm=(3, 3),
+        cover_mm=(599.5, 296), cover_hinge_mm=6, reference_spine_mm=7.5,
+        min_pages=26, max_pages=178, page_increment=4,
+        spine_widths_mm=_CEWE_HARDCOVER_SPINES,
+    ),
+    AlbumFormat(
+        "xxl-portrait-hardcover", "CEWE XXL staand (28 × 36 cm) hardcover",
+        page_mm=(270, 356), interior_bleed_mm=(3, 3),
+        cover_mm=(559.5, 362), cover_hinge_mm=6, reference_spine_mm=7.5,
+        min_pages=26, max_pages=178, page_increment=4,
+        spine_widths_mm=_CEWE_HARDCOVER_SPINES,
+    ),
+    AlbumFormat(
+        "xxl-landscape-hardcover", "CEWE XXL liggend (38 × 29 cm) hardcover",
+        page_mm=(382, 290), interior_bleed_mm=(3, 3),
+        cover_mm=(786.6, 296), cover_hinge_mm=7, reference_spine_mm=8.6,
+        min_pages=26, max_pages=178, page_increment=4,
+        spine_widths_mm=_CEWE_XXL_LANDSCAPE_SPINES,
+    ),
+    AlbumFormat(
+        "compact-landscape-softcover", "CEWE Compact liggend (19 × 15 cm) softcover",
+        cover_type="softcover", page_mm=(190, 148), interior_bleed_mm=(3, 3),
+        cover_mm=(383.2, 148), reference_spine_mm=3.2,
+        min_pages=26, max_pages=74, page_increment=4,
+        spine_widths_mm=_CEWE_COMPACT_SOFTCOVER_SPINES,
+    ),
+    AlbumFormat(
+        "medium-square-softcover", "CEWE Medium vierkant (21 × 21 cm) softcover",
+        cover_type="softcover", page_mm=(205, 205), interior_bleed_mm=(3, 3),
+        cover_mm=(413.2, 205), reference_spine_mm=3.2,
+        min_pages=26, max_pages=154, page_increment=4,
+        spine_widths_mm=_CEWE_SOFTCOVER_SPINES[:33],
+    ),
+    AlbumFormat(
+        "large-portrait-softcover", "CEWE Large staand (21 × 28 cm) softcover",
+        cover_type="softcover", page_mm=(205, 270), interior_bleed_mm=(3, 3),
+        cover_mm=(413.2, 270), reference_spine_mm=3.2,
+        min_pages=26, max_pages=154, page_increment=4,
+        spine_widths_mm=_CEWE_SOFTCOVER_SPINES,
+    ),
+    AlbumFormat(
+        "large-landscape-softcover", "CEWE Large liggend (28 × 21 cm) softcover",
+        cover_type="softcover", page_mm=(270, 205), interior_bleed_mm=(3, 3),
+        cover_mm=(543.2, 205), reference_spine_mm=3.2,
+        min_pages=26, max_pages=130, page_increment=4,
+        spine_widths_mm=_CEWE_SOFTCOVER_SPINES[:27],
+    ),
+)
+
 _FORMATS = {
     "blurb": _BLURB_FORMATS,
     "fotofabriek": _FOTOFABRIEK_FORMATS,
+    "cewe": _CEWE_FORMATS,
 }
 
 
@@ -154,3 +273,13 @@ def fotofabriek_spine_width_mm(page_count: int) -> int:
         if first <= page_count <= last:
             return width
     raise ValueError(f"Fotofabriek does not list a hardcover spine for {page_count} pages.")
+
+
+def cewe_spine_width_mm(profile: AlbumFormat, page_count: int) -> float:
+    """Return a CEWE template's exact spine width for a supported page count."""
+    for supported_pages, width_mm in profile.spine_widths_mm:
+        if supported_pages == page_count:
+            return width_mm
+    raise ValueError(
+        f"CEWE does not list a spine width for {profile.label} at {page_count} pages."
+    )

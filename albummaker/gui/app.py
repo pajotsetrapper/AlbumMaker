@@ -1320,11 +1320,11 @@ class MainWindow(QMainWindow):
         for provider, label in PROVIDERS:
             self.album_provider_combo.addItem(label, provider)
         self.album_provider_combo.setToolTip(
-            "Choose the PDF print service. Available album formats depend on this choice."
+            "Choose the print provider. Available album formats depend on this choice."
         )
         self.album_format_combo = QComboBox()
         self.album_format_combo.setToolTip(
-            "Choose a PDF format supported by the selected print service."
+            "Choose a format supported by the selected print provider."
         )
         album_format_layout.addWidget(_label("Print service"))
         album_format_layout.addWidget(self.album_provider_combo, 1)
@@ -2722,6 +2722,12 @@ class MainWindow(QMainWindow):
                 "The Fotofabriek interior and cover PDFs are saved in this folder. "
                 "Upload both files for the same hardcover format and page count, and review "
                 "the uploader preview before ordering."
+            )
+        elif provider == "cewe":
+            message = (
+                "The CEWE-sized interior and cover PDFs are saved in this folder. Their dimensions "
+                "and spine width use archived CEWE template data; direct PDF upload/import is not verified. "
+                "Confirm the current CEWE workflow before ordering."
             )
         elif self.blurb_spine_width.text().strip():
             message = (

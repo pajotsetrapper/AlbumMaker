@@ -993,6 +993,16 @@ class MainWindowTests(unittest.TestCase):
                 window.album_format_combo.findData("30x30-square")
             )
             self.assertEqual(window._settings_from_ui()["library"]["album_format"], "30x30-square")
+            window.album_provider_combo.setCurrentIndex(
+                window.album_provider_combo.findData("cewe")
+            )
+            self.assertEqual(
+                window.album_format_combo.count(), len(formats_for_provider("cewe"))
+            )
+            self.assertEqual(
+                window.album_format_combo.currentData(), "compact-landscape-hardcover"
+            )
+            self.assertEqual(window._settings_from_ui()["library"]["album_provider"], "cewe")
 
 
     def test_trip_rows_hold_plain_text_and_no_per_row_widgets(self):

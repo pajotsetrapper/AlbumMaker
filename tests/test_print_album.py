@@ -25,11 +25,13 @@ from albummaker.print_album import (
     _plan_photo_page_counts,
     _page_margin,
     _font,
+    _minimum_supported_page_count,
     build_parser,
     export_album,
 )
 from albummaker.print_formats import (
     album_format,
+    cewe_spine_width_mm,
     formats_for_provider,
     fotofabriek_spine_width_mm,
 )
@@ -136,7 +138,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertTrue((output / "covers" / "back.jpg").is_file())
         export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
         self.assertIn("journal", export_info)
-        self.assertIn("Lined notes pages added for Blurb's 20-page minimum: 16", export_info)
+        self.assertIn("Lined notes pages added to meet Blurb's page-count rules: 16", export_info)
         self.assertIn("© OpenStreetMap contributors", export_info)
         self.assertFalse(any(path.name.startswith(".pdf-page-") for path in (output / "pages").iterdir()))
 
@@ -207,6 +209,35 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             "standard spine width 3 mm",
             export_info,
         )
+
+    def test_cewe_exports_template_geometry_and_exact_spine_width(self):
+        root = self.make_tmp()
+        photos = root / "trip"
+        make_jpeg(photos / "first.jpg", "2024:05:01 09:00:00")
+        write_json(photos / "trip_content.json", {
+            "photos": {"first.jpg": {"favorite": True}},
+        })
+        output = root / "cewe"
+        args = build_parser().parse_args([
+            "-i", str(photos), "-o", str(output), "--provider", "cewe",
+            "--no-date-check", "--no-gpx", "--no-places", "--dpi", "60",
+        ])
+
+        with patch("albummaker.print_album.VersaTilesRenderer"):
+            self.assertEqual(export_album(args), (1, 26))
+
+        interior = (output / "cewe-interior.pdf").read_bytes()
+        self.assertIn(b"/Count 26", interior)
+        self.assertIn(b"/MediaBox [0 0 581.102 765.354]", interior)
+        cover = (output / "cewe-cover.pdf").read_bytes()
+        cover_box = re.search(rb"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]", cover)
+        self.assertIsNotNone(cover_box)
+        self.assertAlmostEqual(float(cover_box.group(1)), 427 * 72 / 25.4, places=2)
+        self.assertAlmostEqual(float(cover_box.group(2)), 275 * 72 / 25.4, places=2)
+        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        self.assertIn("template spine width 7 mm", export_info)
+        self.assertIn("Direct PDF upload/import acceptance by CEWE has not been verified", export_info)
+        self.assertTrue((output / "cewe-cover.jpg").is_file())
 
     def test_a4_landscape_page_preview_matches_pdf_geometry(self):
         root = self.make_tmp()
@@ -538,6 +569,45 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             "Softcover 21 × 21 cm vierkant",
             "Softcover 15 × 15 cm vierkant",
         ])
+
+    def test_cewe_spines_and_page_counts_match_available_templates(self):
+        profile = album_format("cewe", "large-portrait-hardcover")
+        self.assertEqual(profile.page_mm, (205, 270))
+        self.assertEqual(profile.cover_mm, (427.5, 275))
+        self.assertEqual(profile.min_pages, 26)
+        self.assertEqual(profile.max_pages, 178)
+        self.assertEqual(profile.page_increment, 4)
+        self.assertEqual(cewe_spine_width_mm(profile, 26), 7.0)
+        self.assertEqual(cewe_spine_width_mm(profile, 30), 7.0)
+        self.assertEqual(cewe_spine_width_mm(profile, 42), 8.3)
+        with self.assertRaisesRegex(ValueError, "does not list a spine width"):
+            cewe_spine_width_mm(profile, 28)
+        self.assertEqual(
+            _minimum_supported_page_count(profile, 27),
+            30,
+        )
+        self.assertEqual(
+            _minimum_supported_page_count(album_format("blurb", "10x8-landscape"), 21),
+            22,
+        )
+
+    def test_cewe_dropdown_contains_only_formats_with_template_geometry(self):
+        formats = formats_for_provider("cewe")
+        self.assertEqual(len(formats), 11)
+        labels = [profile.label for profile in formats]
+        self.assertEqual(labels[:7], [
+            "CEWE Compact liggend (19 × 15 cm) hardcover",
+            "CEWE Medium vierkant (21 × 21 cm) hardcover",
+            "CEWE Large staand (21 × 28 cm) hardcover",
+            "CEWE Large liggend (28 × 21 cm) hardcover",
+            "CEWE XL vierkant (30 × 30 cm) hardcover",
+            "CEWE XXL staand (28 × 36 cm) hardcover",
+            "CEWE XXL liggend (38 × 29 cm) hardcover",
+        ])
+        self.assertEqual(
+            [profile.max_pages for profile in formats],
+            [74, 154, 178, 178, 178, 178, 178, 74, 154, 154, 130],
+        )
 
     def test_print_themes_render_distinct_page_palettes(self):
         signatures = set()

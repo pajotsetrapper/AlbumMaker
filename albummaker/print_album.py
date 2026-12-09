@@ -23,7 +23,13 @@ from .content import resolve_content_path, trip_subtitle, trip_title
 from .imaging import LANCZOS, open_upright
 from .locations import describe_days, localize_items, locate_items
 from .model import DayGroup, MediaItem
-from .print_formats import AlbumFormat, album_format, fotofabriek_spine_width_mm
+from .print_formats import (
+    AlbumFormat,
+    PROVIDERS,
+    album_format,
+    cewe_spine_width_mm,
+    fotofabriek_spine_width_mm,
+)
 from .render import trip_cover_item
 from .scan import apply_date_check, group_by_day
 from .server import build_index
@@ -981,15 +987,12 @@ def _draw_blurb_wrap(path: Path, spine_pt: float, front_item: Optional[MediaItem
     cover.close()
 
 
-def _draw_fotofabriek_wrap(path: Path, profile: AlbumFormat, page_count: int,
-                           front_item: Optional[MediaItem], back_item: Optional[MediaItem],
-                           title: str, subtitle: str, style: PrintStyle, dpi: int,
-                           favourite_count: int) -> None:
+def _draw_cover_wrap(path: Path, profile: AlbumFormat, spine_mm: float,
+                     front_item: Optional[MediaItem], back_item: Optional[MediaItem],
+                     title: str, subtitle: str, style: PrintStyle, dpi: int,
+                     favourite_count: int) -> None:
     if profile.cover_mm is None:
         raise ValueError(f"{profile.label} has no cover dimensions.")
-    spine_mm = (
-        fotofabriek_spine_width_mm(page_count) + profile.spine_adjustment_mm
-    )
     cover_width_mm = profile.cover_mm[0] + spine_mm - profile.reference_spine_mm
     cover_height_mm = profile.cover_mm[1]
     bleed_x, bleed_y = profile.cover_bleed_mm
@@ -1042,12 +1045,21 @@ def _draw_fotofabriek_wrap(path: Path, profile: AlbumFormat, page_count: int,
     cover.close()
 
 
+def _minimum_supported_page_count(profile: AlbumFormat, page_count: int) -> int:
+    page_count = max(page_count, profile.min_pages)
+    remainder = (page_count - profile.min_pages) % profile.page_increment
+    return page_count + (profile.page_increment - remainder) % profile.page_increment
+
+
 def export_album(args) -> tuple[int, int]:
     input_dir = args.input.resolve()
     output_dir = args.output.resolve()
-    format_key = args.album_format or (
-        "10x8-landscape" if args.provider == "blurb" else "a4-portrait"
-    )
+    default_formats = {
+        "blurb": "10x8-landscape",
+        "fotofabriek": "a4-portrait",
+        "cewe": "large-portrait-hardcover",
+    }
+    format_key = args.album_format or default_formats[args.provider]
     profile = album_format(args.provider, format_key)
     if args.provider != "blurb" and args.blurb_spine_width_pt is not None:
         raise ValueError("--blurb-spine-width-pt can only be used with --provider blurb.")
@@ -1263,7 +1275,8 @@ def export_album(args) -> tuple[int, int]:
         save_photo_pages(pending_photo_entries)
 
     designed_page_count = len(image_pages)
-    while len(image_pages) < profile.min_pages or len(image_pages) % 2:
+    required_page_count = _minimum_supported_page_count(profile, len(image_pages))
+    while len(image_pages) < required_page_count:
         def notes_drawer(canvas, palette):
             draw = ImageDraw.Draw(canvas)
             margin = _page_margin(canvas.width)
@@ -1294,7 +1307,7 @@ def export_album(args) -> tuple[int, int]:
         )
     interior_pdf_pages = pdf_pages
     service_prefix = args.provider
-    provider_label = args.provider.title()
+    provider_label = dict(PROVIDERS)[args.provider]
     interior_pdf = output_dir / f"{service_prefix}-interior.pdf"
     _write_image_pdf(interior_pdf, interior_pdf_pages)
     if args.provider == "blurb" and args.blurb_spine_width_pt is not None:
@@ -1303,9 +1316,14 @@ def export_album(args) -> tuple[int, int]:
         wrap_path = output_dir / "blurb-cover.pdf"
         _draw_blurb_wrap(wrap_path, args.blurb_spine_width_pt, trip_cover, back_cover,
                          title, subtitle, style, args.dpi, len(favourites))
-    elif args.provider == "fotofabriek":
-        _draw_fotofabriek_wrap(
-            output_dir / "fotofabriek-cover.pdf", profile, len(image_pages),
+    elif args.provider in ("fotofabriek", "cewe"):
+        spine_mm = (
+            fotofabriek_spine_width_mm(len(image_pages)) + profile.spine_adjustment_mm
+            if args.provider == "fotofabriek"
+            else cewe_spine_width_mm(profile, len(image_pages))
+        )
+        _draw_cover_wrap(
+            output_dir / f"{args.provider}-cover.pdf", profile, spine_mm,
             trip_cover, back_cover, title, subtitle, style, args.dpi, len(favourites),
         )
 
@@ -1318,18 +1336,19 @@ def export_album(args) -> tuple[int, int]:
         f"Theme: {args.template}",
         f"Visible favourite photos: {len(favourites)}",
         f"Pages: {page_count}",
-        f"Lined notes pages added for {provider_label}'s {profile.min_pages}-page minimum: "
+        f"Lined notes pages added to meet {provider_label}'s page-count rules: "
         f"{page_count - designed_page_count}",
-        f"Page image resolution: {args.dpi} DPI; 10 x 8 inches.",
+        f"Page image resolution: {args.dpi} DPI.",
         "Map tiles: VersaTiles colorful vector style; map data © OpenStreetMap contributors.",
         "Map tile rendering requires internet access; the rendered maps are included in these print pages.",
         "VersaTiles terms: https://versatiles.org/terms/ (public service; no uptime guarantee).",
-        "pages/: high-resolution JPG interior pages for the Smartphoto or Albelli editor.",
+        "pages/: high-resolution JPG interior pages.",
         f"{service_prefix}-interior.pdf: single-page PDF interior; "
         f"{pdf_points[0]:g} x {pdf_points[1]:g} pt per page.",
         "covers/front.jpg and covers/back.jpg: standalone cover artwork.",
-        "Page images are generic landscape pages: choose the corresponding landscape book size",
-        "in the vendor's editor and review its crop/bleed preview before ordering.",
+        (f"Page images match the {profile.page_mm[0]} × {profile.page_mm[1]} mm CEWE/Fotofabriek page size."
+         if profile.page_mm is not None else
+         "Page images are generic 10 x 8 inch landscape pages for the vendor's editor."),
     ]
     if args.provider == "blurb" and args.blurb_spine_width_pt is None:
         notes.extend([
@@ -1344,10 +1363,8 @@ def export_album(args) -> tuple[int, int]:
             f"blurb-cover.pdf was generated using a spine width of {args.blurb_spine_width_pt:g} pt.",
             "Confirm this exact value matches the Blurb cover calculator for the page count above.",
         ])
-    else:
-        spine_mm = (
-            fotofabriek_spine_width_mm(page_count) + profile.spine_adjustment_mm
-        )
+    elif args.provider == "fotofabriek":
+        spine_mm = fotofabriek_spine_width_mm(page_count) + profile.spine_adjustment_mm
         notes.extend([
             "Fotofabriek PDF uploader: upload fotofabriek-interior.pdf and fotofabriek-cover.pdf.",
             f"Selected {profile.cover_type} format: {profile.label}; {page_count} pages; "
@@ -1356,12 +1373,24 @@ def export_album(args) -> tuple[int, int]:
             "Interior text and photos are inset at least 20 mm from the trim edge.",
             "Confirm the same product, paper type, and page count in the uploader before ordering.",
         ])
+    else:
+        spine_mm = cewe_spine_width_mm(profile, page_count)
+        notes.extend([
+            "CEWE dimensions and spine widths come from CEWE Photobook Template Generator v0.1.24 (2020).",
+            f"Selected CEWE format: {profile.label}; {page_count} pages; "
+            f"template spine width {spine_mm:g} mm.",
+            f"The archived CEWE template specifies page counts from {profile.min_pages} "
+            f"to {profile.max_pages} in steps of {profile.page_increment}; the current CEWE catalog may differ.",
+            "Paper and finish variants with different CEWE template profiles are not represented by this export.",
+            "Direct PDF upload/import acceptance by CEWE has not been verified; confirm the current CEWE workflow before ordering.",
+        ])
     notes.extend([
         "",
         "Smartphoto JPG/PNG editor guidance: https://www.smartphoto.be/en/faq",
         "Albelli photo book guidance: https://www.albelli.be/",
         "Blurb PDF guidance: https://support.blurb.com/",
         "Fotofabriek PDF uploader: https://www.fotofabriek.nl/faq/bestellen-via-pdf-uploader/",
+        "CEWE photobook formats: https://www.cewe.be/nl/cewe-fotoboeken/",
     ])
     (output_dir / "EXPORT-INFO.txt").write_text("\n".join(notes) + "\n", encoding="utf-8")
     return len(favourites), page_count
@@ -1374,7 +1403,7 @@ class _ParserProxy:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Export a trip's visible favourite photos as themed print pages and a Blurb PDF interior."
+        description="Export a trip's visible favourite photos as themed print pages and vendor-specific PDFs."
     )
     parser.add_argument("--version", action="version", version=f"AlbumMaker {__version__}")
     parser.add_argument("-i", "--input", type=Path, required=True, help="Folder containing the trip's media.")
@@ -1383,10 +1412,10 @@ def build_parser() -> argparse.ArgumentParser:
     add_content_arg(parser)
     parser.add_argument("--template", type=template_arg, default="cinema",
                         help=f"Print design theme ({', '.join(template_names())}; default: cinema).")
-    parser.add_argument("--provider", choices=("blurb", "fotofabriek"), default="blurb",
-                        help="PDF print service (default: blurb).")
+    parser.add_argument("--provider", choices=tuple(key for key, _ in PROVIDERS), default="blurb",
+                        help="Print provider (default: blurb).")
     parser.add_argument("--album-format", default=None,
-                        help="Service-specific book size (default: Blurb 10x8 landscape or Fotofabriek A4 portrait).")
+                        help="Service-specific book size (default: Blurb 10x8 landscape, Fotofabriek A4 portrait, or CEWE Large portrait hardcover).")
     parser.add_argument("--blurb-spine-width-pt", type=float, default=None,
                         help="Exact spine width from Blurb's cover calculator for this exported page count.")
     parser.add_argument("--dpi", type=int, default=DPI, help="Raster output resolution (default: 300 DPI).")

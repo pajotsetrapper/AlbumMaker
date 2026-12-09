@@ -174,20 +174,36 @@ capture times and page numbers are omitted. Day titles and descriptions remain
 available on story pages.
 
 The supported workflows are Smartphoto and Albelli's online editors (JPG/PNG
-pages), Blurb's print-ready PDF service, and Fotofabriek's PDF uploader. In the
-desktop app, choose the print service and then a format offered by that service.
+pages), Blurb's print-ready PDF service, Fotofabriek's PDF uploader, and
+CEWE-dimensioned PDFs. In the desktop app, choose the print provider and then a
+format offered by that provider.
+
 Fotofabriek offers hardcover and softcover formats. Hardcover sizes include A4,
 A5 and A6 landscape, 29×35 cm portrait and 35×29 cm landscape, plus 15×15,
 21×21 and 30×30 cm square. Softcover sizes include A4/A5 portrait and landscape,
 A6 landscape, and 15×15, 21×21 and 30×30 cm square.
 
+The dropdown includes CEWE base templates from its 2020 v0.1.24 generator with
+complete size, cover and spine data: Compact landscape (hardcover and
+softcover), Medium square (hardcover and softcover), Large portrait and
+landscape (hardcover and softcover), XL square hardcover, and XXL portrait and
+landscape hardcover.
+`cewe-interior.pdf` and `cewe-cover.pdf` use the archived CEWE template
+dimensions and page-specific spine widths. The older generator's page tables
+limit these exports to 74–178 pages, depending on format; this is lower than
+the current catalog's advertised 202-page maximum. The 15×15 cm square and Kids
+formats are not included because the inspected generator has no matching
+templates. CEWE direct PDF upload/import is not verified, so confirm that the
+current CEWE software accepts these PDFs before ordering. Paper and finish
+variants with different CEWE template profiles are not separate dropdown
+options; choosing one of those variants may require a different spine width.
+
 The output contains:
 
-* `pages/`: landscape JPG pages at 300 DPI, ready to place one-by-one in the
-  Smartphoto or Albelli online editor. Those editors accept JPG/PNG pages,
-  not a PDF book upload; choose a landscape product and review the editor's
-  crop/bleed preview before ordering. The pages are generic 10×8-inch images,
-  not a claim that every vendor's product has that exact trim size.
+* `pages/`: high-resolution JPG page previews at 300 DPI. For the Smartphoto
+  and Albelli workflows, these are generic 10×8-inch landscape pages for their
+  online editors, not a claim that every product has that exact trim size.
+  Fotofabriek and CEWE pages instead match the selected template's page size.
 * `blurb-interior.pdf`: single-page PDF interior pages for Blurb Standard
   Landscape 10×8-inch softcover, with the verified 693×594 pt page size
   including bleed. If needed, lined notes pages bring the interior to Blurb's
@@ -204,6 +220,11 @@ The output contains:
   (up to 200 pages).
   Upload both PDFs for the same product and confirm the uploader preview before
   ordering.
+* `cewe-interior.pdf`, `cewe-cover.pdf` and `cewe-cover.jpg`: CEWE-dimensioned
+  files for the selected supported format. Their measurements and
+  page-specific spine widths come from CEWE's 2020 photobook template
+  generator; the export does not claim that CEWE accepts PDFs directly. Confirm
+  the current import workflow and product page limit before ordering.
 * `covers/front.jpg`, `covers/back.jpg` and `EXPORT-INFO.txt`.
 
 For example:
@@ -230,6 +251,18 @@ Other Fotofabriek format keys include `a4-landscape`, `a5-portrait`,
 `30x30-square`. Softcover keys end in `-softcover`. See
 [Fotofabriek's PDF-uploader guidance](https://www.fotofabriek.nl/faq/bestellen-via-pdf-uploader/)
 for its current requirements.
+
+To generate CEWE-dimensioned PDFs for a supported template:
+
+```bash
+python -m albummaker album -i "/path/to/your/photos" -o print-album-cewe \
+  --provider cewe --album-format large-portrait-hardcover --template journal
+```
+
+Other CEWE format keys are `compact-landscape-hardcover`,
+`medium-square-hardcover`, `large-landscape-hardcover`, `xl-square-hardcover`,
+`xxl-portrait-hardcover`, `xxl-landscape-hardcover`, and the corresponding
+`-softcover` keys where offered.
 
 <details>
 <summary><b>Desktop App Instructions & Download Guide</b></summary>
