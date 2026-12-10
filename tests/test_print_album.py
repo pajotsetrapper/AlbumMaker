@@ -6,7 +6,7 @@ from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageColor, ImageDraw
 
 from albummaker.model import DayGroup
 from albummaker.print_album import (
@@ -502,17 +502,112 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
 
     def test_photo_pages_let_pictures_closer_to_the_edge_than_text(self):
         from albummaker.print_album import PageGeometry, _plan_photo_pages
-        geometry = PageGeometry(size=(1000, 700), text_inset=100, photo_inset=40, gap=10)
+        geometry = PageGeometry(size=(1000, 700), text_inset=100, photo_inset=40, gap=10,
+                                bleed=10, gutter=20)
         entries = [(SimpleNamespace(width=3, height=2), "") for _ in range(2)]
-        pages = _plan_photo_pages(entries, geometry, "journal")
+        pages = _plan_photo_pages(entries, geometry, "journal", spreads=False)
 
-        boxes = [box for page in pages for _i, _c, box in page.photos]
-        self.assertTrue(boxes)
-        self.assertLess(min(box[0] for box in boxes), geometry.text_inset)
-        self.assertGreaterEqual(min(box[0] for box in boxes), geometry.photo_inset)
-        self.assertLessEqual(max(box[2] for box in boxes), 1000 - geometry.photo_inset)
-        self.assertGreaterEqual(min(box[1] for box in boxes), geometry.photo_inset)
-        self.assertLessEqual(max(box[3] for box in boxes), 700 - geometry.photo_inset)
+        for right_page in (False, True):
+            offset_x, offset_y = geometry.photo_origin(right_page)
+            boxes = [(b[0] + offset_x, b[1] + offset_y, b[2] + offset_x, b[3] + offset_y)
+                     for page in pages for _i, _c, b in page.photos]
+            self.assertTrue(boxes)
+            self.assertLess(min(box[0] for box in boxes), geometry.text_inset)
+            self.assertGreaterEqual(min(box[1] for box in boxes), geometry.photo_inset)
+            self.assertLessEqual(max(box[3] for box in boxes), 700 - geometry.photo_inset)
+            # Extra paper on the binding side: right edge on a left page,
+            # left edge on a right page.
+            if right_page:
+                self.assertGreaterEqual(min(b[0] for b in boxes),
+                                        geometry.photo_inset + geometry.gutter)
+                self.assertLessEqual(max(b[2] for b in boxes), 1000 - geometry.photo_inset)
+            else:
+                self.assertGreaterEqual(min(b[0] for b in boxes), geometry.photo_inset)
+                self.assertLessEqual(max(b[2] for b in boxes),
+                                     1000 - geometry.photo_inset - geometry.gutter)
+
+    def _gradient_photo(self, path, size):
+        image = Image.new("RGB", size)
+        pixels = image.load()
+        for x in range(size[0]):
+            shade = int(255 * x / (size[0] - 1))
+            for y in range(size[1]):
+                pixels[x, y] = (shade, 128, 255 - shade)
+        image.save(path, quality=100, subsampling=0)
+
+    def test_double_pages_start_on_left_pages_in_a_planned_album(self):
+        from albummaker.print_album import PageGeometry, _plan_photo_pages
+        geometry = PageGeometry(size=(1000, 700), text_inset=100, photo_inset=40, gap=10,
+                                bleed=10, gutter=20)
+        wide = SimpleNamespace(width=26, height=10)
+        normal = SimpleNamespace(width=3, height=2)
+        entries = [(wide, ""), (normal, ""), (normal, ""), (normal, ""), (wide, "")]
+        for first_page in (2, 3):
+            pages = _plan_photo_pages(entries, geometry, "journal", first_page)
+            for offset, page in enumerate(pages):
+                number = first_page + offset
+                if page.kind == "spread" and page.half == 0:
+                    self.assertEqual(number % 2, 0)
+                    self.assertIs(pages[offset + 1].spread, page.spread)
+                    self.assertEqual(pages[offset + 1].half, 1)
+
+    def test_a_panorama_continues_seamlessly_across_the_fold(self):
+        from albummaker.print_album import (
+            PageGeometry, PagePlan, SpreadPlan, _render_page,
+        )
+        root = self.make_tmp()
+        path = root / "pano.jpg"
+        self._gradient_photo(path, (900, 300))
+        geometry = PageGeometry(size=(500, 360), text_inset=60, photo_inset=30, gap=6,
+                                bleed=10, gutter=10)
+        trim_w, trim_h = geometry.trim_size
+        item = SimpleNamespace(width=900, height=300, path=path)
+        margin = geometry.photo_margin
+        box = (trim_w - 360, 40, trim_w + 360, 280)  # crosses the fold (x = trim_w)
+        spread = SpreadPlan([(item, "", (box[0] - margin, box[1] - margin,
+                                         box[2] - margin, box[3] - margin))])
+        style = STYLES["journal"]
+        cache = {}
+        with patch("albummaker.print_album.open_upright",
+                   side_effect=lambda *a, **k: (Image.open(path).convert("RGB"), None)):
+            left = _render_page(PagePlan("spread", spread=spread, half=0), geometry, style,
+                                "journal", None, 150, "", "", [], 2, cache)
+            right = _render_page(PagePlan("spread", spread=spread, half=1), geometry, style,
+                                 "journal", None, 150, "", "", [], 3, cache)
+
+        self.assertEqual(cache, {})
+        y = 20 + geometry.bleed + 100
+        last_left = left.getpixel((geometry.bleed + trim_w - 1, y))
+        first_right = right.getpixel((geometry.bleed, y))
+        for a, b in zip(last_left, first_right):
+            self.assertLess(abs(a - b), 6)
+        # the photo is really there on both sides, not just paper
+        self.assertNotEqual(last_left, ImageColor.getrgb(style.paper))
+        self.assertNotEqual(first_right, ImageColor.getrgb(style.paper))
+        # bleed stays paper-coloured on both pages
+        self.assertEqual(left.getpixel((2, 2)), ImageColor.getrgb(style.paper))
+
+    def test_no_spreads_flag_keeps_panoramas_on_single_pages(self):
+        root = self.make_tmp()
+        photos = root / "trip"
+        for index in range(4):
+            make_jpeg(photos / f"p{index}.jpg", f"2024:05:01 0{index}:00:00", (50.0, 4.0),
+                      size=(780, 300))
+        write_json(photos / "trip_content.json", {
+            "photos": {f"p{index}.jpg": {"favorite": True} for index in range(4)},
+        })
+        for flag in ([], ["--no-spreads"]):
+            output = root / ("with" if not flag else "without")
+            args = build_parser().parse_args([
+                "-i", str(photos), "-o", str(output), "--no-date-check", "--no-gpx",
+                "--no-places", "--dpi", "60", "--provider", "fotofabriek",
+                "--album-format", "a4-landscape", *flag,
+            ])
+            self.assertEqual(args.spreads, not flag)
+            with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class:
+                self._fake_renderer(renderer_class)
+                export_album(args)
+            self.assertTrue(any(output.rglob("*.pdf")))
 
     @staticmethod
     def _fake_renderer(renderer_class):

@@ -15,9 +15,10 @@ and cheap for the handful of photos on one page.
 from __future__ import annotations
 
 import itertools
+import math
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Optional, Sequence
+from typing import Callable, Optional, Sequence
 
 Box = tuple[int, int, int, int]
 
@@ -31,6 +32,10 @@ SINGLE_FILL_TARGET = 0.72
 SINGLE_RUN_PENALTY = 0.10
 SINGLE_BASE_PENALTY = 0.07   # a single big photo is an accent, not the default
 DENSE_REPEAT_PENALTY = 0.06  # two crowded (4+) pages in a row
+PANORAMA_RATIO = 2.0         # only photos at least this wide may cross the fold
+SPREAD_BONUS = 0.03          # tie-break in favour of a real double-page photo
+SPREAD_REPEAT_PENALTY = 0.08 # two panorama spreads in a row
+END_LEFT_BONUS = 0.08        # a story page likes to start on a left page
 DENSITY_PENALTY = {1: 0.0, 2: 0.0, 3: 0.02, 4: 0.10, 5: 0.22, 6: 0.35}
 
 
@@ -40,6 +45,21 @@ class Layout:
     coverage: float             # photo area / rectangle area
     min_area: int               # smallest photo area in pixels
     score: float                # coverage plus small tie-break terms
+    crossing: tuple[int, ...] = ()   # photos (input index) that straddle the fold
+
+
+@dataclass(frozen=True)
+class Fold:
+    """A binding fold inside the layout rectangle.
+
+    Photos must keep ``clear`` pixels away from ``x``, except photos marked
+    crossable, which may straddle it (at least a quarter of their width on
+    each side, so the fold never clips an edge).
+    """
+
+    x: int
+    clear: int
+    crossable: tuple[bool, ...]
 
 
 def _trees(count: int, gap: float):
@@ -122,6 +142,7 @@ def layout_photos(
     gap: int,
     min_area: float = 0,
     allow_reorder: bool = True,
+    fold: Optional[Fold] = None,
 ) -> Optional[Layout]:
     """Best justified layout of the photos in a width x height rectangle.
 
@@ -133,12 +154,12 @@ def layout_photos(
         return None
     return _layout_cached(
         tuple(round(ratio, 3) for ratio in ratios), int(width), int(height),
-        int(gap), round(float(min_area)), bool(allow_reorder),
+        int(gap), round(float(min_area)), bool(allow_reorder), fold,
     )
 
 
 @lru_cache(maxsize=8192)
-def _layout_cached(ratios, width, height, gap, min_area, allow_reorder):
+def _layout_cached(ratios, width, height, gap, min_area, allow_reorder, fold):
     count = len(ratios)
     if count > 1 and allow_reorder and count <= _PERMUTE_UP_TO:
         orders = list(itertools.permutations(range(count)))
@@ -164,6 +185,22 @@ def _layout_cached(ratios, width, height, gap, min_area, allow_reorder):
             offset_x = (width - block_w) / 2
             offset_y = (height - block_h) / 2
             _place(shape, ordered, gap, offset_x, offset_y, block_w, block_h, boxes)
+            crossing: list[int] = []
+            if fold is not None:
+                valid = True
+                for position, (x1, _y1, x2, _y2) in enumerate(boxes):
+                    if x2 <= fold.x - fold.clear or x1 >= fold.x + fold.clear:
+                        continue
+                    original = order[position]
+                    span = x2 - x1
+                    if (fold.crossable[original] and fold.x - x1 >= span * 0.25
+                            and x2 - fold.x >= span * 0.25):
+                        crossing.append(original)
+                    else:
+                        valid = False
+                        break
+                if not valid:
+                    continue
             areas = [(bx[2] - bx[0]) * (bx[3] - bx[1]) for bx in boxes]
             if min(areas) < max(min_area, 1):
                 continue
@@ -177,7 +214,8 @@ def _layout_cached(ratios, width, height, gap, min_area, allow_reorder):
                     in_order[original] = (
                         round(x1), round(y1), round(x2), round(y2),
                     )
-                best = Layout(tuple(in_order), coverage, round(min(areas)), score)
+                best = Layout(tuple(in_order), coverage, round(min(areas)), score,
+                              tuple(sorted(crossing)))
     return best
 
 
@@ -228,6 +266,125 @@ def best_prefix_layout(
     return best_count, best_found
 
 
+@dataclass(frozen=True)
+class SpreadSpec:
+    """Double-page photo area: ``width`` x ``height`` with the fold at ``fold_x``."""
+
+    width: int
+    height: int
+    fold_x: int
+    clear: int
+
+
+@dataclass(frozen=True)
+class Unit:
+    """One planned page (``spread`` False) or double page (``spread`` True)."""
+
+    size: int            # photos in the unit
+    spread: bool = False
+
+
+def plan_photo_units(
+    ratios: Sequence[float],
+    width: int,
+    height: int,
+    gap: int,
+    min_area: float,
+    max_photos: int = MAX_PHOTOS_PER_PAGE,
+    spread: Optional[SpreadSpec] = None,
+    start_left: bool = True,
+    end_left_bonus: float = 0.0,
+    extra_pages: Optional[Callable[[int, int, bool, "Layout"], int]] = None,
+) -> list[Unit]:
+    """Split consecutive photos over pages and double pages.
+
+    The score of a page is how much of it the photos fill, minus a cost for
+    using a page, a penalty for crowded pages, and a growing penalty for runs
+    of one-photo pages so single big photos stay a deliberate accent.
+
+    With ``spread`` set, a panorama may cross the fold of a double page that
+    starts on a left page. ``start_left`` says whether the first photo lands on
+    a left page; ``end_left_bonus`` rewards ending so the next page is a left
+    page (where a story page likes to start). ``extra_pages(pos, size, spread,
+    layout)`` returns notes pages that follow a unit and so shift page parity.
+    """
+    total = len(ratios)
+    if total == 0:
+        return []
+    page_area = width * height
+    negative = float("-inf")
+    states = 6   # previous page: 0 normal, 1-3 run of singles, 4 crowded, 5 spread
+    # best[pos][state][side]: side 0 = next page is a left page, 1 = right page
+    best = [[[negative] * 2 for _ in range(states)] for _ in range(total + 1)]
+    choice = [[[None] * 2 for _ in range(states)] for _ in range(total + 1)]
+    for state in range(states):
+        best[total][state][0] = end_left_bonus
+        best[total][state][1] = 0.0
+    for pos in range(total - 1, -1, -1):
+        options = []
+        for size in range(1, min(max_photos, total - pos) + 1):
+            window = ratios[pos:pos + size]
+            found = layout_photos(window, width, height, gap,
+                                  0 if size == 1 else min_area)
+            if found is not None:
+                pages = 1 + (extra_pages(pos, size, False, found) if extra_pages else 0)
+                options.append((Unit(size, False), found, pages))
+            if spread is not None and any(r >= PANORAMA_RATIO for r in window):
+                fold = Fold(spread.fold_x, spread.clear,
+                            tuple(r >= PANORAMA_RATIO for r in window))
+                wide = layout_photos(window, spread.width, spread.height, gap,
+                                     min_area, fold=fold)
+                if wide is not None and wide.crossing:
+                    pages = 2 + (extra_pages(pos, size, True, wide) if extra_pages else 0)
+                    options.append((Unit(size, True), wide, pages))
+        for state in range(states):
+            for side in (0, 1):
+                top, pick = negative, None
+                for unit, found, pages in options:
+                    if unit.spread and side != 0:
+                        continue   # a double page always starts on a left page
+                    if unit.spread:
+                        score = (2 * (found.coverage - PAGE_COST)
+                                 - DENSITY_PENALTY.get(math.ceil(unit.size / 2), 0.4)
+                                 + SPREAD_BONUS)
+                        if state == 5:
+                            score -= SPREAD_REPEAT_PENALTY
+                        next_state = 5
+                    else:
+                        score = (found.coverage - PAGE_COST
+                                 - DENSITY_PENALTY.get(unit.size, 0.4))
+                        if unit.size == 1:
+                            if found.coverage < SINGLE_FILL_TARGET:
+                                score -= SINGLE_FILL_TARGET - found.coverage
+                            run = state if 1 <= state <= 3 else 0
+                            score -= SINGLE_BASE_PENALTY + SINGLE_RUN_PENALTY * run
+                            next_state = min(3, run + 1)
+                        elif unit.size >= 4:
+                            if state == 4:
+                                score -= DENSE_REPEAT_PENALTY
+                            next_state = 4
+                        else:
+                            next_state = 0
+                    next_side = (side + pages) % 2
+                    tail = best[pos + unit.size][next_state][next_side]
+                    if tail == negative:
+                        continue
+                    if score + tail > top + 1e-9:
+                        top, pick = score + tail, (unit, next_state, next_side)
+                best[pos][state][side] = top
+                choice[pos][state][side] = pick
+    units: list[Unit] = []
+    pos, state, side = 0, 0, 0 if start_left else 1
+    while pos < total:
+        pick = choice[pos][state][side]
+        if pick is None:
+            raise ValueError("Could not plan a print page for the remaining photos.")
+        unit, state, side = pick
+        units.append(unit)
+        pos += unit.size
+    return units
+
+
 def plan_photo_pages(
     ratios: Sequence[float],
     width: int,
@@ -236,59 +393,6 @@ def plan_photo_pages(
     min_area: float,
     max_photos: int = MAX_PHOTOS_PER_PAGE,
 ) -> list[int]:
-    """Split consecutive photos over pages, favouring full, varied pages.
-
-    The score of a page is how much of it the photos fill, minus a cost for
-    using a page, a penalty for crowded pages, and a growing penalty for runs
-    of one-photo pages so single big photos stay a deliberate accent.
-    """
-    total = len(ratios)
-    if total == 0:
-        return []
-    page_area = width * height
-    negative = float("-inf")
-    # State = what the previous page was: 0 normal, 1-3 run of singles, 4 crowded.
-    best = [[negative] * 5 for _ in range(total + 1)]
-    choice = [[(0, 0)] * 5 for _ in range(total + 1)]
-    for state in range(5):
-        best[total][state] = 0.0
-    for pos in range(total - 1, -1, -1):
-        options = []
-        for size in range(1, min(max_photos, total - pos) + 1):
-            found = layout_photos(ratios[pos:pos + size], width, height, gap,
-                                  0 if size == 1 else min_area)
-            if found is None:
-                continue
-            options.append((size, found))
-        for state in range(5):
-            top, pick = negative, (0, 0)
-            for size, found in options:
-                score = found.coverage - PAGE_COST - DENSITY_PENALTY.get(size, 0.4)
-                if size == 1:
-                    if found.coverage < SINGLE_FILL_TARGET:
-                        score -= SINGLE_FILL_TARGET - found.coverage
-                    run = state if 1 <= state <= 3 else 0
-                    score -= SINGLE_BASE_PENALTY + SINGLE_RUN_PENALTY * run
-                    next_state = min(3, run + 1)
-                elif size >= 4:
-                    if state == 4:
-                        score -= DENSE_REPEAT_PENALTY
-                    next_state = 4
-                else:
-                    next_state = 0
-                tail = best[pos + size][next_state]
-                if tail == negative:
-                    continue
-                if score + tail > top + 1e-9:
-                    top, pick = score + tail, (size, next_state)
-            best[pos][state] = top
-            choice[pos][state] = pick
-    pages = []
-    pos, state = 0, 0
-    while pos < total:
-        size, state = choice[pos][state]
-        if not size:
-            raise ValueError("Could not plan a print page for the remaining photos.")
-        pages.append(size)
-        pos += size
-    return pages
+    """Single-page planning (no double pages): photos per page."""
+    return [unit.size for unit in plan_photo_units(
+        ratios, width, height, gap, min_area, max_photos)]

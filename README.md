@@ -170,7 +170,14 @@ four photos and uses a single large photo only now and then, never in long runs.
 No photo is cropped or distorted. Text keeps the print service's 20 mm safe zone,
 while photos may use more of the page (7 mm of paper beyond the bleed, 3.5 mm
 between photos). Fotofabriek JPG previews use the selected PDF page's
-dimensions. Photos also fill available space on story pages when they remain
+dimensions. Photo pages are planned with the book's spreads in mind: page 1 is a
+right-hand page, so pages 2-3, 4-5, ... face each other. A panorama (about 2:1 or
+wider) may cross the fold of a double page that starts on a left page, with
+a few other photos beside it; every other photo keeps clear of the fold, and a
+crossing panorama never has an edge hidden by it. Photo pages keep 5 mm of
+extra paper on the binding side, and a story page gently prefers to start on a
+left page, facing its photos. Use `--no-spreads` to keep every photo on a single
+page. Photos also fill available space on story pages when they remain
 large enough to view comfortably; smaller photos are deferred to photo pages.
 Story continuation pages use the full text width without repeating the map.
 Every page is drawn once; a failed export removes its partial output so the

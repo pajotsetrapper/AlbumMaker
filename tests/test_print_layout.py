@@ -4,9 +4,12 @@ import random
 import unittest
 
 from albummaker.print_layout import (
+    Fold,
     Layout,
+    SpreadSpec,
     layout_photos,
     plan_photo_pages,
+    plan_photo_units,
 )
 
 W, H, GAP = 3340, 2315, 41
@@ -103,6 +106,76 @@ class PagePlannerTests(unittest.TestCase):
     def test_planning_is_deterministic(self):
         ratios = [1.5, 0.75, 1.33, 2.2, 1.0, 1.78, 1.33] * 3
         self.assertEqual(self.plan(ratios), self.plan(ratios))
+
+
+TRIM_W, TRIM_H, MARGIN, GUTTER = 3509, 2481, 83, 59
+SPREAD = SpreadSpec(TRIM_W * 2 - MARGIN * 2, TRIM_H - MARGIN * 2, TRIM_W - MARGIN, GUTTER)
+PAGE_W, PAGE_H = TRIM_W - MARGIN * 2 - GUTTER, TRIM_H - MARGIN * 2
+PAGE_MIN = PAGE_W * PAGE_H * 0.08
+
+
+def fold_for(ratios):
+    return Fold(SPREAD.fold_x, SPREAD.clear, tuple(r >= 2.0 for r in ratios))
+
+
+class FoldTests(unittest.TestCase):
+    def test_only_a_panorama_may_cross_the_fold(self):
+        layout = layout_photos([2.3, 1.5, 1.5], SPREAD.width, SPREAD.height, 41,
+                               PAGE_MIN, fold=fold_for([2.3, 1.5, 1.5]))
+        self.assertEqual(layout.crossing, (0,))
+        for index, (x1, _y1, x2, _y2) in enumerate(layout.boxes):
+            if index != 0:
+                self.assertTrue(x2 <= SPREAD.fold_x - GUTTER or x1 >= SPREAD.fold_x + GUTTER)
+
+    def test_a_crossing_panorama_is_never_clipped_at_an_edge_of_the_fold(self):
+        layout = layout_photos([2.3, 0.75], SPREAD.width, SPREAD.height, 41, PAGE_MIN,
+                               fold=fold_for([2.3, 0.75]))
+        x1, _y1, x2, _y2 = layout.boxes[0]
+        self.assertGreaterEqual(SPREAD.fold_x - x1, (x2 - x1) * 0.25)
+        self.assertGreaterEqual(x2 - SPREAD.fold_x, (x2 - x1) * 0.25)
+
+    def test_ordinary_photos_cannot_be_laid_out_across_a_fold(self):
+        self.assertIsNone(layout_photos([1.5, 1.5], SPREAD.width, SPREAD.height, 41,
+                                        PAGE_MIN, fold=fold_for([1.5, 1.5])))
+
+
+class SpreadPlannerTests(unittest.TestCase):
+    def units(self, ratios, **kwargs):
+        return plan_photo_units(ratios, PAGE_W, PAGE_H, 41, PAGE_MIN, spread=SPREAD, **kwargs)
+
+    def pages_used(self, units):
+        return sum(2 if unit.spread else 1 for unit in units)
+
+    def test_no_double_pages_without_a_panorama(self):
+        units = self.units([1.5, 1.33, 0.75, 1.5, 1.33, 1.78] * 3)
+        self.assertFalse(any(unit.spread for unit in units))
+
+    def test_a_panorama_gets_a_double_page_when_it_starts_on_a_left_page(self):
+        units = self.units([2.3, 1.5, 1.5], start_left=True)
+        self.assertEqual([(u.size, u.spread) for u in units], [(3, True)])
+
+    def test_double_pages_always_start_on_a_left_page(self):
+        import random
+        rng = random.Random(9)
+        for _ in range(25):
+            ratios = [rng.choice([1.33, 1.5, 0.75, 1.78, 2.3, 2.6]) for _ in range(14)]
+            for start_left in (True, False):
+                page = 2 if start_left else 3
+                for unit in self.units(ratios, start_left=start_left):
+                    if unit.spread:
+                        self.assertEqual(page % 2, 0)
+                    page += 2 if unit.spread else 1
+
+    def test_a_run_ends_so_the_next_story_page_is_a_left_page(self):
+        ratios = [1.33] * 5
+        for start_left in (True, False):
+            units = self.units(ratios, start_left=start_left, end_left_bonus=1.0)
+            first = 2 if start_left else 3
+            self.assertEqual((first + self.pages_used(units)) % 2, 0)
+
+    def test_single_page_planning_ignores_double_pages(self):
+        pages = plan_photo_pages([2.3, 1.5, 1.5], PAGE_W, PAGE_H, 41, PAGE_MIN)
+        self.assertEqual(sum(pages), 3)
 
 
 if __name__ == "__main__":

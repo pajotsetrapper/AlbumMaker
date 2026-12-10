@@ -25,7 +25,10 @@ from .content import resolve_content_path, trip_subtitle, trip_title
 from .imaging import LANCZOS, open_upright
 from .locations import describe_days, localize_items, locate_items
 from .model import DayGroup, MediaItem
-from .print_layout import best_prefix_layout, grid_layout, layout_photos, plan_photo_pages
+from .print_layout import (
+    END_LEFT_BONUS, PANORAMA_RATIO, Fold, SpreadSpec, best_prefix_layout, grid_layout,
+    layout_photos, plan_photo_units,
+)
 from .print_formats import (
     AlbumFormat,
     PROVIDERS,
@@ -52,6 +55,7 @@ _MIN_STORY_SINGLE_AREA_FRACTION = 0.06
 _MIN_STORY_PHOTO_COVERAGE = 0.45         # photos must fill this much of the space left
 PHOTO_MARGIN_MM = 7        # paper around photos, beyond the bleed
 PHOTO_GAP_MM = 3.5         # paper between photos
+GUTTER_MM = 5              # extra paper on the binding side of photo pages
 TEXT_SAFE_MM = 20          # print services' safe zone for text, beyond the bleed
 
 
@@ -356,23 +360,52 @@ class PageGeometry:
 
     ``size`` is the whole page including bleed. Text stays ``text_inset``
     pixels from the page edge (the print service's safe zone); photos may use
-    the larger ``photo_rect`` because losing a few millimetres of a picture
-    border to trimming is harmless.
+    the larger area inside ``photo_inset`` because losing a few millimetres of
+    a picture border to trimming is harmless. Photo pages also keep ``gutter``
+    extra pixels clear on the binding side, and double pages are laid out on
+    the two trimmed pages joined together.
     """
 
     size: tuple[int, int]
     text_inset: int = 0
     photo_inset: int = 0
     gap: int = 3
+    bleed: int = 0
+    gutter: int = 0
 
     @property
     def content_size(self) -> tuple[int, int]:
         return (self.size[0] - self.text_inset * 2, self.size[1] - self.text_inset * 2)
 
     @property
-    def photo_rect(self) -> tuple[int, int, int, int]:
-        return (self.photo_inset, self.photo_inset,
-                self.size[0] - self.photo_inset, self.size[1] - self.photo_inset)
+    def photo_margin(self) -> int:
+        """Paper between the trim edge and the photos."""
+        return self.photo_inset - self.bleed
+
+    @property
+    def photo_area_size(self) -> tuple[int, int]:
+        """Photo area of a single page (excluding the binding-side extra)."""
+        return (self.size[0] - self.photo_inset * 2 - self.gutter,
+                self.size[1] - self.photo_inset * 2)
+
+    def photo_origin(self, right_page: bool) -> tuple[int, int]:
+        """Top-left of the photo area on a left or right page."""
+        return (self.photo_inset + (self.gutter if right_page else 0), self.photo_inset)
+
+    @property
+    def trim_size(self) -> tuple[int, int]:
+        return (self.size[0] - self.bleed * 2, self.size[1] - self.bleed * 2)
+
+    @property
+    def spread_area_size(self) -> tuple[int, int]:
+        """Photo area of a double page: both trimmed pages joined."""
+        trim_w, trim_h = self.trim_size
+        return (trim_w * 2 - self.photo_margin * 2, trim_h - self.photo_margin * 2)
+
+    @property
+    def spread_fold_x(self) -> int:
+        """The fold, in spread-area coordinates."""
+        return self.trim_size[0] - self.photo_margin
 
 
 def _mm_to_px(mm: float, dpi: int) -> int:
@@ -385,6 +418,7 @@ def _page_geometry(size: tuple[int, int], dpi: int, bleed_px: int,
         size=size, text_inset=text_inset_px,
         photo_inset=bleed_px + _mm_to_px(PHOTO_MARGIN_MM, dpi),
         gap=max(3, _mm_to_px(PHOTO_GAP_MM, dpi)),
+        bleed=bleed_px, gutter=_mm_to_px(GUTTER_MM, dpi),
     )
 
 
@@ -443,10 +477,11 @@ def _plan_photo_page_counts(
     if not entries:
         return []
     ratios = [_photo_aspect_ratio(item) for item, _ in entries]
-    return plan_photo_pages(
+    units = plan_photo_units(
         ratios, width, height, _default_gap(width) if gap is None else gap,
         width * height * _MIN_PHOTO_AREA_FRACTION, max_photos,
     )
+    return [unit.size for unit in units]
 
 
 @dataclass(frozen=True)
@@ -477,14 +512,24 @@ def _layout_caption(draw: ImageDraw.ImageDraw, caption: str,
     return _CaptionLayout(font, line_height, padding, footer_h, visible, remainder)
 
 
-def _caption_overflows(placements: list, canvas_width: int, theme: str) -> list[str]:
+def _caption_size(box: tuple[int, int, int, int],
+                  fold: Optional[tuple[int, int]]) -> tuple[int, int]:
+    """Room for a caption: a photo that crosses the fold gets only its left part."""
+    width = box[2] - box[0]
+    if fold is not None and box[0] < fold[0] < box[2]:
+        width = max(1, fold[0] - fold[1] - box[0])
+    return width, box[3] - box[1]
+
+
+def _caption_overflows(placements: list, canvas_width: int, theme: str,
+                       fold: Optional[tuple[int, int]] = None) -> list[str]:
     """Caption text that does not fit under its photo (goes to a notes page)."""
     scratch = ImageDraw.Draw(Image.new("RGB", (4, 4)))
     overflows = []
     for _item, caption, box in placements:
         if not caption:
             continue
-        layout = _layout_caption(scratch, caption, (box[2] - box[0], box[3] - box[1]),
+        layout = _layout_caption(scratch, caption, _caption_size(box, fold),
                                  canvas_width, theme)
         if layout.remainder:
             overflows.append(layout.remainder)
@@ -492,8 +537,12 @@ def _caption_overflows(placements: list, canvas_width: int, theme: str) -> list[
 
 
 def _draw_photo_boxes(canvas: Image.Image, placements: list, style: PrintStyle,
-                      theme: str) -> list[str]:
-    """Draw photos at planned boxes; return caption text that did not fit."""
+                      theme: str, fold: Optional[tuple[int, int]] = None,
+                      scale_width: Optional[int] = None) -> list[str]:
+    """Draw photos at planned boxes; return caption text that did not fit.
+
+    ``fold`` = (x, clear) keeps captions of fold-crossing photos left of the fold.
+    """
     draw = ImageDraw.Draw(canvas, "RGBA")
     caption_remainders = []
     for item, caption, box in placements:
@@ -503,7 +552,8 @@ def _draw_photo_boxes(canvas: Image.Image, placements: list, style: PrintStyle,
                                  box[1] + (image_size[1] - photo.height) // 2))
         if not caption:
             continue
-        layout = _layout_caption(draw, caption, image_size, canvas.width, theme)
+        layout = _layout_caption(draw, caption, _caption_size(box, fold),
+                                 scale_width or canvas.width, theme)
         footer = (box[0], box[3] - layout.footer_height, box[2], box[3])
         draw.rectangle(footer, fill=(*ImageColor.getrgb(style.panel), 220))
         y = footer[1] + max(layout.padding,
@@ -994,41 +1044,87 @@ def _minimum_supported_page_count(profile: AlbumFormat, page_count: int) -> int:
 
 
 @dataclass
+class SpreadPlan:
+    """Photos laid out across both pages of a double page (spread-area pixels)."""
+
+    photos: list = field(default_factory=list)   # (item, caption, box)
+
+
+@dataclass
 class PagePlan:
     """One page of the album, fully decided before anything is drawn."""
 
-    kind: str                      # title | story | photos | note | lined
+    kind: str                      # title | story | photos | spread | note | lined
     story: Optional[StoryPlan] = None
-    photos: list = field(default_factory=list)   # (item, caption, box) in page pixels
+    photos: list = field(default_factory=list)   # (item, caption, box) in photo-area pixels
     note: str = ""
+    spread: Optional[SpreadPlan] = None          # shared by the two pages of a spread
+    half: int = 0                                # 0 = left page, 1 = right page
 
 
 def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeometry,
-                      theme: str) -> list[PagePlan]:
+                      theme: str, next_page: int = 2, end_left: bool = False,
+                      spreads: bool = True) -> list[PagePlan]:
+    """Plan a run of photo pages. ``next_page`` is the number of the first page
+    (page 1 is a right page, so even numbers are left pages). With ``end_left``
+    the run prefers to end so the next page, a story page, is a left page."""
     if not entries:
         return []
-    left, top, right, bottom = geometry.photo_rect
-    width, height = right - left, bottom - top
+    width, height = geometry.photo_area_size
     min_area = width * height * _MIN_PHOTO_AREA_FRACTION
+    ratios = [_photo_aspect_ratio(item) for item, _ in entries]
+    spread_area = geometry.spread_area_size
+    spec = (SpreadSpec(spread_area[0], spread_area[1], geometry.spread_fold_x,
+                       geometry.gutter) if spreads else None)
+    fold_edge = (geometry.spread_fold_x, geometry.gutter)
+
+    def placements_for(position, size, boxes):
+        return [(item, caption, box)
+                for (item, caption), box in zip(entries[position:position + size], boxes)]
+
+    def extra_pages(position, size, is_spread, layout):
+        if not any(caption for _item, caption in entries[position:position + size]):
+            return 0
+        texts = _caption_overflows(
+            placements_for(position, size, layout.boxes), geometry.size[0], theme,
+            fold_edge if is_spread else None)
+        return sum(len(_plan_note_pages(text, geometry.content_size)) for text in texts)
+
+    units = plan_photo_units(
+        ratios, width, height, geometry.gap, min_area, _MAX_PHOTOS_PER_PAGE, spec,
+        start_left=next_page % 2 == 0,
+        end_left_bonus=END_LEFT_BONUS if end_left else 0.0,
+        extra_pages=extra_pages,
+    )
     pages: list[PagePlan] = []
     position = 0
-    for count in _plan_photo_page_counts(entries, width, height, gap=geometry.gap):
-        batch = entries[position:position + count]
-        position += count
-        placed, boxes = _photo_collage_layout(
-            batch, width, height, exact_count=count,
-            minimum_photo_area=min_area if count > 1 else 0,
-            allow_fallback=False, gap=geometry.gap,
-        )
-        if placed != count:
-            raise ValueError("Could not lay out the planned photo page.")
-        placements = [
-            (item, caption, (box[0] + left, box[1] + top, box[2] + left, box[3] + top))
-            for (item, caption), box in zip(batch, boxes)
-        ]
-        pages.append(PagePlan("photos", photos=placements))
-        pages.extend(_note_pages(_caption_overflows(placements, geometry.size[0], theme),
-                                 geometry))
+    for unit in units:
+        size = unit.size
+        if unit.spread:
+            fold = Fold(spec.fold_x, spec.clear,
+                        tuple(ratio >= PANORAMA_RATIO for ratio in ratios[position:position + size]))
+            found = layout_photos(ratios[position:position + size], spec.width, spec.height,
+                                  geometry.gap, min_area, fold=fold)
+            if found is None:
+                raise ValueError("Could not lay out the planned double page.")
+            placements = placements_for(position, size, found.boxes)
+            double = SpreadPlan(placements)
+            pages.append(PagePlan("spread", spread=double, half=0))
+            pages.append(PagePlan("spread", spread=double, half=1))
+            texts = _caption_overflows(placements, geometry.size[0], theme, fold_edge)
+        else:
+            placed, boxes = _photo_collage_layout(
+                entries[position:position + size], width, height, exact_count=size,
+                minimum_photo_area=min_area if size > 1 else 0,
+                allow_fallback=False, gap=geometry.gap,
+            )
+            if placed != size:
+                raise ValueError("Could not lay out the planned photo page.")
+            placements = placements_for(position, size, boxes)
+            pages.append(PagePlan("photos", photos=placements))
+            texts = _caption_overflows(placements, geometry.size[0], theme)
+        position += size
+        pages.extend(_note_pages(texts, geometry))
     return pages
 
 
@@ -1037,9 +1133,15 @@ def _note_pages(texts: list[str], geometry: PageGeometry) -> list[PagePlan]:
             for text in texts for note in _plan_note_pages(text, geometry.content_size)]
 
 
+def _spreads_aligned(pages: list[PagePlan]) -> bool:
+    """Every double page must start on a left page (even page number)."""
+    return all(number % 2 == 0 for number, page in enumerate(pages, 1)
+               if page.kind == "spread" and page.half == 0)
+
+
 def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: list[DayGroup],
                 favourites: dict, content: dict, style: PrintStyle,
-                theme: str) -> list[PagePlan]:
+                theme: str, spreads: bool = True) -> list[PagePlan]:
     """Decide every page of the album (text, photo boxes, page order) up front."""
     pages: list[PagePlan] = [PagePlan("title")]
     real_days = [day for day in selected_days if not day.is_unknown]
@@ -1055,7 +1157,8 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
         if not has_day_text:
             pending.extend(day_entries)
             continue
-        pages.extend(_plan_photo_pages(pending, geometry, theme))
+        pages.extend(_plan_photo_pages(pending, geometry, theme, len(pages) + 1,
+                                       end_left=True, spreads=spreads))
         pending = []
         remaining, first, used, overflows = description, True, 0, []
         while True:
@@ -1072,7 +1175,12 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
             remaining = "\n".join(story.remaining)
         pages.extend(_note_pages(overflows, geometry))
         pending.extend(day_entries[used:])
-    pages.extend(_plan_photo_pages(pending, geometry, theme))
+    pages.extend(_plan_photo_pages(pending, geometry, theme, len(pages) + 1,
+                                   end_left=False, spreads=spreads))
+    if spreads and not _spreads_aligned(pages):
+        # Never ship a double page split across two spreads: plan without them.
+        return _plan_album(geometry, profile, selected_days, favourites, content,
+                           style, theme, spreads=False)
     while len(pages) < _minimum_supported_page_count(profile, len(pages)):
         pages.append(PagePlan("lined"))
     return pages
@@ -1080,11 +1188,18 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
 
 def _render_page(plan: PagePlan, geometry: PageGeometry, style: PrintStyle, theme: str,
                  renderer: Optional[VersaTilesRenderer], dpi: int, title: str,
-                 subtitle: str, selected_days: list[DayGroup]) -> Image.Image:
+                 subtitle: str, selected_days: list[DayGroup], page_number: int = 1,
+                 spread_cache: Optional[dict] = None) -> Image.Image:
     page = Image.new("RGB", geometry.size, style.paper)
     if plan.kind == "photos":
-        _draw_photo_boxes(page, plan.photos, style, theme)
+        offset_x, offset_y = geometry.photo_origin(right_page=page_number % 2 == 1)
+        placements = [(item, caption, (box[0] + offset_x, box[1] + offset_y,
+                                       box[2] + offset_x, box[3] + offset_y))
+                      for item, caption, box in plan.photos]
+        _draw_photo_boxes(page, placements, style, theme)
         return page
+    if plan.kind == "spread":
+        return _render_spread_page(plan, geometry, style, theme, page, spread_cache)
     content = Image.new("RGB", geometry.content_size, style.paper)
     if plan.kind == "title":
         _draw_title_page(content, title, subtitle, selected_days, style, renderer, dpi)
@@ -1096,6 +1211,32 @@ def _render_page(plan: PagePlan, geometry: PageGeometry, style: PrintStyle, them
         _draw_lined_page(content, style)
     page.paste(content, (geometry.text_inset, geometry.text_inset))
     content.close()
+    return page
+
+
+def _render_spread_page(plan: PagePlan, geometry: PageGeometry, style: PrintStyle,
+                        theme: str, page: Image.Image,
+                        spread_cache: Optional[dict]) -> Image.Image:
+    """Draw one half of a double page. The spread is drawn once on the two
+    trimmed pages joined, then cut at the fold, so photos continue seamlessly."""
+    cache = spread_cache if spread_cache is not None else {}
+    key = id(plan.spread)
+    trim_w, trim_h = geometry.trim_size
+    joined = cache.get(key)
+    if joined is None:
+        margin = geometry.photo_margin
+        joined = Image.new("RGB", (trim_w * 2, trim_h), style.paper)
+        placements = [(item, caption, (box[0] + margin, box[1] + margin,
+                                       box[2] + margin, box[3] + margin))
+                      for item, caption, box in plan.spread.photos]
+        _draw_photo_boxes(joined, placements, style, theme,
+                          fold=(trim_w, geometry.gutter), scale_width=geometry.size[0])
+        cache[key] = joined
+    left = plan.half * trim_w
+    page.paste(joined.crop((left, 0, left + trim_w, trim_h)), (geometry.bleed, geometry.bleed))
+    if plan.half == 1:
+        joined.close()
+        cache.pop(key, None)
     return page
 
 
@@ -1202,11 +1343,12 @@ def export_album(args) -> tuple[int, int]:
 
         # Decide every page first (cheap, no drawing), so limits are checked before
         # any slow work and each page is drawn exactly once.
+        spreads = getattr(args, "spreads", True)
         image_plan = _plan_album(image_geometry, profile, selected_days, favourites,
-                                 content, style, args.template)
+                                 content, style, args.template, spreads)
         pdf_plan = (image_plan if pdf_geometry == image_geometry
                     else _plan_album(pdf_geometry, profile, selected_days, favourites,
-                                     content, style, args.template))
+                                     content, style, args.template, spreads))
         if profile.max_pages is not None and len(pdf_plan) > profile.max_pages:
             raise ValueError(
                 f"{profile.label} supports at most {profile.max_pages} pages; "
@@ -1217,9 +1359,11 @@ def export_album(args) -> tuple[int, int]:
         pdf_pages: list[tuple[Path, tuple[float, float]]] = []
         temporary_pdf_images: list[Path] = []
         with VersaTilesRenderer() as map_renderer:
+            spread_cache: dict = {}
             for number, plan in enumerate(image_plan, 1):
                 page = _render_page(plan, image_geometry, style, args.template,
-                                    map_renderer, args.dpi, title, subtitle, selected_days)
+                                    map_renderer, args.dpi, title, subtitle, selected_days,
+                                    number, spread_cache)
                 path = pages_dir / f"page-{number:03d}.jpg"
                 _save_jpeg(page, path, args.dpi)
                 page.close()
@@ -1227,9 +1371,11 @@ def export_album(args) -> tuple[int, int]:
             if pdf_plan is image_plan:
                 pdf_pages = [(path, pdf_points) for path in image_pages]
             else:
+                spread_cache = {}
                 for number, plan in enumerate(pdf_plan, 1):
                     page = _render_page(plan, pdf_geometry, style, args.template,
-                                        map_renderer, args.dpi, title, subtitle, selected_days)
+                                        map_renderer, args.dpi, title, subtitle, selected_days,
+                                        number, spread_cache)
                     path = pages_dir / f".pdf-page-{number:03d}.jpg"
                     temporary_pdf_images.append(path)
                     _save_jpeg(page, path, args.dpi)
@@ -1372,6 +1518,8 @@ def build_parser() -> argparse.ArgumentParser:
     add_timezone_arg(parser)
     parser.add_argument("--no-dedupe", action="store_true", help="Keep exact duplicate files.")
     parser.add_argument("--no-live-photos", action="store_true", help="Do not pair Live Photo clips.")
+    parser.add_argument("--no-spreads", dest="spreads", action="store_false",
+                        help="Do not let panoramas cross the fold of a double page.")
     add_date_check_args(parser)
     add_location_args(parser)
     return parser

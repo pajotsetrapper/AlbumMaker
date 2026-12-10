@@ -11,9 +11,14 @@
     
 
     Current state        
-        - Auto-layouting needs to improve
+        - Auto-layouting needs to improve -> done
+        - Support panorama's that span 2 pages -> done
+        - Dynamic positioning of map & text
         - Fixme: the back cover has an overlay, wiping out the back cover image. Remove it. 
         - Fixme: maps: straight lines on the maps in between points looks messy
+        - Check PDF quality
+
+        - On the day pages, allow to favourite / unfavourite images (will be easier to make an album)
     
 
 1. Translation: Translated interface text (both GUI and website). Add support for Dutch (Belgium), French and Spanish
