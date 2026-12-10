@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Copyright (c) 2026 Pieter Remi Coppens
+"""Pure photo-page layout: no images, no drawing, only aspect ratios and boxes.
+
+A page of photos is laid out as a *slicing tree*: photos are split side by
+side (equal heights) or stacked (equal widths), recursively. Because every
+split shares an edge, the finished block is always a clean rectangle: no
+ragged edges and no blank corners. Photos are never cropped or distorted.
+
+Every subtree's width is an affine function of its height, ``w = a*h + b``
+(a leaf photo has ``a = aspect ratio``), which makes the whole search exact
+and cheap for the handful of photos on one page.
+"""
+
+from __future__ import annotations
+
+import itertools
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Optional, Sequence
+
+Box = tuple[int, int, int, int]
+
+MAX_PHOTOS_PER_PAGE = 6
+_PERMUTE_UP_TO = 4  # try every photo order for small pages
+_INVERSION_PENALTY = 0.012
+
+# Planner tuning. Coverage is the share of the photo area the pictures fill.
+PAGE_COST = 0.85
+SINGLE_FILL_TARGET = 0.72
+SINGLE_RUN_PENALTY = 0.10
+SINGLE_BASE_PENALTY = 0.07   # a single big photo is an accent, not the default
+DENSE_REPEAT_PENALTY = 0.06  # two crowded (4+) pages in a row
+DENSITY_PENALTY = {1: 0.0, 2: 0.0, 3: 0.02, 4: 0.10, 5: 0.22, 6: 0.35}
+
+
+@dataclass(frozen=True)
+class Layout:
+    boxes: tuple[Box, ...]      # in the order of the ratios that were passed in
+    coverage: float             # photo area / rectangle area
+    min_area: int               # smallest photo area in pixels
+    score: float                # coverage plus small tie-break terms
+
+
+def _trees(count: int, gap: float):
+    """All slicing trees over ``count`` leaves in order, as (a, b, tree)."""
+    return _trees_cached(count, round(gap, 3))
+
+
+@lru_cache(maxsize=None)
+def _trees_cached(count: int, gap: float):
+    return _build_trees(0, count, gap)
+
+
+def _build_trees(start: int, end: int, gap: float):
+    # Leaves are filled in later (they only need the ratio), so the shapes
+    # are generated once per (count, gap) and re-used for every ratio set.
+    memo: dict[tuple[int, int], list] = {}
+
+    def build(i: int, j: int) -> list:
+        key = (i, j)
+        if key in memo:
+            return memo[key]
+        if j - i == 1:
+            memo[key] = [("leaf", i)]
+            return memo[key]
+        shapes = []
+        for k in range(i + 1, j):
+            for left in build(i, k):
+                for right in build(k, j):
+                    shapes.append(("H", left, right))
+                    shapes.append(("V", left, right))
+        memo[key] = shapes
+        return shapes
+
+    return tuple(build(start, end))
+
+
+def _measure(shape, ratios: Sequence[float], gap: float):
+    """Return (a, b) with width = a * height + b for the shape."""
+    kind = shape[0]
+    if kind == "leaf":
+        return ratios[shape[1]], 0.0
+    a1, b1 = _measure(shape[1], ratios, gap)
+    a2, b2 = _measure(shape[2], ratios, gap)
+    if kind == "H":
+        return a1 + a2, b1 + b2 + gap
+    # V: same width, heights add up. h(w) = w*(1/a1 + 1/a2) - (b1/a1 + b2/a2) + gap
+    slope = 1 / a1 + 1 / a2
+    offset = gap - b1 / a1 - b2 / a2
+    return 1 / slope, -offset / slope
+
+
+def _place(shape, ratios, gap, x, y, w, h, out):
+    kind = shape[0]
+    if kind == "leaf":
+        out[shape[1]] = (x, y, x + w, y + h)
+        return
+    a1, b1 = _measure(shape[1], ratios, gap)
+    a2, b2 = _measure(shape[2], ratios, gap)
+    if kind == "H":
+        w1 = a1 * h + b1
+        w2 = a2 * h + b2
+        _place(shape[1], ratios, gap, x, y, w1, h, out)
+        _place(shape[2], ratios, gap, x + w1 + gap, y, w2, h, out)
+    else:
+        h1 = (w - b1) / a1
+        h2 = (w - b2) / a2
+        _place(shape[1], ratios, gap, x, y, w, h1, out)
+        _place(shape[2], ratios, gap, x, y + h1 + gap, w, h2, out)
+
+
+def _inversions(order: Sequence[int]) -> int:
+    return sum(1 for i in range(len(order)) for j in range(i + 1, len(order))
+               if order[i] > order[j])
+
+
+def layout_photos(
+    ratios: Sequence[float],
+    width: int,
+    height: int,
+    gap: int,
+    min_area: float = 0,
+    allow_reorder: bool = True,
+) -> Optional[Layout]:
+    """Best justified layout of the photos in a width x height rectangle.
+
+    Returns None when no arrangement keeps every photo at least ``min_area``
+    pixels. Boxes are returned in the order of ``ratios``.
+    """
+    count = len(ratios)
+    if count == 0 or width <= 0 or height <= 0:
+        return None
+    return _layout_cached(
+        tuple(round(ratio, 3) for ratio in ratios), int(width), int(height),
+        int(gap), round(float(min_area)), bool(allow_reorder),
+    )
+
+
+@lru_cache(maxsize=8192)
+def _layout_cached(ratios, width, height, gap, min_area, allow_reorder):
+    count = len(ratios)
+    if count > 1 and allow_reorder and count <= _PERMUTE_UP_TO:
+        orders = list(itertools.permutations(range(count)))
+    else:
+        orders = [tuple(range(count))]
+    shapes = _trees(count, gap)
+    rect_area = width * height
+    best: Optional[Layout] = None
+    for order in orders:
+        ordered = [ratios[i] for i in order]
+        penalty = _INVERSION_PENALTY * _inversions(order)
+        for shape in shapes:
+            a, b = _measure(shape, ordered, gap)
+            if a <= 0:
+                continue
+            block_h = min(height, (width - b) / a)
+            if block_h <= 0:
+                continue
+            block_w = a * block_h + b
+            if block_w > width + 0.5:
+                continue
+            boxes: list = [None] * count
+            offset_x = (width - block_w) / 2
+            offset_y = (height - block_h) / 2
+            _place(shape, ordered, gap, offset_x, offset_y, block_w, block_h, boxes)
+            areas = [(bx[2] - bx[0]) * (bx[3] - bx[1]) for bx in boxes]
+            if min(areas) < max(min_area, 1):
+                continue
+            coverage = sum(areas) / rect_area
+            balance = min(areas) / (sum(areas) / count)
+            score = coverage + 0.05 * balance - penalty - 0.004 * _depth(shape)
+            if best is None or score > best.score:
+                in_order = [None] * count
+                for position, original in enumerate(order):
+                    x1, y1, x2, y2 = boxes[position]
+                    in_order[original] = (
+                        round(x1), round(y1), round(x2), round(y2),
+                    )
+                best = Layout(tuple(in_order), coverage, round(min(areas)), score)
+    return best
+
+
+def _depth(shape) -> int:
+    if shape[0] == "leaf":
+        return 0
+    return 1 + max(_depth(shape[1]), _depth(shape[2]))
+
+
+def grid_layout(count: int, width: int, height: int) -> tuple[Box, ...]:
+    """Plain grid used only when a caller insists on exactly ``count`` photos."""
+    columns = max(1, round((width / height) ** 0.5 * count ** 0.5))
+    rows = (count + columns - 1) // columns
+    boxes = []
+    for index in range(count):
+        row, column = divmod(index, columns)
+        boxes.append((
+            column * width // columns, row * height // rows,
+            (column + 1) * width // columns, (row + 1) * height // rows,
+        ))
+    return tuple(boxes)
+
+
+def best_prefix_layout(
+    ratios: Sequence[float], width: int, height: int, gap: int,
+    max_photos: int, min_area: float, min_single_area: Optional[float] = None,
+    min_coverage: float = 0.0,
+) -> tuple[int, Optional[Layout]]:
+    """Choose how many leading photos to place in a rectangle (e.g. beside text).
+
+    Every count is tried; the fullest arrangement wins, with a small bonus for
+    showing more photos. A lone lead photo is always placed unless the caller
+    sets ``min_single_area``.
+    """
+    limit = min(len(ratios), max_photos)
+    best_value, best_count, best_found = float("-inf"), 0, None
+    for count in range(1, limit + 1):
+        if count == 1:
+            floor = 0 if min_single_area is None else max(min_area, min_single_area)
+        else:
+            floor = min_area
+        found = layout_photos(ratios[:count], width, height, gap, floor)
+        if found is None or (count > 1 and found.coverage < min_coverage):
+            continue
+        value = found.coverage + 0.03 * (count - 1)
+        if value > best_value + 1e-9:
+            best_value, best_count, best_found = value, count, found
+    return best_count, best_found
+
+
+def plan_photo_pages(
+    ratios: Sequence[float],
+    width: int,
+    height: int,
+    gap: int,
+    min_area: float,
+    max_photos: int = MAX_PHOTOS_PER_PAGE,
+) -> list[int]:
+    """Split consecutive photos over pages, favouring full, varied pages.
+
+    The score of a page is how much of it the photos fill, minus a cost for
+    using a page, a penalty for crowded pages, and a growing penalty for runs
+    of one-photo pages so single big photos stay a deliberate accent.
+    """
+    total = len(ratios)
+    if total == 0:
+        return []
+    page_area = width * height
+    negative = float("-inf")
+    # State = what the previous page was: 0 normal, 1-3 run of singles, 4 crowded.
+    best = [[negative] * 5 for _ in range(total + 1)]
+    choice = [[(0, 0)] * 5 for _ in range(total + 1)]
+    for state in range(5):
+        best[total][state] = 0.0
+    for pos in range(total - 1, -1, -1):
+        options = []
+        for size in range(1, min(max_photos, total - pos) + 1):
+            found = layout_photos(ratios[pos:pos + size], width, height, gap,
+                                  0 if size == 1 else min_area)
+            if found is None:
+                continue
+            options.append((size, found))
+        for state in range(5):
+            top, pick = negative, (0, 0)
+            for size, found in options:
+                score = found.coverage - PAGE_COST - DENSITY_PENALTY.get(size, 0.4)
+                if size == 1:
+                    if found.coverage < SINGLE_FILL_TARGET:
+                        score -= SINGLE_FILL_TARGET - found.coverage
+                    run = state if 1 <= state <= 3 else 0
+                    score -= SINGLE_BASE_PENALTY + SINGLE_RUN_PENALTY * run
+                    next_state = min(3, run + 1)
+                elif size >= 4:
+                    if state == 4:
+                        score -= DENSE_REPEAT_PENALTY
+                    next_state = 4
+                else:
+                    next_state = 0
+                tail = best[pos + size][next_state]
+                if tail == negative:
+                    continue
+                if score + tail > top + 1e-9:
+                    top, pick = score + tail, (size, next_state)
+            best[pos][state] = top
+            choice[pos][state] = pick
+    pages = []
+    pos, state = 0, 0
+    while pos < total:
+        size, state = choice[pos][state]
+        if not size:
+            raise ValueError("Could not plan a print page for the remaining photos.")
+        pages.append(size)
+        pos += size
+    return pages
