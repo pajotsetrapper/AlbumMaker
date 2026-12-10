@@ -22,6 +22,7 @@ from albummaker.print_album import (
     _fit_contain,
     _photo_area_in_box,
     _photo_collage_layout,
+    _plan_photo_pages,
     _plan_photo_page_counts,
     _page_margin,
     _font,
@@ -58,12 +59,14 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         ])
         collage_batches = []
 
-        def capture_batch(canvas, entries, *args, **kwargs):
+        real_plan_pages = _plan_photo_pages
+
+        def capture_batch(entries, *args, **kwargs):
             collage_batches.append([item.rel for item, _ in entries])
-            return _draw_photo_collage(canvas, entries, *args, **kwargs)
+            return real_plan_pages(entries, *args, **kwargs)
 
         with patch("albummaker.print_album.VersaTilesRenderer"), patch(
-                "albummaker.print_album._draw_photo_collage",
+                "albummaker.print_album._plan_photo_pages",
                 side_effect=capture_batch):
             export_album(args)
 
@@ -295,21 +298,19 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertGreater(coverage, canvas.width * canvas.height * 0.7)
         for x1, y1, x2, y2 in boxes:
             self.assertAlmostEqual((x2 - x1) / (y2 - y1), 0.75, delta=0.01)
-        self.assertGreater(len({(x2 - x1, y2 - y1) for x1, y1, x2, y2 in boxes}), 1)
         self.assertEqual(photo_image.call_count, count)
         canvas.close()
 
     def test_too_small_last_collage_photo_is_deferred_to_its_own_page(self):
         entries = [
             (SimpleNamespace(width=3, height=2), ""),
-            (SimpleNamespace(width=2, height=1), ""),
-            (SimpleNamespace(width=2, height=1), ""),
+            (SimpleNamespace(width=1, height=10), ""),
         ]
         used, boxes = _photo_collage_layout(entries, 800, 250, max_photos=3)
         deferred, deferred_boxes = _photo_collage_layout(entries[used:], 800, 640)
 
-        self.assertEqual(used, 2)
-        self.assertEqual(len(boxes), 2)
+        self.assertEqual(used, 1)
+        self.assertEqual(len(boxes), 1)
         self.assertEqual(deferred, 1)
         first_page_area = sum((x2 - x1) * (y2 - y1) for x1, y1, x2, y2 in boxes)
         next_page_area = sum(
@@ -317,26 +318,20 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         )
         self.assertGreater(next_page_area, first_page_area / 3)
 
-    def test_collage_keeps_large_lead_photo_and_fills_its_unused_band(self):
+    def test_wide_and_standard_photo_stack_to_one_clean_block(self):
         entries = [
             (SimpleNamespace(width=12, height=5), ""),
             (SimpleNamespace(width=3, height=2), ""),
         ]
-        collage_count, collage_boxes = _photo_collage_layout(entries, 800, 800)
+        count, boxes = _photo_collage_layout(
+            entries, 800, 800, exact_count=2, allow_fallback=False
+        )
 
-        self.assertEqual(collage_count, 2)
-        solo_dimensions = []
-        for item, _ in entries:
-            solo_count, solo_boxes = _photo_collage_layout([(item, "")], 800, 800)
-            self.assertEqual(solo_count, 1)
-            solo_dimensions.append(
-                (solo_boxes[0][2] - solo_boxes[0][0],
-                 solo_boxes[0][3] - solo_boxes[0][1])
-            )
-        collage_dimensions = [
-            (x2 - x1, y2 - y1) for x1, y1, x2, y2 in collage_boxes
-        ]
-        self.assertTrue(any(size in collage_dimensions for size in solo_dimensions))
+        self.assertEqual(count, 2)
+        # Stacked at equal width: shared left and right edges, no ragged side.
+        self.assertEqual((boxes[0][0], boxes[0][2]), (boxes[1][0], boxes[1][2]))
+        covered = sum((x2 - x1) * (y2 - y1) for x1, y1, x2, y2 in boxes)
+        self.assertGreater(covered, 800 * 800 * 0.88)
 
     def test_photo_page_planner_uses_a_later_photo_to_fill_the_last_open_area(self):
         entries = [
@@ -390,11 +385,10 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
     def test_photo_page_planner_defers_a_companion_that_would_be_too_small(self):
         entries = [
             (SimpleNamespace(width=3, height=2), ""),
-            (SimpleNamespace(width=2, height=1), ""),
-            (SimpleNamespace(width=2, height=1), ""),
+            (SimpleNamespace(width=1, height=10), ""),
         ]
 
-        self.assertEqual(_plan_photo_page_counts(entries, 800, 250), [2, 1])
+        self.assertEqual(_plan_photo_page_counts(entries, 800, 250), [1, 1])
 
     def test_collage_rejects_a_photo_too_small_for_the_full_page(self):
         canvas = Image.new("RGB", (1200, 900), "white")
@@ -505,6 +499,98 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
 
         self.assertEqual(remaining, [])
         canvas.close()
+
+    def test_photo_pages_let_pictures_closer_to_the_edge_than_text(self):
+        from albummaker.print_album import PageGeometry, _plan_photo_pages
+        geometry = PageGeometry(size=(1000, 700), text_inset=100, photo_inset=40, gap=10)
+        entries = [(SimpleNamespace(width=3, height=2), "") for _ in range(2)]
+        pages = _plan_photo_pages(entries, geometry, "journal")
+
+        boxes = [box for page in pages for _i, _c, box in page.photos]
+        self.assertTrue(boxes)
+        self.assertLess(min(box[0] for box in boxes), geometry.text_inset)
+        self.assertGreaterEqual(min(box[0] for box in boxes), geometry.photo_inset)
+        self.assertLessEqual(max(box[2] for box in boxes), 1000 - geometry.photo_inset)
+        self.assertGreaterEqual(min(box[1] for box in boxes), geometry.photo_inset)
+        self.assertLessEqual(max(box[3] for box in boxes), 700 - geometry.photo_inset)
+
+    @staticmethod
+    def _fake_renderer(renderer_class):
+        renderer = renderer_class.return_value.__enter__.return_value
+        renderer.render.side_effect = lambda w, h, *a: Image.new("RGB", (w, h), "blue")
+        return renderer
+
+    def _story_export(self, root, extra_args=()):
+        photos = root / "trip"
+        make_jpeg(photos / "a.jpg", "2024:05:01 09:00:00", (50.0, 4.0), size=(320, 240))
+        make_jpeg(photos / "b.jpg", "2024:05:01 10:00:00", (50.1, 4.1), size=(240, 320))
+        write_json(photos / "trip_content.json", {
+            "days": {"2024-05-01": {"title": "Day one", "description": "A story."}},
+            "photos": {"a.jpg": {"favorite": True}, "b.jpg": {"favorite": True}},
+        })
+        output = root / "print"
+        args = build_parser().parse_args([
+            "-i", str(photos), "-o", str(output), "--no-date-check", "--no-gpx",
+            "--no-places", "--dpi", "60", *extra_args,
+        ])
+        return args, output
+
+    def test_every_page_is_drawn_once_so_maps_render_once(self):
+        root = self.make_tmp()
+        args, output = self._story_export(
+            root, ["--provider", "fotofabriek", "--album-format", "a4-landscape"]
+        )
+        with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class:
+            renderer = self._fake_renderer(renderer_class)
+            _, page_count = export_album(args)
+
+        # Title page map + story page map: one render each, not one per output file.
+        self.assertEqual(renderer.render.call_count, 2)
+        self.assertGreaterEqual(page_count, 24)
+        self.assertEqual(len(list((output / "pages").glob("page-*.jpg"))), page_count)
+        self.assertEqual(list((output / "pages").glob(".pdf-page-*")), [])
+
+    def test_failed_export_cleans_up_so_it_can_be_run_again(self):
+        root = self.make_tmp()
+        args, output = self._story_export(root)
+        with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class, patch(
+                "albummaker.print_album._write_image_pdf", side_effect=OSError("disk full")):
+            self._fake_renderer(renderer_class)
+            with self.assertRaises(OSError):
+                export_album(args)
+        self.assertFalse(output.exists())
+
+        with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class:
+            self._fake_renderer(renderer_class)
+            export_album(args)
+        self.assertTrue(any(output.rglob("*.pdf")))
+
+    def test_failed_export_into_an_existing_empty_folder_keeps_the_folder(self):
+        root = self.make_tmp()
+        args, output = self._story_export(root)
+        output.mkdir()
+        with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class, patch(
+                "albummaker.print_album._write_image_pdf", side_effect=OSError("disk full")):
+            self._fake_renderer(renderer_class)
+            with self.assertRaises(OSError):
+                export_album(args)
+        self.assertTrue(output.is_dir())
+        self.assertEqual(list(output.iterdir()), [])
+
+    def test_page_limit_is_checked_before_any_page_is_drawn(self):
+        from albummaker.print_album import PagePlan
+        root = self.make_tmp()
+        args, output = self._story_export(
+            root, ["--provider", "fotofabriek", "--album-format", "a4-landscape"]
+        )
+        with patch("albummaker.print_album.VersaTilesRenderer"), patch(
+                "albummaker.print_album._plan_album",
+                return_value=[PagePlan("lined")] * 500), patch(
+                "albummaker.print_album._render_page") as render_page:
+            with self.assertRaisesRegex(ValueError, "at most"):
+                export_album(args)
+        render_page.assert_not_called()
+        self.assertFalse(output.exists())
 
     def test_photo_caption_does_not_invent_a_timestamp(self):
         with patch("albummaker.print_album.photo_entry", return_value={"caption": ""}):

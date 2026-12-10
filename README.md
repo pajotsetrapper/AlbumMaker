@@ -163,13 +163,18 @@ photos are scaled to fit without cropping or distorting their original aspect
 ratio. The print design follows the chosen site theme: `classic`, `journal`,
 `scrapbook` or `cinema`. Photo pages are planned in consecutive batches: nearby
 days without story pages can share a page, while story pages keep their place in
-the sequence. A lead photo stays at its largest useful size; additional photos
-fill the remaining space only when they remain large enough to view comfortably.
-No photo is cropped or distorted. Fotofabriek JPG previews use the selected
-PDF page's dimensions and safe area. Photos may also fill available space on
-story pages when they remain large enough to view comfortably; smaller photos
-are deferred to photo pages. Story continuation pages use the full text width
-without repeating the map. Only captions entered in the editor are printed;
+the sequence. Each page is laid out as a tidy block: photos sit side by side
+(equal heights) or stacked (equal widths), so every page has straight outer
+edges and no blank corners. The planner prefers full, varied pages of two to
+four photos and uses a single large photo only now and then, never in long runs.
+No photo is cropped or distorted. Text keeps the print service's 20 mm safe zone,
+while photos may use more of the page (7 mm of paper beyond the bleed, 3.5 mm
+between photos). Fotofabriek JPG previews use the selected PDF page's
+dimensions. Photos also fill available space on story pages when they remain
+large enough to view comfortably; smaller photos are deferred to photo pages.
+Story continuation pages use the full text width without repeating the map.
+Every page is drawn once; a failed export removes its partial output so the
+same folder can be used again. Only captions entered in the editor are printed;
 capture times and page numbers are omitted. Day titles and descriptions remain
 available on story pages.
 
