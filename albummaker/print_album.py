@@ -26,8 +26,8 @@ from .imaging import LANCZOS, open_upright
 from .locations import describe_days, localize_items, locate_items
 from .model import DayGroup, MediaItem
 from .print_layout import (
-    END_LEFT_BONUS, PANORAMA_RATIO, Fold, SpreadSpec, best_prefix_layout, grid_layout,
-    layout_photos, plan_photo_units,
+    END_LEFT_BONUS, PANORAMA_RATIO, SPREAD_LEVELS, Fold, SpreadSpec, best_prefix_layout,
+    grid_layout, layout_photos, plan_photo_units, spread_budget,
 )
 from .print_formats import (
     AlbumFormat,
@@ -1043,6 +1043,18 @@ def _minimum_supported_page_count(profile: AlbumFormat, page_count: int) -> int:
     return page_count + (profile.page_increment - remainder) % profile.page_increment
 
 
+SPREAD_CHOICES = ("off", "few", "some", "many")
+
+
+def _spread_level(value) -> str:
+    """Normalise the panorama-spread setting (older callers pass True/False)."""
+    if value is None or value is True:
+        return "some"
+    if value is False:
+        return "off"
+    return value if value in SPREAD_CHOICES else "some"
+
+
 @dataclass
 class SpreadPlan:
     """Photos laid out across both pages of a double page (spread-area pixels)."""
@@ -1064,7 +1076,7 @@ class PagePlan:
 
 def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeometry,
                       theme: str, next_page: int = 2, end_left: bool = False,
-                      spreads: bool = True) -> list[PagePlan]:
+                      spreads="some", max_spreads: Optional[int] = None) -> list[PagePlan]:
     """Plan a run of photo pages. ``next_page`` is the number of the first page
     (page 1 is a right page, so even numbers are left pages). With ``end_left``
     the run prefers to end so the next page, a story page, is a left page."""
@@ -1074,8 +1086,10 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
     min_area = width * height * _MIN_PHOTO_AREA_FRACTION
     ratios = [_photo_aspect_ratio(item) for item, _ in entries]
     spread_area = geometry.spread_area_size
+    level = _spread_level(spreads)
     spec = (SpreadSpec(spread_area[0], spread_area[1], geometry.spread_fold_x,
-                       geometry.gutter) if spreads else None)
+                       geometry.gutter, SPREAD_LEVELS[level][0])
+            if level != "off" else None)
     fold_edge = (geometry.spread_fold_x, geometry.gutter)
 
     def placements_for(position, size, boxes):
@@ -1094,7 +1108,7 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
         ratios, width, height, geometry.gap, min_area, _MAX_PHOTOS_PER_PAGE, spec,
         start_left=next_page % 2 == 0,
         end_left_bonus=END_LEFT_BONUS if end_left else 0.0,
-        extra_pages=extra_pages,
+        extra_pages=extra_pages, max_spreads=max_spreads,
     )
     pages: list[PagePlan] = []
     position = 0
@@ -1141,9 +1155,27 @@ def _spreads_aligned(pages: list[PagePlan]) -> bool:
 
 def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: list[DayGroup],
                 favourites: dict, content: dict, style: PrintStyle,
-                theme: str, spreads: bool = True) -> list[PagePlan]:
+                theme: str, spreads="some") -> list[PagePlan]:
     """Decide every page of the album (text, photo boxes, page order) up front."""
     pages: list[PagePlan] = [PagePlan("title")]
+    level = _spread_level(spreads)
+    total_photos = sum(1 for day in selected_days for item in day.items
+                       if item.rel in favourites)
+    budget = spread_budget(level, total_photos)
+    photos_seen = spreads_used = 0
+
+    def plan_run(entries, end_left):
+        """Plan a run of photo pages. The album-wide spread budget is released
+        in proportion to the photos seen, so double pages are spread out."""
+        nonlocal photos_seen, spreads_used
+        photos_seen += len(entries)
+        quota = budget if photos_seen >= total_photos else round(
+            budget * photos_seen / max(1, total_photos))
+        run = _plan_photo_pages(entries, geometry, theme, len(pages) + 1, end_left,
+                                level, max(0, quota - spreads_used))
+        spreads_used += sum(1 for page in run if page.kind == "spread" and page.half == 0)
+        return run
+
     real_days = [day for day in selected_days if not day.is_unknown]
     day_rank = {day.date_key: index for index, day in enumerate(real_days, 1)}
     pending: list[tuple[MediaItem, str]] = []
@@ -1157,8 +1189,7 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
         if not has_day_text:
             pending.extend(day_entries)
             continue
-        pages.extend(_plan_photo_pages(pending, geometry, theme, len(pages) + 1,
-                                       end_left=True, spreads=spreads))
+        pages.extend(plan_run(pending, True))
         pending = []
         remaining, first, used, overflows = description, True, 0, []
         while True:
@@ -1175,12 +1206,11 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
             remaining = "\n".join(story.remaining)
         pages.extend(_note_pages(overflows, geometry))
         pending.extend(day_entries[used:])
-    pages.extend(_plan_photo_pages(pending, geometry, theme, len(pages) + 1,
-                                   end_left=False, spreads=spreads))
-    if spreads and not _spreads_aligned(pages):
+    pages.extend(plan_run(pending, False))
+    if level != "off" and not _spreads_aligned(pages):
         # Never ship a double page split across two spreads: plan without them.
         return _plan_album(geometry, profile, selected_days, favourites, content,
-                           style, theme, spreads=False)
+                           style, theme, spreads="off")
     while len(pages) < _minimum_supported_page_count(profile, len(pages)):
         pages.append(PagePlan("lined"))
     return pages
@@ -1343,7 +1373,7 @@ def export_album(args) -> tuple[int, int]:
 
         # Decide every page first (cheap, no drawing), so limits are checked before
         # any slow work and each page is drawn exactly once.
-        spreads = getattr(args, "spreads", True)
+        spreads = _spread_level(getattr(args, "spreads", "some"))
         image_plan = _plan_album(image_geometry, profile, selected_days, favourites,
                                  content, style, args.template, spreads)
         pdf_plan = (image_plan if pdf_geometry == image_geometry
@@ -1518,8 +1548,12 @@ def build_parser() -> argparse.ArgumentParser:
     add_timezone_arg(parser)
     parser.add_argument("--no-dedupe", action="store_true", help="Keep exact duplicate files.")
     parser.add_argument("--no-live-photos", action="store_true", help="Do not pair Live Photo clips.")
-    parser.add_argument("--no-spreads", dest="spreads", action="store_false",
-                        help="Do not let panoramas cross the fold of a double page.")
+    parser.add_argument("--spreads", choices=SPREAD_CHOICES, default="some",
+                        help="How readily a panorama gets a double page across the fold: "
+                             "off, few, some (default) or many. The level also caps the "
+                             "number of such pages in the album.")
+    parser.add_argument("--no-spreads", dest="spreads", action="store_const", const="off",
+                        default=argparse.SUPPRESS, help="Same as --spreads off.")
     add_date_check_args(parser)
     add_location_args(parser)
     return parser

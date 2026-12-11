@@ -8,6 +8,7 @@ from albummaker.print_layout import (
     Layout,
     SpreadSpec,
     layout_photos,
+    spread_budget,
     plan_photo_pages,
     plan_photo_units,
 )
@@ -172,6 +173,35 @@ class SpreadPlannerTests(unittest.TestCase):
             units = self.units(ratios, start_left=start_left, end_left_bonus=1.0)
             first = 2 if start_left else 3
             self.assertEqual((first + self.pages_used(units)) % 2, 0)
+
+    def test_the_budget_caps_how_many_double_pages_a_run_gets(self):
+        ratios = [2.3, 1.5, 1.5] * 6
+        counts = {}
+        for cap in (0, 1, 2, None):
+            units = self.units(ratios, max_spreads=cap)
+            counts[cap] = sum(1 for unit in units if unit.spread)
+        self.assertEqual(counts[0], 0)
+        self.assertEqual(counts[1], 1)
+        self.assertLessEqual(counts[2], 2)
+        self.assertGreater(counts[None], counts[2])
+
+    def test_a_lower_bias_asks_more_of_a_double_page(self):
+        ratios = [2.3, 1.5, 1.5] * 4
+
+        def spreads(bias):
+            spec = SpreadSpec(SPREAD.width, SPREAD.height, SPREAD.fold_x, SPREAD.clear, bias)
+            units = plan_photo_units(ratios, PAGE_W, PAGE_H, 41, PAGE_MIN, spread=spec)
+            return sum(1 for unit in units if unit.spread)
+
+        self.assertLessEqual(spreads(-0.6), spreads(0.0))
+        self.assertEqual(spreads(-3.0), 0)
+
+    def test_budget_grows_with_the_level_and_the_size_of_the_album(self):
+        self.assertEqual(spread_budget("off", 100), 0)
+        few, some, many = (spread_budget(level, 100) for level in ("few", "some", "many"))
+        self.assertTrue(0 < few < some < many)
+        self.assertGreaterEqual(spread_budget("few", 5), 1)
+        self.assertEqual(spread_budget("some", 0), 0)
 
     def test_single_page_planning_ignores_double_pages(self):
         pages = plan_photo_pages([2.3, 1.5, 1.5], PAGE_W, PAGE_H, 41, PAGE_MIN)

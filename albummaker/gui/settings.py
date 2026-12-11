@@ -35,6 +35,7 @@ def default_settings() -> dict:
             "template": DEFAULT_TEMPLATE,
             "album_provider": "blurb",
             "album_format": "10x8-landscape",
+            "album_spreads": "some",
         },
         "server": {
             "port": 8000,
@@ -139,6 +140,9 @@ def _merge_defaults(saved: object) -> dict:
     selected_album_format = merged["library"].get("album_format", "10x8-landscape")
     if not isinstance(album_provider, str) or not isinstance(selected_album_format, str):
         raise SettingsError("'library.album_provider' and 'library.album_format' must be text.")
+    if merged["library"].get("album_spreads", "some") not in ("off", "few", "some", "many"):
+        raise SettingsError("'library.album_spreads' must be 'off', 'few', 'some' or 'many'.")
+    merged["library"].setdefault("album_spreads", "some")
     try:
         album_format(album_provider, selected_album_format)
     except ValueError as exc:

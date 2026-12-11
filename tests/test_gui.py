@@ -254,6 +254,19 @@ class GuiSettingsTests(unittest.TestCase):
         settings["library"]["album_format"] = "a4-portrait"
         self.assertEqual(validate_settings(settings)["library"]["album_provider"], "fotofabriek")
 
+    def test_panorama_spread_setting_defaults_to_some_and_must_be_a_known_level(self):
+        settings = default_settings()
+        self.assertEqual(settings["library"]["album_spreads"], "some")
+        for level in ("off", "few", "some", "many"):
+            settings["library"]["album_spreads"] = level
+            self.assertEqual(validate_settings(settings)["library"]["album_spreads"], level)
+        settings["library"]["album_spreads"] = "lots"
+        with self.assertRaisesRegex(SettingsError, "album_spreads"):
+            validate_settings(settings)
+        older = default_settings()
+        del older["library"]["album_spreads"]
+        self.assertEqual(validate_settings(older)["library"]["album_spreads"], "some")
+
     def test_default_cache_folders_live_beside_settings_file(self):
         settings = default_settings()
         settings_file_folder = settings_path().parent
@@ -515,6 +528,18 @@ class GuiCommandTests(unittest.TestCase):
         self.assertEqual(args.provider, "fotofabriek")
         self.assertEqual(args.album_format, "a5-landscape")
         self.assertIsNone(args.blurb_spine_width_pt)
+
+    def test_print_album_command_passes_the_panorama_spread_choice(self):
+        from albummaker.print_album import build_parser
+
+        def parsed(**kwargs):
+            command = print_album_command("python", self.trip, str(self.root / "out"),
+                                          self.settings, **kwargs)
+            return build_parser().parse_args(command[command.index("album") + 1:])
+
+        self.assertEqual(parsed().spreads, "some")
+        self.assertEqual(parsed(spreads="few").spreads, "few")
+        self.assertEqual(parsed(spreads="off").spreads, "off")
 
     def test_print_album_command_rejects_conflicting_trip_timezone(self):
         self.settings["build"]["tz_offset"] = "2"
@@ -1003,6 +1028,16 @@ class MainWindowTests(unittest.TestCase):
                 window.album_format_combo.currentData(), "compact-landscape-hardcover"
             )
             self.assertEqual(window._settings_from_ui()["library"]["album_provider"], "cewe")
+
+            self.assertFalse(window.album_spreads_row.isHidden())
+            self.assertEqual(window.album_spreads_combo.currentData(), "some")
+            self.assertEqual(
+                [window.album_spreads_combo.itemData(i)
+                 for i in range(window.album_spreads_combo.count())],
+                ["off", "few", "some", "many"],
+            )
+            window.album_spreads_combo.setCurrentIndex(window.album_spreads_combo.findData("few"))
+            self.assertEqual(window._settings_from_ui()["library"]["album_spreads"], "few")
 
 
     def test_trip_rows_hold_plain_text_and_no_per_row_widgets(self):

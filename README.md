@@ -176,8 +176,11 @@ wider) may cross the fold of a double page that starts on a left page, with
 a few other photos beside it; every other photo keeps clear of the fold, and a
 crossing panorama never has an edge hidden by it. Photo pages keep 5 mm of
 extra paper on the binding side, and a story page gently prefers to start on a
-left page, facing its photos. Use `--no-spreads` to keep every photo on a single
-page. Photos also fill available space on story pages when they remain
+left page, facing its photos. `--spreads off|few|some|many` (default `some`) sets how readily a
+panorama gets such a double page. The level also caps how many an album gets, about
+one per 30 photos for `few`, one per 15 for `some` and one per 8 for `many`, spread
+out over the album; `off` (or `--no-spreads`) keeps every photo on a single page. The
+desktop app has the same choice under "Panoramas across two pages". Photos also fill available space on story pages when they remain
 large enough to view comfortably; smaller photos are deferred to photo pages.
 Story continuation pages use the full text width without repeating the map.
 Every page is drawn once; a failed export removes its partial output so the

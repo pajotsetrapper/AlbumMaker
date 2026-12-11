@@ -434,6 +434,9 @@ softcover formats and calculates the standard spine width from the page count. B
 10×8-inch interior PDF; its wrap-cover PDF needs the exact spine width from Blurb's cover calculator
 after the first export. Enter that value under <b>Blurb spine width (pt)</b>. JPG pages remain
 generic landscape pages for the Smartphoto/Albelli editors.
+<b>Panoramas across two pages</b> sets how readily a wide panorama is printed over both pages of
+a double page: <i>Never</i>, <i>Few</i>, <i>Some</i> or <i>Many</i>. The choice also limits how many
+such double pages the album gets.
 <b>Save album to</b> is the new or empty output folder; <b>Browse&hellip;</b> chooses it.
 Review the selected product and crop/bleed preview in the vendor uploader before ordering.</li>
 </ul>
@@ -1332,6 +1335,26 @@ class MainWindow(QMainWindow):
         album_format_layout.addWidget(self.album_format_combo, 1)
         layout.addWidget(self.album_format_row)
         self.album_format_row.setVisible(False)
+
+        self.album_spreads_row = QWidget()
+        album_spreads_layout = QHBoxLayout(self.album_spreads_row)
+        album_spreads_layout.setContentsMargins(0, 0, 0, 0)
+        self.album_spreads_combo = QComboBox()
+        for value, label in (("off", "Never"), ("few", "Few"),
+                             ("some", "Some"), ("many", "Many")):
+            self.album_spreads_combo.addItem(label, value)
+        self.album_spreads_combo.setToolTip(
+            "How readily a wide panorama (about 2:1 or wider) is printed across both pages of a "
+            "double page. The choice also limits how many such double pages the album gets: "
+            "Few is about one per 30 photos, Some one per 15, Many one per 8. "
+            "Never keeps every photo on a single page."
+        )
+        album_spreads_layout.addWidget(_label("Panoramas across two pages"))
+        album_spreads_layout.addWidget(self.album_spreads_combo)
+        album_spreads_layout.addStretch(1)
+        layout.addWidget(self.album_spreads_row)
+        self.album_spreads_row.setVisible(False)
+        self.album_spreads_combo.currentIndexChanged.connect(self._schedule_save)
         self.album_provider_combo.currentIndexChanged.connect(self._album_provider_changed)
         self.album_format_combo.currentIndexChanged.connect(self._schedule_save)
 
@@ -1670,6 +1693,7 @@ class MainWindow(QMainWindow):
         status once, with _update_actions(), when everything is in place."""
         with _signals_blocked(self.theme_combo, self.template_combo,
                               self.album_provider_combo, self.album_format_combo,
+                              self.album_spreads_combo,
                               self.index_cache, self.tile_cache):
             self._fill_widgets_from_settings()
 
@@ -1694,6 +1718,10 @@ class MainWindow(QMainWindow):
             ))
         )
         self._update_album_formats(self.settings["library"].get("album_format", "10x8-landscape"))
+        self.album_spreads_combo.setCurrentIndex(
+            max(0, self.album_spreads_combo.findData(
+                self.settings["library"].get("album_spreads", "some")))
+        )
         server = self.settings["server"]
         self.port.setValue(int(server["port"]))
         self.memory_cache.setValue(int(server["memory_cache_mb"]))
@@ -1948,11 +1976,13 @@ class MainWindow(QMainWindow):
             self._process and self._process.state() != QProcess.ProcessState.NotRunning
         )
         self.album_format_row.setVisible(is_album)
+        self.album_spreads_row.setVisible(is_album)
         is_blurb = self.album_provider_combo.currentData() == "blurb"
         self.blurb_row.setVisible(is_album and is_blurb)
         album_settings_enabled = is_album and not running
         self.album_provider_combo.setEnabled(album_settings_enabled)
         self.album_format_combo.setEnabled(album_settings_enabled)
+        self.album_spreads_combo.setEnabled(album_settings_enabled)
         self.blurb_spine_width.setEnabled(album_settings_enabled and is_blurb)
 
         if running:
@@ -2055,7 +2085,8 @@ class MainWindow(QMainWindow):
             "library": {"title": self.library_title.text().strip() or "Trips",
                         "template": self.template_combo.currentData() or DEFAULT_TEMPLATE,
                         "album_provider": self.album_provider_combo.currentData() or "blurb",
-                        "album_format": self.album_format_combo.currentData() or "10x8-landscape"},
+                        "album_format": self.album_format_combo.currentData() or "10x8-landscape",
+                        "album_spreads": self.album_spreads_combo.currentData() or "some"},
             "trips": [
                 {
                     "path": str(self.trip_table.item(row, 0).data(Qt.ItemDataRole.UserRole)),
@@ -2483,6 +2514,7 @@ class MainWindow(QMainWindow):
                 provider=self.album_provider_combo.currentData() or "blurb",
                 album_format=self.album_format_combo.currentData() or "10x8-landscape",
                 library_file=library_file,
+                spreads=self.album_spreads_combo.currentData() or "some",
             )
         except (OSError, SettingsError, ValueError, KeyError) as exc:
             QMessageBox.warning(self, "Cannot export print album", str(exc))

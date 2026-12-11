@@ -587,6 +587,39 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         # bleed stays paper-coloured on both pages
         self.assertEqual(left.getpixel((2, 2)), ImageColor.getrgb(style.paper))
 
+    def test_spread_level_accepts_the_levels_and_older_true_false(self):
+        from albummaker.print_album import _spread_level
+        self.assertEqual([_spread_level(v) for v in ("off", "few", "some", "many")],
+                         ["off", "few", "some", "many"])
+        self.assertEqual((_spread_level(True), _spread_level(False), _spread_level(None),
+                          _spread_level("bogus")), ("some", "off", "some", "some"))
+
+    def test_spreads_option_choices_and_the_old_flag(self):
+        base = ["-i", "trip", "-o", "out"]
+        self.assertEqual(build_parser().parse_args(base).spreads, "some")
+        self.assertEqual(build_parser().parse_args(base + ["--spreads", "few"]).spreads, "few")
+        self.assertEqual(build_parser().parse_args(base + ["--no-spreads"]).spreads, "off")
+        with self.assertRaises(SystemExit):
+            build_parser().parse_args(base + ["--spreads", "lots"])
+
+    def test_the_album_never_gets_more_double_pages_than_its_level_allows(self):
+        from albummaker.print_album import PageGeometry, _plan_photo_pages
+        from albummaker.print_layout import spread_budget
+        geometry = PageGeometry(size=(1000, 700), text_inset=100, photo_inset=40, gap=10,
+                                bleed=10, gutter=20)
+        wide = SimpleNamespace(width=26, height=10)
+        normal = SimpleNamespace(width=3, height=2)
+        entries = [(wide, ""), (normal, ""), (normal, "")] * 8
+        counts = {}
+        for level in ("off", "few", "some", "many"):
+            budget = spread_budget(level, len(entries))
+            pages = _plan_photo_pages(entries, geometry, "journal", 2, False, level, budget)
+            counts[level] = sum(1 for p in pages if p.kind == "spread" and p.half == 0)
+            self.assertLessEqual(counts[level], budget)
+        self.assertEqual(counts["off"], 0)
+        self.assertLessEqual(counts["few"], counts["some"])
+        self.assertLessEqual(counts["some"], counts["many"])
+
     def test_no_spreads_flag_keeps_panoramas_on_single_pages(self):
         root = self.make_tmp()
         photos = root / "trip"
@@ -603,7 +636,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
                 "--no-places", "--dpi", "60", "--provider", "fotofabriek",
                 "--album-format", "a4-landscape", *flag,
             ])
-            self.assertEqual(args.spreads, not flag)
+            self.assertEqual(args.spreads, "off" if flag else "some")
             with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class:
                 self._fake_renderer(renderer_class)
                 export_album(args)

@@ -194,7 +194,8 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
                         timezone: str = "", spine_width: str = "",
                         provider: str = "blurb",
                         album_format: str = "10x8-landscape",
-                        library_file: Optional[Path] = None) -> list[str]:
+                        library_file: Optional[Path] = None,
+                        spreads: str = "some") -> list[str]:
     build = settings["build"]
     _validate_common(build)
     if timezone and str(build.get("tz_offset", "")).strip():
@@ -208,6 +209,7 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
         "-i", str(expand_user(trip_dir)), "-o", str(expand_user(output_dir)),
         "--template", template,
         "--provider", provider, "--album-format", album_format,
+        "--spreads", spreads,
     ]
     options = dict(build)
     if timezone:

@@ -274,6 +274,24 @@ class SpreadSpec:
     height: int
     fold_x: int
     clear: int
+    bias: float = SPREAD_BONUS   # added to a double page's score: higher = more spreads
+
+
+# How readily panoramas get a double page: (score bias, one spread per N photos).
+# The count is a hard cap for the whole album, so the control is predictable.
+SPREAD_LEVELS = {
+    "few": (-0.10, 30),
+    "some": (0.0, 15),
+    "many": (SPREAD_BONUS, 8),
+}
+
+
+def spread_budget(level: str, photo_count: int) -> int:
+    """Most double pages an album of ``photo_count`` photos may have."""
+    if level not in SPREAD_LEVELS or photo_count <= 0:
+        return 0
+    per = SPREAD_LEVELS[level][1]
+    return max(1, round(photo_count / per))
 
 
 @dataclass(frozen=True)
@@ -295,6 +313,7 @@ def plan_photo_units(
     start_left: bool = True,
     end_left_bonus: float = 0.0,
     extra_pages: Optional[Callable[[int, int, bool, "Layout"], int]] = None,
+    max_spreads: Optional[int] = None,
 ) -> list[Unit]:
     """Split consecutive photos over pages and double pages.
 
@@ -307,19 +326,27 @@ def plan_photo_units(
     a left page; ``end_left_bonus`` rewards ending so the next page is a left
     page (where a story page likes to start). ``extra_pages(pos, size, spread,
     layout)`` returns notes pages that follow a unit and so shift page parity.
+    ``max_spreads`` caps the double pages in this run (None = no cap).
     """
     total = len(ratios)
     if total == 0:
         return []
-    page_area = width * height
+    if spread is None:
+        budget = 0
+    else:
+        budget = total if max_spreads is None else max(0, min(max_spreads, total))
     negative = float("-inf")
     states = 6   # previous page: 0 normal, 1-3 run of singles, 4 crowded, 5 spread
-    # best[pos][state][side]: side 0 = next page is a left page, 1 = right page
-    best = [[[negative] * 2 for _ in range(states)] for _ in range(total + 1)]
-    choice = [[[None] * 2 for _ in range(states)] for _ in range(total + 1)]
+    # best[pos][state][side][left]: side 0 = next page is a left page, 1 = right
+    # page; left = how many more double pages this run may still use.
+    best = [[[[negative] * (budget + 1) for _ in range(2)] for _ in range(states)]
+            for _ in range(total + 1)]
+    choice = [[[[None] * (budget + 1) for _ in range(2)] for _ in range(states)]
+              for _ in range(total + 1)]
     for state in range(states):
-        best[total][state][0] = end_left_bonus
-        best[total][state][1] = 0.0
+        for left in range(budget + 1):
+            best[total][state][0][left] = end_left_bonus
+            best[total][state][1][left] = 0.0
     for pos in range(total - 1, -1, -1):
         options = []
         for size in range(1, min(max_photos, total - pos) + 1):
@@ -329,7 +356,8 @@ def plan_photo_units(
             if found is not None:
                 pages = 1 + (extra_pages(pos, size, False, found) if extra_pages else 0)
                 options.append((Unit(size, False), found, pages))
-            if spread is not None and any(r >= PANORAMA_RATIO for r in window):
+            if (spread is not None and budget > 0
+                    and any(r >= PANORAMA_RATIO for r in window)):
                 fold = Fold(spread.fold_x, spread.clear,
                             tuple(r >= PANORAMA_RATIO for r in window))
                 wide = layout_photos(window, spread.width, spread.height, gap,
@@ -339,47 +367,49 @@ def plan_photo_units(
                     options.append((Unit(size, True), wide, pages))
         for state in range(states):
             for side in (0, 1):
-                top, pick = negative, None
-                for unit, found, pages in options:
-                    if unit.spread and side != 0:
-                        continue   # a double page always starts on a left page
-                    if unit.spread:
-                        score = (2 * (found.coverage - PAGE_COST)
-                                 - DENSITY_PENALTY.get(math.ceil(unit.size / 2), 0.4)
-                                 + SPREAD_BONUS)
-                        if state == 5:
-                            score -= SPREAD_REPEAT_PENALTY
-                        next_state = 5
-                    else:
-                        score = (found.coverage - PAGE_COST
-                                 - DENSITY_PENALTY.get(unit.size, 0.4))
-                        if unit.size == 1:
-                            if found.coverage < SINGLE_FILL_TARGET:
-                                score -= SINGLE_FILL_TARGET - found.coverage
-                            run = state if 1 <= state <= 3 else 0
-                            score -= SINGLE_BASE_PENALTY + SINGLE_RUN_PENALTY * run
-                            next_state = min(3, run + 1)
-                        elif unit.size >= 4:
-                            if state == 4:
-                                score -= DENSE_REPEAT_PENALTY
-                            next_state = 4
+                for left in range(budget + 1):
+                    top, pick = negative, None
+                    for unit, found, pages in options:
+                        if unit.spread and (side != 0 or left == 0):
+                            continue   # starts on a left page, and needs budget
+                        if unit.spread:
+                            score = (2 * (found.coverage - PAGE_COST)
+                                     - DENSITY_PENALTY.get(math.ceil(unit.size / 2), 0.4)
+                                     + spread.bias)
+                            if state == 5:
+                                score -= SPREAD_REPEAT_PENALTY
+                            next_state, next_left = 5, left - 1
                         else:
-                            next_state = 0
-                    next_side = (side + pages) % 2
-                    tail = best[pos + unit.size][next_state][next_side]
-                    if tail == negative:
-                        continue
-                    if score + tail > top + 1e-9:
-                        top, pick = score + tail, (unit, next_state, next_side)
-                best[pos][state][side] = top
-                choice[pos][state][side] = pick
+                            score = (found.coverage - PAGE_COST
+                                     - DENSITY_PENALTY.get(unit.size, 0.4))
+                            if unit.size == 1:
+                                if found.coverage < SINGLE_FILL_TARGET:
+                                    score -= SINGLE_FILL_TARGET - found.coverage
+                                run = state if 1 <= state <= 3 else 0
+                                score -= SINGLE_BASE_PENALTY + SINGLE_RUN_PENALTY * run
+                                next_state = min(3, run + 1)
+                            elif unit.size >= 4:
+                                if state == 4:
+                                    score -= DENSE_REPEAT_PENALTY
+                                next_state = 4
+                            else:
+                                next_state = 0
+                            next_left = left
+                        next_side = (side + pages) % 2
+                        tail = best[pos + unit.size][next_state][next_side][next_left]
+                        if tail == negative:
+                            continue
+                        if score + tail > top + 1e-9:
+                            top, pick = score + tail, (unit, next_state, next_side, next_left)
+                    best[pos][state][side][left] = top
+                    choice[pos][state][side][left] = pick
     units: list[Unit] = []
-    pos, state, side = 0, 0, 0 if start_left else 1
+    pos, state, side, left = 0, 0, 0 if start_left else 1, budget
     while pos < total:
-        pick = choice[pos][state][side]
+        pick = choice[pos][state][side][left]
         if pick is None:
             raise ValueError("Could not plan a print page for the remaining photos.")
-        unit, state, side = pick
+        unit, state, side, left = pick
         units.append(unit)
         pos += unit.size
     return units
