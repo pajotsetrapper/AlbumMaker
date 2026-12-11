@@ -12,6 +12,7 @@ import shutil
 import sys
 import unicodedata
 from dataclasses import dataclass, field
+from functools import lru_cache
 from types import SimpleNamespace
 from pathlib import Path
 from typing import Optional
@@ -41,7 +42,7 @@ from .scan import apply_date_check, group_by_day
 from .server import build_index
 from .site_templates import template_arg, template_names
 from .util import setup_console_output
-from .versatiles import VersaTilesRenderer
+from .versatiles import VersaTilesRenderer, map_aspect
 
 DPI = 300
 BLURB_PAGE_POINTS = (693, 594)
@@ -289,7 +290,8 @@ def _map_points(days: list[DayGroup]) -> tuple[list, list]:
                 tracks.append([(float(lat), float(lon)) for lat, lon in stretch])
         route = [(float(item.lat), float(item.lon)) for item in day.items
                  if item.has_gps and not item.dt_is_fallback]
-        if len(route) >= 2:
+        if len(route) >= 2 and not any(len(stretch) >= 2 for stretch in day.track):
+            # Photo positions only stand in for a route when there is no GPS track.
             tracks.append(route)
         photos.extend((float(item.lat), float(item.lon)) for item in day.items if item.has_gps)
     return tracks, photos
@@ -323,13 +325,16 @@ def _draw_map(canvas: Image.Image, box: tuple, days: list[DayGroup], style: Prin
     credit = "Map data © OpenStreetMap contributors · VersaTiles"
     credit_font = _font(max(15, canvas.width // 150))
     pad = max(7, canvas.width // 300)
-    text_box = draw.textbbox((0, 0), credit, font=credit_font)
-    credit_w, credit_h = text_box[2] - text_box[0], text_box[3] - text_box[1]
+    credit_lines = _wrap(draw, credit, credit_font, max(40, inner_w - pad * 6))
+    line_h = max(credit_font.size if hasattr(credit_font, "size") else 15, 15) + 3
+    credit_w = max(_measure(draw, line, credit_font) for line in credit_lines)
+    credit_h = line_h * len(credit_lines) - 3
     credit_box = (inner[0] + pad, inner[3] - credit_h - pad * 3,
                   inner[0] + credit_w + pad * 3, inner[3] - pad)
     draw.rounded_rectangle(credit_box, radius=max(4, pad), fill=style.panel)
-    draw.text((credit_box[0] + pad, credit_box[1] + pad), credit,
-              font=credit_font, fill=style.ink)
+    for index, line in enumerate(credit_lines):
+        draw.text((credit_box[0] + pad, credit_box[1] + pad + index * line_h), line,
+                  font=credit_font, fill=style.ink)
 
 
 def _photo_aspect_ratio(item: MediaItem) -> float:
@@ -433,8 +438,13 @@ def _photo_collage_layout(
     minimum_single_photo_area: Optional[float] = None,
     gap: Optional[int] = None,
     minimum_coverage: float = 0.0,
+    strips: Optional[list[int]] = None,
 ) -> tuple[int, list[tuple[int, int, int, int]]]:
-    """Choose aspect-preserving boxes that fill a width x height rectangle."""
+    """Choose aspect-preserving boxes that fill a width x height rectangle.
+
+    ``strips`` reserves room under each photo for its caption; the returned
+    boxes are whole cells (photo on top, caption strip below).
+    """
     limit = min(len(entries), exact_count if exact_count is not None else max_photos)
     if limit <= 0:
         return 0, []
@@ -445,8 +455,9 @@ def _photo_collage_layout(
         else 0 if exact_count is not None
         else width * height * _MIN_PHOTO_AREA_FRACTION
     )
+    strips = list(strips[:limit]) if strips is not None else None
     if exact_count is not None:
-        found = layout_photos(ratios, width, height, gap, min_area)
+        found = layout_photos(ratios, width, height, gap, min_area, strips=strips)
         if found is not None:
             return limit, list(found.boxes)
         if not allow_fallback:
@@ -454,7 +465,7 @@ def _photo_collage_layout(
         return limit, list(grid_layout(limit, width, height))
     count, found = best_prefix_layout(
         ratios, width, height, gap, limit, min_area, minimum_single_photo_area,
-        minimum_coverage,
+        minimum_coverage, strips,
     )
     return (count, list(found.boxes)) if found is not None else (0, [])
 
@@ -472,6 +483,7 @@ def _plan_photo_page_counts(
     height: int,
     max_photos: int = _MAX_PHOTOS_PER_PAGE,
     gap: Optional[int] = None,
+    strips: Optional[list[int]] = None,
 ) -> list[int]:
     """Choose consecutive photo batches: full, varied pages with few singles."""
     if not entries:
@@ -479,92 +491,113 @@ def _plan_photo_page_counts(
     ratios = [_photo_aspect_ratio(item) for item, _ in entries]
     units = plan_photo_units(
         ratios, width, height, _default_gap(width) if gap is None else gap,
-        width * height * _MIN_PHOTO_AREA_FRACTION, max_photos,
+        width * height * _MIN_PHOTO_AREA_FRACTION, max_photos, strips=strips,
     )
     return [unit.size for unit in units]
 
 
-@dataclass(frozen=True)
-class _CaptionLayout:
-    font: ImageFont.ImageFont
-    line_height: int
-    padding: int
-    footer_height: int
-    lines: list[str]
-    remainder: str
+_CAPTION_MAX_LINES = 5
 
 
-def _layout_caption(draw: ImageDraw.ImageDraw, caption: str,
-                    image_size: tuple[int, int], canvas_width: int,
-                    theme: str) -> _CaptionLayout:
-    caption_size = max(11, min(24, min(image_size[0] // 35, image_size[1] // 6)))
-    font = _font(caption_size, serif=theme in ("classic", "journal"))
-    line_height = max(16, caption_size + 4)
-    padding = max(5, canvas_width // 400)
-    footer_h = min(max(line_height + padding * 2, image_size[1] // 8),
-                   max(1, image_size[1] // 3))
-    lines = _wrap(draw, caption, font, image_size[0] - padding * 2)
-    visible_lines = max(1, (footer_h - padding) // line_height)
-    visible = lines[:visible_lines]
-    remainder = "\n".join(lines[visible_lines:])
-    if remainder:
+def _caption_format(canvas_width: int, theme: str):
+    """Font, line height and padding of photo captions (about 8 pt in print)."""
+    size = max(14, canvas_width // 100)
+    return (_font(size, serif=theme in ("classic", "journal")),
+            size + max(4, size // 4), max(4, size // 4))
+
+
+@lru_cache(maxsize=4096)
+def _caption_strip(caption: str, canvas_width: int, theme: str) -> int:
+    """Pixels reserved under a photo for its caption (0 without a caption).
+
+    Room for up to five lines, sized for a typical photo on the page; text
+    that still does not fit moves to a notes page.
+    """
+    if not caption:
+        return 0
+    font, line_height, padding = _caption_format(canvas_width, theme)
+    lines = _wrap(_scratch_draw(4), caption, font, max(50, round(canvas_width * 0.22)))
+    return padding + max(1, min(_CAPTION_MAX_LINES, len(lines))) * line_height
+
+
+def _caption_strips(entries: list, canvas_width: int, theme: str) -> list[int]:
+    return [_caption_strip(caption, canvas_width, theme) for _item, caption in entries]
+
+
+def _split_cell(box: tuple[int, int, int, int], ratio: float):
+    """Split a photo cell into the photo (top) and its caption strip (below)."""
+    image_height = min(box[3] - box[1], max(1, round((box[2] - box[0]) / ratio)))
+    return ((box[0], box[1], box[2], box[1] + image_height),
+            (box[0], box[1] + image_height, box[2], box[3]))
+
+
+def _caption_text(draw: ImageDraw.ImageDraw, caption: str, width: int, strip_height: int,
+                  canvas_width: int, theme: str):
+    """Caption lines that fit the strip, and the text that does not."""
+    font, line_height, padding = _caption_format(canvas_width, theme)
+    # A few pixels of tolerance: cell boxes are rounded to whole pixels.
+    max_lines = max(0, (strip_height - padding + 3) // line_height)
+    if max_lines == 0:
+        return font, line_height, padding, [], caption
+    lines = _wrap(draw, caption, font, max(1, width))
+    visible = lines[:max_lines]
+    remainder = "\n".join(lines[max_lines:])
+    if remainder and visible:
         visible[-1] = visible[-1].rstrip() + " …"
-    return _CaptionLayout(font, line_height, padding, footer_h, visible, remainder)
+    return font, line_height, padding, visible, remainder
 
 
-def _caption_size(box: tuple[int, int, int, int],
-                  fold: Optional[tuple[int, int]]) -> tuple[int, int]:
-    """Room for a caption: a photo that crosses the fold gets only its left part."""
-    width = box[2] - box[0]
+def _caption_width(box: tuple[int, int, int, int],
+                   fold: Optional[tuple[int, int]]) -> int:
+    """Width for a caption: a photo that crosses the fold keeps its left part."""
     if fold is not None and box[0] < fold[0] < box[2]:
-        width = max(1, fold[0] - fold[1] - box[0])
-    return width, box[3] - box[1]
+        return max(1, fold[0] - fold[1] - box[0])
+    return box[2] - box[0]
 
 
 def _caption_overflows(placements: list, canvas_width: int, theme: str,
                        fold: Optional[tuple[int, int]] = None) -> list[str]:
     """Caption text that does not fit under its photo (goes to a notes page)."""
-    scratch = ImageDraw.Draw(Image.new("RGB", (4, 4)))
+    scratch = _scratch_draw(4)
     overflows = []
-    for _item, caption, box in placements:
+    for item, caption, box in placements:
         if not caption:
             continue
-        layout = _layout_caption(scratch, caption, _caption_size(box, fold),
-                                 canvas_width, theme)
-        if layout.remainder:
-            overflows.append(layout.remainder)
+        _image, strip = _split_cell(box, _photo_aspect_ratio(item))
+        remainder = _caption_text(scratch, caption, _caption_width(box, fold),
+                                  strip[3] - strip[1], canvas_width, theme)[4]
+        if remainder:
+            overflows.append(remainder)
     return overflows
 
 
 def _draw_photo_boxes(canvas: Image.Image, placements: list, style: PrintStyle,
                       theme: str, fold: Optional[tuple[int, int]] = None,
                       scale_width: Optional[int] = None) -> list[str]:
-    """Draw photos at planned boxes; return caption text that did not fit.
+    """Draw photos with their captions under them; return text that did not fit.
 
     ``fold`` = (x, clear) keeps captions of fold-crossing photos left of the fold.
     """
-    draw = ImageDraw.Draw(canvas, "RGBA")
-    caption_remainders = []
+    draw = ImageDraw.Draw(canvas)
+    remainders = []
     for item, caption, box in placements:
-        image_size = (box[2] - box[0], box[3] - box[1])
+        image_box, strip = _split_cell(box, _photo_aspect_ratio(item))
+        image_size = (image_box[2] - image_box[0], image_box[3] - image_box[1])
         with _photo_image(item, image_size, style.paper) as photo:
-            canvas.paste(photo, (box[0] + (image_size[0] - photo.width) // 2,
-                                 box[1] + (image_size[1] - photo.height) // 2))
+            canvas.paste(photo, (image_box[0] + (image_size[0] - photo.width) // 2,
+                                 image_box[1] + (image_size[1] - photo.height) // 2))
         if not caption:
             continue
-        layout = _layout_caption(draw, caption, _caption_size(box, fold),
-                                 scale_width or canvas.width, theme)
-        footer = (box[0], box[3] - layout.footer_height, box[2], box[3])
-        draw.rectangle(footer, fill=(*ImageColor.getrgb(style.panel), 220))
-        y = footer[1] + max(layout.padding,
-                            (layout.footer_height - len(layout.lines) * layout.line_height) // 2)
-        for line in layout.lines:
-            _draw_text(draw, (footer[0] + layout.padding, y), line,
-                       font=layout.font, fill=style.ink)
-            y += layout.line_height
-        if layout.remainder:
-            caption_remainders.append(layout.remainder)
-    return caption_remainders
+        font, line_height, padding, lines, remainder = _caption_text(
+            draw, caption, _caption_width(box, fold), strip[3] - strip[1],
+            scale_width or canvas.width, theme)
+        y = strip[1] + padding
+        for line in lines:
+            _draw_text(draw, (strip[0], y), line, font=font, fill=style.ink)
+            y += line_height
+        if remainder:
+            remainders.append(remainder)
+    return remainders
 
 
 def _draw_photo_collage(
@@ -586,7 +619,7 @@ def _draw_photo_collage(
     count, boxes = _photo_collage_layout(
         entries, right - left, bottom - top, exact_count, max_photos,
         minimum_photo_area, allow_fallback, minimum_single_photo_area, gap,
-        minimum_coverage,
+        minimum_coverage, _caption_strips(entries, canvas.width, theme),
     )
     placements = [
         (item, caption, (box[0] + left, box[1] + top, box[2] + left, box[3] + top))
@@ -628,7 +661,7 @@ class StoryPlan:
     title: str
     date: str
     show_map: bool
-    map_box: tuple[int, int, int, int]
+    map_box: Optional[tuple[int, int, int, int]]   # None: no map on this page
     font_size: int
     line_height: int
     text_top: int
@@ -636,10 +669,30 @@ class StoryPlan:
     remaining: list[str]
     photos: list = field(default_factory=list)       # (item, caption, box)
     overflows: list = field(default_factory=list)    # caption text for notes pages
+    layout: str = "side"                             # side | band | none
+    score: float = 0.0
+    alternatives: tuple = ()                         # (layout, score, lines, photos) per option
 
 
 def _scratch_draw(width: int) -> ImageDraw.ImageDraw:
     return ImageDraw.Draw(Image.new("RGB", (max(1, width), 4)))
+
+
+def _fit_story_text(draw, description: str, size: tuple[int, int], text_w: int,
+                    text_top: int, text_bottom: int):
+    """Wrap the story and decide how much of it fits above ``text_bottom``."""
+    width = size[0]
+    font_size = max(23, width // 68)
+    paragraphs = _wrap(draw, description, _font(font_size), text_w)
+    line_height = max(38, width // 48)
+    text_height = max(1, text_bottom - text_top)
+    if paragraphs:
+        compact_line_height = text_height // len(paragraphs)
+        minimum_line_height = max(29, font_size + 6)
+        if minimum_line_height <= compact_line_height < line_height:
+            line_height = compact_line_height
+    max_lines = max(1, text_height // line_height)
+    return font_size, line_height, paragraphs[:max_lines], paragraphs[max_lines:], len(paragraphs)
 
 
 def _plan_story_page(size: tuple[int, int], day: DayGroup, title: str, description: str,
@@ -649,50 +702,85 @@ def _plan_story_page(size: tuple[int, int], day: DayGroup, title: str, descripti
                      exact_photo_count: Optional[int] = None,
                      show_map: bool = True,
                      gap: Optional[int] = None) -> StoryPlan:
+    """Plan a story page by scoring three arrangements and keeping the best:
+    the map beside the text, the map in a band at the bottom (the text then gets
+    the full width), or no map. Text that is long keeps its map and still
+    gets photos; a day without GPS data never gets an empty map panel."""
     width, height = size
     draw = _scratch_draw(width)
     date = "Date unknown" if day.is_unknown else day.date_obj.strftime("%A, %B %d, %Y")
     cursor_y = _draw_header(draw, SimpleNamespace(width=width), style, title, date)
     margin = _page_margin(width)
-    map_w = width // 3
-    map_box = (width - margin - map_w, cursor_y + 12, width - margin, height - margin)
-    text_w = map_box[0] - margin * 2 if show_map else width - margin * 2
-    font_size = max(23, width // 68)
-    body_font = _font(font_size)
-    paragraphs = _wrap(draw, description, body_font, text_w)
-    line_height = max(38, width // 48)
     text_top = cursor_y + 24
-    text_bottom = height - margin
-    text_height = text_bottom - text_top
-    if paragraphs:
-        compact_line_height = text_height // len(paragraphs)
-        minimum_line_height = max(29, font_size + 6)
-        if minimum_line_height <= compact_line_height < line_height:
-            line_height = compact_line_height
-    max_lines = max(1, text_height // line_height)
-    page_lines, remaining = paragraphs[:max_lines], paragraphs[max_lines:]
-    plan = StoryPlan(size, day, title, date, show_map, map_box, font_size,
-                     line_height, text_top, page_lines, remaining)
+    bottom = height - margin
+    gap_x, gap_y = max(12, width // 100), max(24, width // 60)
+    page_area = width * height
+    content_area = max(1, width * (height - cursor_y))
+    tracks, photo_points = _map_points([day])
+    aspect = map_aspect(tracks, photo_points) if show_map else None
+    strips = _caption_strips(favourite_items, width, theme) if favourite_items else None
 
-    photo_top = text_top + len(page_lines) * line_height + max(24, width // 60)
-    photo_right = (map_box[0] - max(12, width // 100)) if show_map else width - margin
-    if favourite_items and photo_top < text_bottom - max(24, height // 10):
-        page_area = width * height
-        count, boxes = _photo_collage_layout(
-            favourite_items, photo_right - margin, text_bottom - photo_top,
-            exact_photo_count, max_photos=3,
-            minimum_photo_area=page_area * _MIN_STORY_PHOTO_AREA_FRACTION,
-            allow_fallback=exact_photo_count is None,
-            minimum_single_photo_area=page_area * _MIN_STORY_SINGLE_AREA_FRACTION,
-            gap=gap, minimum_coverage=_MIN_STORY_PHOTO_COVERAGE,
-        )
-        plan.photos = [
-            (item, caption, (box[0] + margin, box[1] + photo_top,
-                             box[2] + margin, box[3] + photo_top))
-            for (item, caption), box in zip(favourite_items[:count], boxes)
-        ]
-        plan.overflows = _caption_overflows(plan.photos, width, theme)
-    return plan
+    def candidate(layout: str, map_box, text_w: int, text_bottom: int, photo_left: int,
+                  photo_right: int, photo_bottom: int) -> StoryPlan:
+        font_size, line_height, lines, remaining, total = _fit_story_text(
+            draw, description, size, text_w, text_top, text_bottom)
+        plan = StoryPlan(size, day, title, date, show_map, map_box, font_size,
+                         line_height, text_top, lines, remaining, layout=layout)
+        text_end = text_top + len(lines) * line_height
+        photo_top = text_end + gap_y
+        covered = len(lines) * line_height * text_w
+        photo_area = 0
+        if favourite_items and photo_top < photo_bottom - max(24, height // 10):
+            count, boxes = _photo_collage_layout(
+                favourite_items, photo_right - photo_left, photo_bottom - photo_top,
+                exact_photo_count, max_photos=3,
+                minimum_photo_area=page_area * _MIN_STORY_PHOTO_AREA_FRACTION,
+                allow_fallback=exact_photo_count is None,
+                minimum_single_photo_area=page_area * _MIN_STORY_SINGLE_AREA_FRACTION,
+                gap=gap, minimum_coverage=_MIN_STORY_PHOTO_COVERAGE,
+                strips=strips,
+            )
+            plan.photos = [
+                (item, caption, (box[0] + photo_left, box[1] + photo_top,
+                                 box[2] + photo_left, box[3] + photo_top))
+                for (item, caption), box in zip(favourite_items[:count], boxes)
+            ]
+            plan.overflows = _caption_overflows(plan.photos, width, theme)
+            for item, _caption_text, box in plan.photos:
+                photo_area += _photo_area_in_box(
+                    _photo_aspect_ratio(item), _split_cell(box, _photo_aspect_ratio(item))[0])
+                covered += (box[2] - box[0]) * (box[3] - box[1])
+        score = (len(lines) / total if total else 1.0) - (0.5 if remaining else 0.0)
+        score += 2.0 * min(photo_area / page_area, 0.30)
+        if map_box is not None:
+            map_w, map_h = map_box[2] - map_box[0], map_box[3] - map_box[1]
+            box_aspect = map_w / max(1, map_h)
+            score += 0.35 + 0.25 * min(box_aspect / aspect, aspect / box_aspect)
+            covered += map_w * map_h
+        score -= 0.6 * max(0.0, 1.0 - covered / content_area)
+        plan.score = score
+        return plan
+
+    full_w = width - margin * 2
+    candidates = [candidate("none", None, full_w, bottom, margin, width - margin, bottom)]
+    if aspect is not None:
+        map_w = width // 3
+        side_box = (width - margin - map_w, cursor_y + 12, width - margin, bottom)
+        candidates.append(candidate(
+            "side", side_box, side_box[0] - margin * 2, bottom, margin,
+            side_box[0] - gap_x, bottom))
+        for fraction in (0.40, 0.31, 0.23):
+            band_h = round(height * fraction)
+            band_w = round(max(width * 0.25, min(width * 0.45, band_h * aspect)))
+            band_box = (width - margin - band_w, bottom - band_h, width - margin, bottom)
+            candidates.append(candidate(
+                "band", band_box, full_w, band_box[1] - gap_y, margin,
+                band_box[0] - gap_x, bottom))
+    order = {"side": 0, "band": 1, "none": 2}   # prefer the classic look on a tie
+    best = max(candidates, key=lambda plan: (round(plan.score, 6), -order[plan.layout]))
+    best.alternatives = tuple((plan.layout, round(plan.score, 3), len(plan.lines), len(plan.photos))
+                              for plan in candidates)
+    return best
 
 
 def _render_story_page(canvas: Image.Image, plan: StoryPlan, style: PrintStyle,
@@ -701,7 +789,7 @@ def _render_story_page(canvas: Image.Image, plan: StoryPlan, style: PrintStyle,
     draw = ImageDraw.Draw(canvas)
     _draw_header(draw, canvas, style, plan.title, plan.date)
     margin = _page_margin(canvas.width)
-    if plan.show_map:
+    if plan.map_box is not None:
         _draw_map(canvas, plan.map_box, [plan.day], style, renderer, dpi)
     body_font = _font(plan.font_size)
     y = plan.text_top
@@ -783,7 +871,7 @@ def _draw_title_page(canvas: Image.Image, title: str, subtitle: str, days: list[
         for line in _wrap(draw, subtitle, subtitle_font, canvas.width - margin * 2):
             _draw_text(draw, (margin, y + 12), line, font=subtitle_font, fill=style.muted)
             y += subtitle_line_height
-    map_top = max(y + 90, canvas.height // 3)
+    map_top = y + max(48, canvas.height // 14)
     _draw_map(canvas, (margin, map_top, canvas.width - margin, canvas.height - margin),
               days, style, renderer, dpi)
 
@@ -1085,6 +1173,7 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
     width, height = geometry.photo_area_size
     min_area = width * height * _MIN_PHOTO_AREA_FRACTION
     ratios = [_photo_aspect_ratio(item) for item, _ in entries]
+    strips = _caption_strips(entries, geometry.size[0], theme)
     spread_area = geometry.spread_area_size
     level = _spread_level(spreads)
     spec = (SpreadSpec(spread_area[0], spread_area[1], geometry.spread_fold_x,
@@ -1108,7 +1197,7 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
         ratios, width, height, geometry.gap, min_area, _MAX_PHOTOS_PER_PAGE, spec,
         start_left=next_page % 2 == 0,
         end_left_bonus=END_LEFT_BONUS if end_left else 0.0,
-        extra_pages=extra_pages, max_spreads=max_spreads,
+        extra_pages=extra_pages, max_spreads=max_spreads, strips=strips,
     )
     pages: list[PagePlan] = []
     position = 0
@@ -1118,7 +1207,8 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
             fold = Fold(spec.fold_x, spec.clear,
                         tuple(ratio >= PANORAMA_RATIO for ratio in ratios[position:position + size]))
             found = layout_photos(ratios[position:position + size], spec.width, spec.height,
-                                  geometry.gap, min_area, fold=fold)
+                                  geometry.gap, min_area, fold=fold,
+                                  strips=strips[position:position + size])
             if found is None:
                 raise ValueError("Could not lay out the planned double page.")
             placements = placements_for(position, size, found.boxes)
@@ -1131,6 +1221,7 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
                 entries[position:position + size], width, height, exact_count=size,
                 minimum_photo_area=min_area if size > 1 else 0,
                 allow_fallback=False, gap=geometry.gap,
+                strips=strips[position:position + size],
             )
             if placed != size:
                 raise ValueError("Could not lay out the planned photo page.")

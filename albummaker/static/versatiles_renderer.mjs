@@ -14,6 +14,9 @@ async function serviceFetch(url) {
 }
 
 const style = await (await serviceFetch(styleUrl)).json();
+// A flat map at every zoom: the style may ask for a globe, which shows black corners
+// around the world at the low zoom levels used for flights.
+style.projection = { type: "mercator" };
 const renderer = new PNGMapRenderer({ style, labels: "glyphs", strict: true, fetch: serviceFetch });
 const input = createInterface({ input: process.stdin });
 

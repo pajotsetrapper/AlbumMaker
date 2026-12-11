@@ -78,19 +78,18 @@ def _mercator_y(latitude: float) -> float:
     return (1 - math.asinh(math.tan(radians)) / math.pi) / 2
 
 
-def _map_view(
-    points: list[tuple[float, float]], width: int, height: int
-) -> tuple[float, float, float]:
+def _check_points(points: list[tuple[float, float]]) -> None:
     if not points:
         raise ValueError("A map view needs at least one GPS point.")
-    if width <= 0 or height <= 0:
-        raise ValueError("Map dimensions must be positive.")
     for latitude, longitude in points:
         if not math.isfinite(latitude) or not math.isfinite(longitude):
             raise ValueError("GPS coordinates for print maps must be finite numbers.")
         if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
             raise ValueError("GPS coordinates for print maps are outside valid latitude/longitude ranges.")
 
+
+def _padded_extent(points: list[tuple[float, float]]):
+    """Padded extent of the points in world units (0-1): center and spans."""
     sin_lon = sum(math.sin(math.radians(lon)) for _, lon in points)
     cos_lon = sum(math.cos(math.radians(lon)) for _, lon in points)
     center_lon = math.degrees(math.atan2(sin_lon, cos_lon))
@@ -108,8 +107,16 @@ def _map_view(
     pad_x, pad_y = span_x * 0.13, span_y * 0.13
     span_x += pad_x * 2
     span_y += pad_y * 2
-    center_x = (min_x + max_x) / 2
-    center_y = (min_y + max_y) / 2
+    return (min_x + max_x) / 2, (min_y + max_y) / 2, span_x, span_y
+
+
+def _map_view(
+    points: list[tuple[float, float]], width: int, height: int
+) -> tuple[float, float, float]:
+    _check_points(points)
+    if width <= 0 or height <= 0:
+        raise ValueError("Map dimensions must be positive.")
+    center_x, center_y, span_x, span_y = _padded_extent(points)
     center_lon = center_x * 360 % 360 - 180
     center_lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * center_y))))
     zoom = min(
@@ -117,6 +124,138 @@ def _map_view(
         math.log2(height / (_TILE_SIZE * span_y)),
     )
     return center_lon, center_lat, max(0.0, min(17.0, zoom))
+
+
+# --- route and marker preparation -------------------------------------------
+
+def _xy(point: tuple[float, float], center_lon: float) -> tuple[float, float]:
+    lon = center_lon + (point[1] - center_lon + 180) % 360 - 180
+    return (lon + 180) / 360, _mercator_y(point[0])
+
+
+def _simplify(points: list[tuple[float, float]], tolerance: float,
+              center_lon: float) -> list[tuple[float, float]]:
+    """Ramer-Douglas-Peucker on the map plane; drops jitter, keeps the shape."""
+    if len(points) < 3:
+        return list(points)
+    xy = [_xy(point, center_lon) for point in points]
+    keep = [False] * len(points)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(points) - 1)]
+    while stack:
+        first, last = stack.pop()
+        (x1, y1), (x2, y2) = xy[first], xy[last]
+        dx, dy = x2 - x1, y2 - y1
+        length = math.hypot(dx, dy)
+        far, far_index = 0.0, -1
+        for index in range(first + 1, last):
+            px, py = xy[index]
+            if length == 0:
+                distance = math.hypot(px - x1, py - y1)
+            else:
+                distance = abs(dy * (px - x1) - dx * (py - y1)) / length
+            if distance > far:
+                far, far_index = distance, index
+        if far > tolerance and far_index > 0:
+            keep[far_index] = True
+            stack.extend([(first, far_index), (far_index, last)])
+    return [point for point, kept in zip(points, keep) if kept]
+
+
+def _great_circle(a: tuple[float, float], b: tuple[float, float],
+                  step_degrees: float = 2.0) -> list[tuple[float, float]]:
+    """Points along the great circle from a to b (both ends included)."""
+    lat1, lon1, lat2, lon2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    v1 = (math.cos(lat1) * math.cos(lon1), math.cos(lat1) * math.sin(lon1), math.sin(lat1))
+    v2 = (math.cos(lat2) * math.cos(lon2), math.cos(lat2) * math.sin(lon2), math.sin(lat2))
+    dot = max(-1.0, min(1.0, sum(x * y for x, y in zip(v1, v2))))
+    angle = math.acos(dot)
+    steps = int(math.degrees(angle) / step_degrees)
+    if steps < 1 or math.sin(angle) < 1e-9:
+        return [a, b]
+    result = [a]
+    for index in range(1, steps + 1):
+        t = index / (steps + 1)
+        k1 = math.sin((1 - t) * angle) / math.sin(angle)
+        k2 = math.sin(t * angle) / math.sin(angle)
+        x, y, z = (k1 * p + k2 * q for p, q in zip(v1, v2))
+        result.append((math.degrees(math.atan2(z, math.hypot(x, y))),
+                       math.degrees(math.atan2(y, x))))
+    result.append(b)
+    return result
+
+
+def _prepare_track(track: list[tuple[float, float]], center_lon: float,
+                   unit: float) -> list[tuple[float, float]]:
+    cleaned = _simplify(track, unit * 0.004, center_lon)
+    result: list[tuple[float, float]] = []
+    for point in cleaned:
+        if result and _angle_between(result[-1], point) > _ARC_FROM_DEGREES:
+            result.extend(_great_circle(result[-1], point)[1:])
+        else:
+            result.append(point)
+    return result
+
+
+_ARC_FROM_DEGREES = 8.0
+
+
+def _angle_between(a: tuple[float, float], b: tuple[float, float]) -> float:
+    lat1, lon1, lat2, lon2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    dot = (math.sin(lat1) * math.sin(lat2)
+           + math.cos(lat1) * math.cos(lat2) * math.cos(lon2 - lon1))
+    return math.degrees(math.acos(max(-1.0, min(1.0, dot))))
+
+
+def _cluster(points: list[tuple[float, float]], center_lon: float,
+             cell: float) -> list[tuple[float, float]]:
+    """Merge markers closer than ``cell`` (world units) into one at their mean."""
+    groups: dict[tuple[int, int], list[tuple[float, float]]] = {}
+    for point in points:
+        x, y = _xy(point, center_lon)
+        groups.setdefault((int(x // cell), int(y // cell)), []).append(point)
+    clustered = []
+    for group in groups.values():
+        clustered.append((sum(p[0] for p in group) / len(group),
+                          _mean_longitude([p[1] for p in group])))
+    return clustered
+
+
+def _mean_longitude(values: list[float]) -> float:
+    sin_sum = sum(math.sin(math.radians(v)) for v in values)
+    cos_sum = sum(math.cos(math.radians(v)) for v in values)
+    return math.degrees(math.atan2(sin_sum, cos_sum))
+
+
+def prepare_map(tracks: list[list[tuple[float, float]]],
+                photo_points: list[tuple[float, float]]):
+    """Clean up a map's data before drawing.
+
+    Returns (tracks, markers, points): the route without GPS jitter and with long
+    legs bent along the great circle (as flights are), photo markers merged where
+    they would overlap, and every point the view has to show.
+    """
+    raw = photo_points + [point for track in tracks for point in track]
+    if not raw:
+        return [], [], []
+    _check_points(raw)
+    center_x, _center_y, span_x, span_y = _padded_extent(raw)
+    center_lon = center_x * 360 % 360 - 180
+    unit = max(span_x, span_y)
+    prepared = [_prepare_track(track, center_lon, unit) for track in tracks if len(track) >= 2]
+    markers = _cluster(photo_points, center_lon, unit * 0.022)
+    points = markers + [point for track in prepared for point in track]
+    return prepared, markers, points or raw
+
+
+def map_aspect(tracks: list[list[tuple[float, float]]],
+               photo_points: list[tuple[float, float]]) -> Optional[float]:
+    """Width / height of the area the map has to show (None without GPS data)."""
+    _tracks, _markers, points = prepare_map(tracks, photo_points)
+    if not points:
+        return None
+    _cx, _cy, span_x, span_y = _padded_extent(points)
+    return span_x / span_y
 
 
 class VersaTilesRenderer:
@@ -166,7 +305,7 @@ class VersaTilesRenderer:
         photo_points: list[tuple[float, float]],
         style,
     ) -> Image.Image:
-        points = photo_points + [point for track in tracks for point in track]
+        tracks, photo_points, points = prepare_map(tracks, photo_points)
         center_lon, center_lat, zoom = _map_view(
             points, round(width_px * 96 / dpi), round(height_px * 96 / dpi)
         )

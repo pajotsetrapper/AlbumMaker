@@ -96,13 +96,17 @@ def _build_trees(start: int, end: int, gap: float):
     return tuple(build(start, end))
 
 
-def _measure(shape, ratios: Sequence[float], gap: float):
-    """Return (a, b) with width = a * height + b for the shape."""
+def _measure(shape, leaves: Sequence[tuple[float, float]], gap: float):
+    """Return (a, b) with width = a * height + b for the shape.
+
+    A leaf is a photo with an optional caption strip of ``c`` pixels under it:
+    its cell is ``h = w / ratio + c`` high, so ``w = ratio * h - ratio * c``.
+    """
     kind = shape[0]
     if kind == "leaf":
-        return ratios[shape[1]], 0.0
-    a1, b1 = _measure(shape[1], ratios, gap)
-    a2, b2 = _measure(shape[2], ratios, gap)
+        return leaves[shape[1]]
+    a1, b1 = _measure(shape[1], leaves, gap)
+    a2, b2 = _measure(shape[2], leaves, gap)
     if kind == "H":
         return a1 + a2, b1 + b2 + gap
     # V: same width, heights add up. h(w) = w*(1/a1 + 1/a2) - (b1/a1 + b2/a2) + gap
@@ -111,23 +115,23 @@ def _measure(shape, ratios: Sequence[float], gap: float):
     return 1 / slope, -offset / slope
 
 
-def _place(shape, ratios, gap, x, y, w, h, out):
+def _place(shape, leaves, gap, x, y, w, h, out):
     kind = shape[0]
     if kind == "leaf":
         out[shape[1]] = (x, y, x + w, y + h)
         return
-    a1, b1 = _measure(shape[1], ratios, gap)
-    a2, b2 = _measure(shape[2], ratios, gap)
+    a1, b1 = _measure(shape[1], leaves, gap)
+    a2, b2 = _measure(shape[2], leaves, gap)
     if kind == "H":
         w1 = a1 * h + b1
         w2 = a2 * h + b2
-        _place(shape[1], ratios, gap, x, y, w1, h, out)
-        _place(shape[2], ratios, gap, x + w1 + gap, y, w2, h, out)
+        _place(shape[1], leaves, gap, x, y, w1, h, out)
+        _place(shape[2], leaves, gap, x + w1 + gap, y, w2, h, out)
     else:
         h1 = (w - b1) / a1
         h2 = (w - b2) / a2
-        _place(shape[1], ratios, gap, x, y, w, h1, out)
-        _place(shape[2], ratios, gap, x, y + h1 + gap, w, h2, out)
+        _place(shape[1], leaves, gap, x, y, w, h1, out)
+        _place(shape[2], leaves, gap, x, y + h1 + gap, w, h2, out)
 
 
 def _inversions(order: Sequence[int]) -> int:
@@ -143,23 +147,29 @@ def layout_photos(
     min_area: float = 0,
     allow_reorder: bool = True,
     fold: Optional[Fold] = None,
+    strips: Optional[Sequence[int]] = None,
 ) -> Optional[Layout]:
     """Best justified layout of the photos in a width x height rectangle.
 
     Returns None when no arrangement keeps every photo at least ``min_area``
     pixels. Boxes are returned in the order of ``ratios``.
+
+    ``strips`` reserves that many pixels under each photo (for its caption):
+    the returned box is the whole cell, photo on top, strip below. Coverage and
+    ``min_area`` count only the photo.
     """
     count = len(ratios)
     if count == 0 or width <= 0 or height <= 0:
         return None
+    strip_key = tuple(int(v) for v in strips) if strips is not None else (0,) * count
     return _layout_cached(
         tuple(round(ratio, 3) for ratio in ratios), int(width), int(height),
-        int(gap), round(float(min_area)), bool(allow_reorder), fold,
+        int(gap), round(float(min_area)), bool(allow_reorder), fold, strip_key,
     )
 
 
 @lru_cache(maxsize=8192)
-def _layout_cached(ratios, width, height, gap, min_area, allow_reorder, fold):
+def _layout_cached(ratios, width, height, gap, min_area, allow_reorder, fold, strips):
     count = len(ratios)
     if count > 1 and allow_reorder and count <= _PERMUTE_UP_TO:
         orders = list(itertools.permutations(range(count)))
@@ -169,10 +179,10 @@ def _layout_cached(ratios, width, height, gap, min_area, allow_reorder, fold):
     rect_area = width * height
     best: Optional[Layout] = None
     for order in orders:
-        ordered = [ratios[i] for i in order]
+        leaves = [(ratios[i], -ratios[i] * strips[i]) for i in order]
         penalty = _INVERSION_PENALTY * _inversions(order)
         for shape in shapes:
-            a, b = _measure(shape, ordered, gap)
+            a, b = _measure(shape, leaves, gap)
             if a <= 0:
                 continue
             block_h = min(height, (width - b) / a)
@@ -184,7 +194,7 @@ def _layout_cached(ratios, width, height, gap, min_area, allow_reorder, fold):
             boxes: list = [None] * count
             offset_x = (width - block_w) / 2
             offset_y = (height - block_h) / 2
-            _place(shape, ordered, gap, offset_x, offset_y, block_w, block_h, boxes)
+            _place(shape, leaves, gap, offset_x, offset_y, block_w, block_h, boxes)
             crossing: list[int] = []
             if fold is not None:
                 valid = True
@@ -201,7 +211,8 @@ def _layout_cached(ratios, width, height, gap, min_area, allow_reorder, fold):
                         break
                 if not valid:
                     continue
-            areas = [(bx[2] - bx[0]) * (bx[3] - bx[1]) for bx in boxes]
+            areas = [(bx[2] - bx[0]) * (bx[3] - bx[1] - strips[order[pos]])
+                     for pos, bx in enumerate(boxes)]
             if min(areas) < max(min_area, 1):
                 continue
             coverage = sum(areas) / rect_area
@@ -242,7 +253,7 @@ def grid_layout(count: int, width: int, height: int) -> tuple[Box, ...]:
 def best_prefix_layout(
     ratios: Sequence[float], width: int, height: int, gap: int,
     max_photos: int, min_area: float, min_single_area: Optional[float] = None,
-    min_coverage: float = 0.0,
+    min_coverage: float = 0.0, strips: Optional[Sequence[int]] = None,
 ) -> tuple[int, Optional[Layout]]:
     """Choose how many leading photos to place in a rectangle (e.g. beside text).
 
@@ -257,7 +268,8 @@ def best_prefix_layout(
             floor = 0 if min_single_area is None else max(min_area, min_single_area)
         else:
             floor = min_area
-        found = layout_photos(ratios[:count], width, height, gap, floor)
+        found = layout_photos(ratios[:count], width, height, gap, floor,
+                              strips=strips[:count] if strips is not None else None)
         if found is None or (count > 1 and found.coverage < min_coverage):
             continue
         value = found.coverage + 0.03 * (count - 1)
@@ -314,6 +326,7 @@ def plan_photo_units(
     end_left_bonus: float = 0.0,
     extra_pages: Optional[Callable[[int, int, bool, "Layout"], int]] = None,
     max_spreads: Optional[int] = None,
+    strips: Optional[Sequence[int]] = None,
 ) -> list[Unit]:
     """Split consecutive photos over pages and double pages.
 
@@ -351,8 +364,9 @@ def plan_photo_units(
         options = []
         for size in range(1, min(max_photos, total - pos) + 1):
             window = ratios[pos:pos + size]
+            window_strips = strips[pos:pos + size] if strips is not None else None
             found = layout_photos(window, width, height, gap,
-                                  0 if size == 1 else min_area)
+                                  0 if size == 1 else min_area, strips=window_strips)
             if found is not None:
                 pages = 1 + (extra_pages(pos, size, False, found) if extra_pages else 0)
                 options.append((Unit(size, False), found, pages))
@@ -361,7 +375,7 @@ def plan_photo_units(
                 fold = Fold(spread.fold_x, spread.clear,
                             tuple(r >= PANORAMA_RATIO for r in window))
                 wide = layout_photos(window, spread.width, spread.height, gap,
-                                     min_area, fold=fold)
+                                     min_area, fold=fold, strips=window_strips)
                 if wide is not None and wide.crossing:
                     pages = 2 + (extra_pages(pos, size, True, wide) if extra_pages else 0)
                     options.append((Unit(size, True), wide, pages))

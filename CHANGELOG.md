@@ -2,6 +2,22 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Print albums: a new photo layout:** Photos on a page are laid out side by side (equal heights) or stacked (equal widths), so every page has straight outer edges and no blank corners; no photo is cropped. The page planner prefers full, varied pages of two to four photos and uses a single large photo only now and then, never in long runs.
+- **Print albums: panoramas across two pages:** Pages are planned as spreads (page 1 is a right-hand page). A wide panorama may cross the fold of a double page, with a few photos beside it; every other photo keeps clear of the fold. New setting "Panoramas across two pages" in the desktop app (Never, Few, Some, Many) and `--spreads off|few|some|many` on the command line (`--no-spreads` still works). The level also caps how many such double pages an album gets, spread out over the album.
+- **Print albums: adaptive story pages:** A story page scores three arrangements (map beside the text, map in a band at the bottom, or no map) and keeps the best, so a long story keeps its map and still gets photos. A day without GPS data no longer gets an empty map panel.
+
+### Changed
+- **Print albums: more room for photos:** Only text keeps the print service's 20 mm safe zone. Photos may use 7 mm beyond the bleed, with 3.5 mm between photos, and photo pages keep 5 mm of extra paper on the binding side.
+- **Print albums: captions under the photo:** Captions have their own strip under the photo, in about 8 pt type, instead of a bar over the bottom of the picture. Room is reserved for up to five lines; longer text continues on a notes page.
+- **Print albums: cleaner route maps:** Maps are always flat (the renderer no longer shows a globe with black corners at world scale). The route uses the day's GPX track when there is one, otherwise the photo positions; GPS jitter is smoothed, long legs such as flights follow the great circle, and overlapping photo markers are merged. The map attribution wraps to fit narrow maps. The title page map starts closer to the title.
+- **Print albums: every page is drawn once:** Pages are planned first and then drawn once, so maps are rendered once per page instead of twice, and the page limit is checked before any slow work.
+
+### Fixed
+- **Print albums: a failed export left a half-filled folder:** The next attempt then stopped with "Output folder is not empty". A failed export now removes its partial output.
+
 ## [3.2.2] - 2026-11-27 
 
 Fixes fixes fixes :-)

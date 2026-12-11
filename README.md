@@ -180,13 +180,26 @@ left page, facing its photos. `--spreads off|few|some|many` (default `some`) set
 panorama gets such a double page. The level also caps how many an album gets, about
 one per 30 photos for `few`, one per 15 for `some` and one per 8 for `many`, spread
 out over the album; `off` (or `--no-spreads`) keeps every photo on a single page. The
-desktop app has the same choice under "Panoramas across two pages". Photos also fill available space on story pages when they remain
-large enough to view comfortably; smaller photos are deferred to photo pages.
-Story continuation pages use the full text width without repeating the map.
-Every page is drawn once; a failed export removes its partial output so the
-same folder can be used again. Only captions entered in the editor are printed;
-capture times and page numbers are omitted. Day titles and descriptions remain
-available on story pages.
+desktop app has the same choice under "Panoramas across two pages".
+
+Story pages are planned by scoring three arrangements and keeping the best: the
+route map beside the text, the map in a band at the bottom (the text then gets the
+full width, which suits long stories), or no map. A day without GPS data gets no
+empty map panel. Photos fill the space left under the text when they remain large
+enough to view comfortably; smaller photos are deferred to photo pages. Story
+continuation pages use the full text width without repeating the map.
+
+Route maps are always flat (never a globe with black corners). The route comes from
+the day's GPX track when there is one, otherwise from the photo positions; GPS jitter
+is smoothed away, long legs such as flights follow the great circle, and photo
+markers that would overlap are merged. The map's attribution wraps to fit narrow maps.
+
+Captions sit in their own strip under the photo, in about 8 pt type, and never cover
+the picture. Room is reserved for up to five lines per caption; text that still
+does not fit continues on a notes page. Only captions entered in the editor are
+printed; capture times and page numbers are omitted. Day titles and descriptions
+remain available on story pages. Every page is drawn once; a failed export removes
+its partial output so the same folder can be used again.
 
 The supported workflows are Smartphoto and Albelli's online editors (JPG/PNG
 pages), Blurb's print-ready PDF service, Fotofabriek's PDF uploader, and
