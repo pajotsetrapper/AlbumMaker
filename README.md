@@ -201,6 +201,16 @@ printed; capture times and page numbers are omitted. Day titles and descriptions
 remain available on story pages. Every page is drawn once; a failed export removes
 its partial output so the same folder can be used again.
 
+The interior PDFs carry their trim and bleed boxes and a title, so print services can
+read where the page is cut. Each export checks the effective resolution of every
+printed photo (its pixels over the size it is printed at; about 300 DPI is ideal)
+and lists the lowest ones in `EXPORT-INFO.txt`; photos below 200 DPI also get a
+warning when the export finishes. `--min-dpi N` changes that limit (0 turns the
+warning off). `--cover-only` creates only the cover files for the same album,
+sized for the page count of the full export, which suits a cover redo (for example
+once the Blurb spine width is known). Images are written as plain RGB, as the
+supported uploaders expect.
+
 The supported workflows are Smartphoto and Albelli's online editors (JPG/PNG
 pages), Blurb's print-ready PDF service, Fotofabriek's PDF uploader, and
 CEWE-dimensioned PDFs. In the desktop app, choose the print provider and then a
@@ -238,8 +248,10 @@ The output contains:
   20-page minimum. Blurb requires a separate wrap-cover PDF, and its spine
   width varies with the final page count. The first export reports the page
   count; use Blurb's cover calculator for that count, then export to a new
-  empty folder with `--blurb-spine-width-pt WIDTH` to generate
-  `blurb-cover.pdf`. Do not guess the spine width.
+  empty folder with `--blurb-spine-width-pt WIDTH --cover-only` to generate just
+  `blurb-cover.pdf` in seconds (the interior is planned to confirm the page
+  count, not drawn again; without `--cover-only` the whole album is redrawn).
+  Do not guess the spine width.
 * `fotofabriek-interior.pdf` and `fotofabriek-cover.pdf`: Fotofabriek hardcover
   or softcover PDF-uploader files in the selected format. The interior size includes its
   3 mm bleed; the cover includes the uploader's bleed and, for hardcovers, hinge

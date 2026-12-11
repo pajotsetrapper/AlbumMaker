@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import io
 import math
 import os
@@ -947,12 +948,32 @@ def _save_jpeg(image: Image.Image, path: Path, dpi: int = DPI) -> None:
                icc_profile=_SRGB_ICC)
 
 
-def _write_image_pdf(path: Path, pages: list[tuple[Path, tuple[float, float]]]) -> None:
+def _pdf_text(value: str) -> bytes:
+    """A PDF text string: plain ASCII in parentheses, otherwise UTF-16BE in hex."""
+    if all(32 <= ord(character) < 127 for character in value):
+        escaped = value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        return f"({escaped})".encode("ascii")
+    return b"<" + b"\xfe\xff".hex().encode("ascii") + value.encode("utf-16-be").hex().encode("ascii") + b">"
+
+
+def _pdf_date() -> str:
+    """Creation date; honours SOURCE_DATE_EPOCH so builds can be reproducible."""
+    epoch = os.environ.get("SOURCE_DATE_EPOCH", "")
+    moment = (datetime.fromtimestamp(int(epoch), timezone.utc) if epoch.isdigit()
+              else datetime.now(timezone.utc))
+    return moment.strftime("D:%Y%m%d%H%M%SZ")
+
+
+def _write_image_pdf(path: Path, pages: list[tuple[Path, tuple[float, float]]],
+                     title: str = "", bleed_pt: float = 0.0) -> None:
+    """Write one image per page. ``bleed_pt`` > 0 marks the trim and bleed boxes
+    (the page size includes that much bleed on every side)."""
     page_ids = [3 + i * 3 for i in range(len(pages))]
-    object_count = 2 + len(pages) * 3
+    info_id = 3 + len(pages) * 3
+    object_count = info_id
     kids = " ".join(f"{page_id} 0 R" for page_id in page_ids)
     offsets = [0] * (object_count + 1)
-    temporary = path.with_name(path.name + ".tmp")
+    temporary = path.with_name(path.name + "." + "tmp")
 
     def write_object(file, object_id: int, payload: bytes) -> None:
         offsets[object_id] = file.tell()
@@ -973,11 +994,19 @@ def _write_image_pdf(path: Path, pages: list[tuple[Path, tuple[float, float]]]) 
                 image_id, stream_id = page_id + 1, page_id + 2
                 with Image.open(image_path) as image:
                     width, height = image.size
+                boxes = ""
+                if bleed_pt > 0 and points[0] > bleed_pt * 2 and points[1] > bleed_pt * 2:
+                    boxes = (
+                        f"/BleedBox [0 0 {points[0]:g} {points[1]:g}] "
+                        f"/TrimBox [{bleed_pt:g} {bleed_pt:g} "
+                        f"{points[0] - bleed_pt:g} {points[1] - bleed_pt:g}] "
+                    )
                 write_object(
                     output,
                     page_id,
                     (
                         f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {points[0]:g} {points[1]:g}] "
+                        f"{boxes}"
                         f"/Resources << /XObject << /Im0 {image_id} 0 R >> >> "
                         f"/Contents {stream_id} 0 R >>"
                     ).encode("ascii"),
@@ -1003,14 +1032,19 @@ def _write_image_pdf(path: Path, pages: list[tuple[Path, tuple[float, float]]]) 
                     f"<< /Length {len(content)} >>\nstream\n".encode("ascii")
                     + content + b"\nendstream",
                 )
+            info = [b"<< /Producer " + _pdf_text(f"AlbumMaker {__version__}"),
+                    b" /Creator " + _pdf_text("AlbumMaker"),
+                    b" /CreationDate " + _pdf_text(_pdf_date())]
+            if title:
+                info.append(b" /Title " + _pdf_text(title))
+            write_object(output, info_id, b"".join(info) + b" >>")
             xref_offset = output.tell()
             output.write(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode("ascii"))
             for offset in offsets[1:]:
                 output.write(f"{offset:010d} 00000 n \n".encode("ascii"))
             output.write(
-                f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n".encode(
-                    "ascii"
-                )
+                f"trailer\n<< /Size {len(offsets)} /Root 1 0 R /Info {info_id} 0 R >>\n"
+                f"startxref\n{xref_offset}\n%%EOF\n".encode("ascii")
             )
         temporary.replace(path)
     finally:
@@ -1060,7 +1094,7 @@ def _draw_blurb_wrap(path: Path, spine_pt: float, front_item: Optional[MediaItem
         layer.close()
     cover_path = path.with_suffix(".jpg")
     _save_jpeg(cover, cover_path, dpi)
-    _write_image_pdf(path, [(cover_path, (wrap_w, wrap_h))])
+    _write_image_pdf(path, [(cover_path, (wrap_w, wrap_h))], title)
     cover_path.unlink()
     back.close()
     front.close()
@@ -1119,7 +1153,7 @@ def _draw_cover_wrap(path: Path, profile: AlbumFormat, spine_mm: float,
         layer.close()
     cover_path = path.with_suffix(".jpg")
     _save_jpeg(cover, cover_path, dpi)
-    _write_image_pdf(path, [(cover_path, wrap_points)])
+    _write_image_pdf(path, [(cover_path, wrap_points)], title)
     back.close()
     front.close()
     cover.close()
@@ -1361,6 +1395,55 @@ def _render_spread_page(plan: PagePlan, geometry: PageGeometry, style: PrintStyl
     return page
 
 
+def _resolution_report(plans: list[PagePlan], dpi: int) -> list[tuple[float, str, int]]:
+    """Effective print resolution of every placed photo, lowest first.
+
+    Returns (DPI, file, page number): the photo's pixels spread over the size it
+    is printed at. About 300 is ideal; below roughly 200 a photo may look soft.
+    """
+    worst: dict[str, tuple[float, int]] = {}
+    for number, plan in enumerate(plans, 1):
+        if plan.kind == "photos":
+            placements = plan.photos
+        elif plan.kind == "spread" and plan.half == 0:
+            placements = plan.spread.photos
+        elif plan.kind == "story":
+            placements = plan.story.photos
+        else:
+            continue
+        for item, _caption, box in placements:
+            if not item.width or not item.height:
+                continue
+            image_box = _split_cell(box, item.width / item.height)[0]
+            printed_width = image_box[2] - image_box[0]
+            if printed_width <= 0:
+                continue
+            effective = dpi * item.width / printed_width
+            if item.rel not in worst or effective < worst[item.rel][0]:
+                worst[item.rel] = (effective, number)
+    return sorted((value, rel, number) for rel, (value, number) in worst.items())
+
+
+def _resolution_notes(report: list[tuple[float, str, int]], minimum: int) -> list[str]:
+    if not report:
+        return []
+    lowest = report[0]
+    notes = [
+        f"Photo resolution (pixels over the printed size; about 300 DPI is ideal): "
+        f"lowest {lowest[0]:.0f} DPI ({lowest[1]}, page {lowest[2]}).",
+    ]
+    soft = [entry for entry in report if entry[0] < minimum] if minimum > 0 else []
+    if soft:
+        notes.append(f"{len(soft)} photo(s) print below {minimum} DPI and may look soft:")
+        notes.extend(f"  {rel}: {value:.0f} DPI on page {number}"
+                     for value, rel, number in soft[:15])
+        if len(soft) > 15:
+            notes.append(f"  ... and {len(soft) - 15} more")
+    elif minimum > 0:
+        notes.append(f"No photo prints below {minimum} DPI.")
+    return notes
+
+
 def _clear_output(output_dir: Path, remove_dir: bool) -> None:
     """Undo a failed export. The folder was empty (or new) when it began."""
     try:
@@ -1373,6 +1456,37 @@ def _clear_output(output_dir: Path, remove_dir: bool) -> None:
             output_dir.rmdir()
     except OSError:
         pass
+
+
+def _render_album_pages(image_plan, pdf_plan, image_geometry, pdf_geometry, pages_dir,
+                        pdf_points, style, theme, dpi, title, subtitle, selected_days):
+    """Draw every planned page once. Returns the PDF page images and any
+    temporary files to delete afterwards."""
+    image_pages: list[Path] = []
+    pdf_pages: list[tuple[Path, tuple[float, float]]] = []
+    temporary_pdf_images: list[Path] = []
+    with VersaTilesRenderer() as map_renderer:
+        spread_cache: dict = {}
+        for number, plan in enumerate(image_plan, 1):
+            page = _render_page(plan, image_geometry, style, theme, map_renderer, dpi,
+                                title, subtitle, selected_days, number, spread_cache)
+            path = pages_dir / f"page-{number:03d}.jpg"
+            _save_jpeg(page, path, dpi)
+            page.close()
+            image_pages.append(path)
+        if pdf_plan is image_plan:
+            pdf_pages = [(path, pdf_points) for path in image_pages]
+        else:
+            spread_cache = {}
+            for number, plan in enumerate(pdf_plan, 1):
+                page = _render_page(plan, pdf_geometry, style, theme, map_renderer, dpi,
+                                    title, subtitle, selected_days, number, spread_cache)
+                path = pages_dir / f".pdf-page-{number:03d}.jpg"
+                temporary_pdf_images.append(path)
+                _save_jpeg(page, path, dpi)
+                page.close()
+                pdf_pages.append((path, pdf_points))
+    return pdf_pages, temporary_pdf_images
 
 
 def export_album(args) -> tuple[int, int]:
@@ -1391,6 +1505,9 @@ def export_album(args) -> tuple[int, int]:
         not math.isfinite(args.blurb_spine_width_pt) or args.blurb_spine_width_pt <= 0
     ):
         raise ValueError("--blurb-spine-width-pt must be a positive number.")
+    cover_only = bool(getattr(args, "cover_only", False))
+    if cover_only and args.provider == "blurb" and args.blurb_spine_width_pt is None:
+        raise ValueError("--cover-only for Blurb needs --blurb-spine-width-pt WIDTH.")
     if not input_dir.is_dir():
         raise ValueError(f"Input folder not found: {input_dir}")
     if output_dir == input_dir or input_dir in output_dir.parents:
@@ -1437,7 +1554,8 @@ def export_album(args) -> tuple[int, int]:
         style = STYLES[args.template]
         pages_dir = output_dir / "pages"
         covers_dir = output_dir / "covers"
-        pages_dir.mkdir()
+        if not cover_only:
+            pages_dir.mkdir()
         covers_dir.mkdir()
         title, subtitle = trip_title(content), trip_subtitle(content)
         if profile.page_points is not None:
@@ -1476,32 +1594,19 @@ def export_album(args) -> tuple[int, int]:
                 f"this album needs {len(pdf_plan)}."
             )
 
-        image_pages: list[Path] = []
-        pdf_pages: list[tuple[Path, tuple[float, float]]] = []
-        temporary_pdf_images: list[Path] = []
-        with VersaTilesRenderer() as map_renderer:
-            spread_cache: dict = {}
-            for number, plan in enumerate(image_plan, 1):
-                page = _render_page(plan, image_geometry, style, args.template,
-                                    map_renderer, args.dpi, title, subtitle, selected_days,
-                                    number, spread_cache)
-                path = pages_dir / f"page-{number:03d}.jpg"
-                _save_jpeg(page, path, args.dpi)
-                page.close()
-                image_pages.append(path)
-            if pdf_plan is image_plan:
-                pdf_pages = [(path, pdf_points) for path in image_pages]
-            else:
-                spread_cache = {}
-                for number, plan in enumerate(pdf_plan, 1):
-                    page = _render_page(plan, pdf_geometry, style, args.template,
-                                        map_renderer, args.dpi, title, subtitle, selected_days,
-                                        number, spread_cache)
-                    path = pages_dir / f".pdf-page-{number:03d}.jpg"
-                    temporary_pdf_images.append(path)
-                    _save_jpeg(page, path, args.dpi)
-                    page.close()
-                    pdf_pages.append((path, pdf_points))
+        if cover_only:
+            pdf_pages, temporary_pdf_images = [], []
+        else:
+            pdf_pages, temporary_pdf_images = _render_album_pages(
+                image_plan, pdf_plan, image_geometry, pdf_geometry, pages_dir, pdf_points,
+                style, args.template, args.dpi, title, subtitle, selected_days)
+        resolution = _resolution_report(pdf_plan, args.dpi)
+        min_dpi = getattr(args, "min_dpi", 200)
+        soft_photos = [entry for entry in resolution if entry[0] < min_dpi] if min_dpi > 0 else []
+        if soft_photos:
+            print(f"Warning: {len(soft_photos)} photo(s) print below {min_dpi} DPI and may look "
+                  f"soft; the lowest is {soft_photos[0][1]} at {soft_photos[0][0]:.0f} DPI "
+                  f"(page {soft_photos[0][2]}). See EXPORT-INFO.txt.")
 
         designed_page_count = sum(1 for plan in pdf_plan if plan.kind != "lined")
 
@@ -1522,7 +1627,10 @@ def export_album(args) -> tuple[int, int]:
         service_prefix = args.provider
         provider_label = dict(PROVIDERS)[args.provider]
         interior_pdf = output_dir / f"{service_prefix}-interior.pdf"
-        _write_image_pdf(interior_pdf, interior_pdf_pages)
+        bleed_pt = (BLURB_BLEED_POINTS if profile.page_mm is None
+                    else max(profile.interior_bleed_mm) * 72 / 25.4)
+        if not cover_only:
+            _write_image_pdf(interior_pdf, interior_pdf_pages, title, bleed_pt)
         if args.provider == "blurb" and args.blurb_spine_width_pt is not None:
             if not math.isfinite(args.blurb_spine_width_pt) or args.blurb_spine_width_pt <= 0:
                 raise ValueError("--blurb-spine-width-pt must be a positive number.")
@@ -1531,9 +1639,9 @@ def export_album(args) -> tuple[int, int]:
                              title, subtitle, style, args.dpi, len(favourites))
         elif args.provider in ("fotofabriek", "cewe"):
             spine_mm = (
-                fotofabriek_spine_width_mm(len(pdf_pages)) + profile.spine_adjustment_mm
+                fotofabriek_spine_width_mm(len(pdf_plan)) + profile.spine_adjustment_mm
                 if args.provider == "fotofabriek"
-                else cewe_spine_width_mm(profile, len(pdf_pages))
+                else cewe_spine_width_mm(profile, len(pdf_plan))
             )
             _draw_cover_wrap(
                 output_dir / f"{args.provider}-cover.pdf", profile, spine_mm,
@@ -1542,27 +1650,39 @@ def export_album(args) -> tuple[int, int]:
 
         for path in temporary_pdf_images:
             path.unlink()
-        page_count = len(pdf_pages)
-        notes = [
-            "AlbumMaker print album export",
-            f"Trip: {title}",
-            f"Theme: {args.template}",
-            f"Visible favourite photos: {len(favourites)}",
-            f"Pages: {page_count}",
-            f"Lined notes pages added to meet {provider_label}'s page-count rules: "
-            f"{page_count - designed_page_count}",
-            f"Page image resolution: {args.dpi} DPI.",
-            "Map tiles: VersaTiles colorful vector style; map data © OpenStreetMap contributors.",
-            "Map tile rendering requires internet access; the rendered maps are included in these print pages.",
-            "VersaTiles terms: https://versatiles.org/terms/ (public service; no uptime guarantee).",
-            "pages/: high-resolution JPG interior pages.",
-            f"{service_prefix}-interior.pdf: single-page PDF interior; "
-            f"{pdf_points[0]:g} x {pdf_points[1]:g} pt per page.",
-            "covers/front.jpg and covers/back.jpg: standalone cover artwork.",
-            (f"Page images match the {profile.page_mm[0]} × {profile.page_mm[1]} mm CEWE/Fotofabriek page size."
-             if profile.page_mm is not None else
-             "Page images are generic 10 x 8 inch landscape pages for the vendor's editor."),
-        ]
+        page_count = len(pdf_plan)
+        if cover_only:
+            notes = [
+                "AlbumMaker print album export (covers only)",
+                f"Trip: {title}",
+                f"Theme: {args.template}",
+                f"The cover is sized for {page_count} interior pages. Generate it from the same "
+                "photos, content file and settings as the full export so the page count matches.",
+                "covers/front.jpg and covers/back.jpg: standalone cover artwork.",
+            ]
+        else:
+            notes = [
+                "AlbumMaker print album export",
+                f"Trip: {title}",
+                f"Theme: {args.template}",
+                f"Visible favourite photos: {len(favourites)}",
+                f"Pages: {page_count}",
+                f"Lined notes pages added to meet {provider_label}'s page-count rules: "
+                f"{page_count - designed_page_count}",
+                f"Page image resolution: {args.dpi} DPI.",
+                "Map tiles: VersaTiles colorful vector style; map data © OpenStreetMap contributors.",
+                "Map tile rendering requires internet access; the rendered maps are included in these print pages.",
+                "VersaTiles terms: https://versatiles.org/terms/ (public service; no uptime guarantee).",
+                "pages/: high-resolution JPG interior pages.",
+                f"{service_prefix}-interior.pdf: single-page PDF interior; "
+                f"{pdf_points[0]:g} x {pdf_points[1]:g} pt per page"
+                + (f", with trim and bleed boxes ({bleed_pt:.1f} pt bleed)." if bleed_pt > 0 else "."),
+                "covers/front.jpg and covers/back.jpg: standalone cover artwork.",
+                (f"Page images match the {profile.page_mm[0]} × {profile.page_mm[1]} mm CEWE/Fotofabriek page size."
+                 if profile.page_mm is not None else
+                 "Page images are generic 10 x 8 inch landscape pages for the vendor's editor."),
+            ]
+            notes.extend(_resolution_notes(resolution, min_dpi))
         if args.provider == "blurb" and args.blurb_spine_width_pt is None:
             notes.extend([
                 "",
@@ -1579,11 +1699,14 @@ def export_album(args) -> tuple[int, int]:
         elif args.provider == "fotofabriek":
             spine_mm = fotofabriek_spine_width_mm(page_count) + profile.spine_adjustment_mm
             notes.extend([
-                "Fotofabriek PDF uploader: upload fotofabriek-interior.pdf and fotofabriek-cover.pdf.",
+                ("Fotofabriek PDF uploader: upload fotofabriek-cover.pdf with the interior you "
+                 "already created." if cover_only else
+                 "Fotofabriek PDF uploader: upload fotofabriek-interior.pdf and fotofabriek-cover.pdf."),
                 f"Selected {profile.cover_type} format: {profile.label}; {page_count} pages; "
                 f"standard spine width {spine_mm} mm.",
                 "The PDF page sizes, bleed, and base cover dimensions match the Fotofabriek PDF uploader.",
-                "Interior text and photos are inset at least 20 mm from the trim edge.",
+                "Interior text is inset at least 20 mm from the trim edge; photos stay at least "
+                f"{PHOTO_MARGIN_MM} mm inside it.",
                 "Confirm the same product, paper type, and page count in the uploader before ordering.",
             ])
         else:
@@ -1639,6 +1762,13 @@ def build_parser() -> argparse.ArgumentParser:
     add_timezone_arg(parser)
     parser.add_argument("--no-dedupe", action="store_true", help="Keep exact duplicate files.")
     parser.add_argument("--no-live-photos", action="store_true", help="Do not pair Live Photo clips.")
+    parser.add_argument("--cover-only", action="store_true",
+                        help="Only create the cover files. The interior is planned (not drawn) "
+                             "to learn the page count, so this is quick: use it to redo a cover "
+                             "after the page count or Blurb spine width is known.")
+    parser.add_argument("--min-dpi", type=int, default=200,
+                        help="Warn about photos printed below this effective resolution "
+                             "(default 200 DPI; 0 turns the warning off).")
     parser.add_argument("--spreads", choices=SPREAD_CHOICES, default="some",
                         help="How readily a panorama gets a double page across the fold: "
                              "off, few, some (default) or many. The level also caps the "
