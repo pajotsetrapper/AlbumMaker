@@ -730,7 +730,7 @@ a title offers its towns as a suggested title. <b>Preview as visitor</b> shows t
 see it.</li>
 <li><b>Captions:</b> type in the caption box under a photo in the slideshow, then press Enter or click
 away.</li>
-<li><b>Favorite</b> (or <b>S</b>) marks a photo with &#9733;.</li>
+<li><b>Favorite</b> (or <b>S</b>) marks a photo with &#9733;. On a day page, the &#9734; / &#9733; button on each thumbnail does the same without opening the photo.</li>
 <li><b>Set as cover</b> makes the photo that day's card on the trip homepage; <b>Set trip cover</b>
 makes it the cover of the whole trip in the trip list.</li>
 <li><b>Hide</b> / <b>Unhide:</b> hidden photos are never shown to visitors and are left out of a

@@ -79,7 +79,7 @@
       {% if item.live %}<span class="live-badge" title="Live Photo">LIVE</span>{% endif %}
       {% if item.caption %}<span class="cn-cap">{{ item.caption }}</span>{% endif %}
       {% if item.time_display %}<span class="badge">{{ item.time_display }}</span>{% endif %}
-      <span class="fav-badge" title="Favorite">&#9733;</span>
+      {% if editable %}<button type="button" class="fav-badge fav-btn" title="Favorite / unfavorite" aria-label="Favorite" aria-pressed="{{ 'true' if item.favorite else 'false' }}">{% if item.favorite %}&#9733;{% else %}&#9734;{% endif %}</button>{% else %}<span class="fav-badge" title="Favorite">&#9733;</span>{% endif %}
       <span class="hidden-badge">HIDDEN</span>
     </div>
     {% endfor %}

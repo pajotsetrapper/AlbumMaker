@@ -1105,6 +1105,11 @@ function applyThumbState(i){
   if(el && item){
     el.classList.toggle('is-fav', !!item.favorite);
     el.classList.toggle('is-hidden', !!item.hidden);
+    const star = el.querySelector('.fav-btn');
+    if(star){
+      star.textContent = item.favorite ? '\u2605' : '\u2606';
+      star.setAttribute('aria-pressed', item.favorite ? 'true' : 'false');
+    }
     const img = el.querySelector('img');
     if(img) img.alt = item.caption || '';
   }
@@ -1181,6 +1186,17 @@ async function setTripCover(){
   if(!item || !item.rel) return;
   const res = await apiPost('/api/trip-cover', {rel: item.rel});
   if(res) showToast('Trip cover photo set');
+}
+
+// The star on each thumbnail (day pages, while editing): (un)favorite without opening the photo.
+function initThumbFavButtons(){
+  document.querySelectorAll('[data-slide-index] .fav-btn').forEach(btn => {
+    const idx = parseInt(btn.closest('[data-slide-index]').dataset.slideIndex, 10);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();   // not a click on the thumbnail: the viewer must not open
+      saveSlide(it => ({favorite: !it.favorite}), idx);
+    });
+  });
 }
 
 function initEditBar(){
@@ -1286,6 +1302,8 @@ function initSlideshow(items, opts){
   document.querySelectorAll('[data-slide-index]').forEach(el => {
     el.addEventListener('click', () => openSlideshow(parseInt(el.dataset.slideIndex, 10)));
     el.addEventListener('keydown', (e) => {
+      // the star button inside the thumbnail handles its own Enter / Space
+      if(e.target !== el) return;
       // a clicked thumbnail keeps the focus behind the open viewer: its keys are the viewer's then
       if(document.getElementById('slideshow').classList.contains('open')) return;
       if(e.key === 'Enter' || e.key === ' '){
@@ -1295,6 +1313,7 @@ function initSlideshow(items, opts){
       }
     });
   });
+  if(EDITABLE) initThumbFavButtons();
   initFavFilter();
   if(EDITABLE) initEditBar();
   playMs = loadPlayMs();

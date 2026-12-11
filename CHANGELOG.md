@@ -5,6 +5,7 @@ All notable changes to AlbumMaker (formerly TripServer) are documented in this f
 ## [Unreleased]
 
 ### Added
+- **Favorites from the day pages:** While editing, every thumbnail on a day page has a ★/☆ button in its corner that marks or unmarks the photo as a favorite without opening it. Works in all four templates; visitors and static sites still see only the ★ badge on favorites.
 - **Print albums: a new photo layout:** Photos on a page are laid out side by side (equal heights) or stacked (equal widths), so every page has straight outer edges and no blank corners; no photo is cropped. The page planner prefers full, varied pages of two to four photos and uses a single large photo only now and then, never in long runs.
 - **Print albums: panoramas across two pages:** Pages are planned as spreads (page 1 is a right-hand page). A wide panorama may cross the fold of a double page, with a few photos beside it; every other photo keeps clear of the fold. New setting "Panoramas across two pages" in the desktop app (Never, Few, Some, Many) and `--spreads off|few|some|many` on the command line (`--no-spreads` still works). The level also caps how many such double pages an album gets, spread out over the album.
 - **Print albums: adaptive story pages:** A story page scores three arrangements (map beside the text, map in a band at the bottom, or no map) and keeps the best, so a long story keeps its map and still gets photos. A day without GPS data no longer gets an empty map panel.

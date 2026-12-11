@@ -139,6 +139,7 @@ body.tpl-journal h1, body.tpl-journal h2{font-family:var(--jr-font);}
 .jr-photos.fav-only .thumb.is-fav{grid-column:span 2 !important; aspect-ratio:1/1 !important;}
 .jr-photos .thumb .badge{top:.5rem; right:2rem; bottom:auto; left:auto; opacity:0; transition:opacity .2s;}
 .jr-photos .thumb:hover .badge{opacity:1;}
+.jr-photos .thumb:has(.fav-btn) .badge{right:3rem;}   /* room for the star button */
 .jr-photos .thumb .live-badge{top:.5rem; left:.5rem;}
 .jr-photos .thumb .fav-badge{top:.45rem; right:.55rem; color:#ffc53d;}
 .jr-photos .thumb .hidden-badge{bottom:.5rem; left:.5rem;}
