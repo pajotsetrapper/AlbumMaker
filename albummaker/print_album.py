@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from pathlib import Path
 from typing import Optional
 
+import segno
 from PIL import Image, ImageCms, ImageColor, ImageDraw, ImageFont
 
 from . import __version__
@@ -50,6 +51,10 @@ BLURB_PAGE_POINTS = (693, 594)
 BLURB_TRIM_POINTS = (684, 576)
 BLURB_BLEED_POINTS = 9
 PAGE_IMAGE_INCHES = (10, 8)
+ALBUMMAKER_URL = "https://pajotsetrapper.github.io/AlbumMaker/"
+SPINE_TEXT_MIN_MM = 4.0    # narrower spines get no text: it would be too small to read
+BACK_VEIL_EDGE = 165       # back cover: paper-coloured veil strength (0-255) at top/bottom ...
+BACK_VEIL_MIDDLE = 75      # ... and in the middle, where the photo and the map show through
 _MAX_PHOTOS_PER_PAGE = 6
 _MIN_PHOTO_AREA_FRACTION = 0.08          # smallest photo on a photo page, of the page
 _MIN_STORY_PHOTO_AREA_FRACTION = 0.045   # ... beside story text (relative to the page)
@@ -877,65 +882,160 @@ def _draw_title_page(canvas: Image.Image, title: str, subtitle: str, days: list[
               days, style, renderer, dpi)
 
 
+def _readable_on(background: str, style: PrintStyle) -> str:
+    """Text colour that stays readable on a theme colour (light or dark)."""
+    red, green, blue = ImageColor.getrgb(background)[:3]
+    return "#f5f0e7" if 0.299 * red + 0.587 * green + 0.114 * blue < 128 else style.ink
+
+
+def _pt_to_px(points: float, dpi: int) -> int:
+    return max(1, round(points * dpi / 72))
+
+
+def _trip_year(days: list[DayGroup]) -> str:
+    """'2024', or '2023–2024' for a trip that spans New Year; '' without dates."""
+    years = sorted({day.date_obj.year for day in days
+                    if day.date_obj is not None and not day.is_unknown})
+    if not years:
+        return ""
+    return str(years[0]) if len(years) == 1 else f"{years[0]}–{years[-1]}"
+
+
+def _qr_image(url: str, size_px: int) -> Image.Image:
+    """Black-on-white QR code with its quiet zone, as sharp as the pixels allow."""
+    matrix = segno.make(url, error="m", micro=False).matrix
+    border = 4
+    total = len(matrix) + border * 2
+    modules = Image.new("L", (total, total), 255)
+    modules.putdata([
+        0 if border <= x < total - border and border <= y < total - border
+        and matrix[y - border][x - border] else 255
+        for y in range(total) for x in range(total)
+    ])
+    side = total * max(1, size_px // total)
+    code = modules.resize((side, side), Image.NEAREST).convert("RGB")
+    modules.close()
+    return code
+
+
+def _has_map_data(days: Optional[list[DayGroup]]) -> bool:
+    if not days:
+        return False
+    tracks, photo_points = _map_points(days)
+    return bool(tracks or photo_points)
+
+
+def _draw_back_cover(canvas: Image.Image, title: str, style: PrintStyle,
+                     map_days: Optional[list[DayGroup]],
+                     renderer: Optional[VersaTilesRenderer], dpi: int,
+                     safe_margin: int) -> None:
+    width, height = canvas.size
+    margin_x = max(width // 14, safe_margin)
+    margin_y = max(height // 14, _mm_to_px(10, dpi))
+    text_colour = _readable_on(style.paper, style)
+
+    # A light veil in the theme's paper colour: strongest where text sits (top and
+    # bottom), weakest in the middle so the photo still shows around the map.
+    column = Image.new("L", (1, height))
+    column.putdata([
+        round(BACK_VEIL_EDGE + (BACK_VEIL_MIDDLE - BACK_VEIL_EDGE)
+              * math.sin(math.pi * y / max(1, height - 1)) ** 2)
+        for y in range(height)
+    ])
+    mask = column.resize((width, height))
+    canvas.paste(Image.new("RGB", canvas.size, style.paper), (0, 0), mask)
+    column.close()
+    mask.close()
+    draw = ImageDraw.Draw(canvas)
+
+    title_size = _pt_to_px(22, dpi)
+    while True:
+        title_font = _font(title_size, True, True)
+        title_lines = _wrap(draw, title, title_font, width - margin_x * 2)
+        if len(title_lines) <= 2 or title_size <= _pt_to_px(14, dpi):
+            break
+        title_size = max(_pt_to_px(14, dpi), title_size - _pt_to_px(1, dpi))
+    line_height = int(title_size * 1.2)
+    y = margin_y
+    for line in title_lines[:3]:
+        _draw_text(draw, (margin_x, y), line, font=title_font, fill=text_colour)
+        y += line_height
+    title_bottom = y
+
+    # Footer card: QR code to the AlbumMaker website next to a short credit.
+    qr_side = max(_mm_to_px(25, dpi), min(width // 9, _mm_to_px(34, dpi)))
+    pad = max(10, qr_side // 8)
+    card = (margin_x, height - margin_y - qr_side - pad * 2, width - margin_x, height - margin_y)
+    draw.rounded_rectangle(card, radius=pad, fill=style.panel)
+    with _qr_image(ALBUMMAKER_URL, qr_side) as code:
+        canvas.paste(code, (card[0] + pad, card[1] + pad))
+    card_text = _readable_on(style.panel, style)
+    text_x = card[0] + pad * 2 + qr_side
+    text_w = max(50, card[2] - pad - text_x)
+    name_font = _font(_pt_to_px(16, dpi), True, True)
+    body_font = _font(_pt_to_px(10, dpi))
+    url_font = _font(_pt_to_px(10, dpi), True)
+    body_lines = _wrap(draw, "Scan the code to make a photo album like this from your own trip photos.",
+                       body_font, text_w)
+    url_text = ALBUMMAKER_URL.removeprefix("https://").rstrip("/")
+    name_h, body_h = int(name_font.size * 1.4), int(body_font.size * 1.4)
+    block_h = name_h + len(body_lines) * body_h + int(url_font.size * 1.4)
+    text_y = card[1] + (card[3] - card[1] - block_h) // 2
+    _draw_text(draw, (text_x, text_y), "Made with AlbumMaker", font=name_font, fill=card_text)
+    text_y += name_h
+    for line in body_lines:
+        _draw_text(draw, (text_x, text_y), line, font=body_font, fill=card_text)
+        text_y += body_h
+    _draw_text(draw, (text_x, text_y), url_text, font=url_font, fill=style.accent)
+
+    # The trip map fills the space between the title and the footer card.
+    gap = _mm_to_px(6, dpi)
+    map_box = (margin_x, title_bottom + gap, width - margin_x, card[1] - gap)
+    if (renderer is not None and _has_map_data(map_days)
+            and map_box[3] - map_box[1] >= height * 0.2):
+        _draw_map(canvas, map_box, map_days, style, renderer, dpi)
+
+
 def _cover_canvas(size: tuple[int, int], item: Optional[MediaItem], title: str,
-                  subtitle: str, style: PrintStyle, front: bool, selected_count: int,
-                  safe_margin: int = 0) -> Image.Image:
+                  subtitle: str, style: PrintStyle, front: bool,
+                  safe_margin: int = 0, *, dpi: int = DPI,
+                  map_days: Optional[list[DayGroup]] = None,
+                  renderer: Optional[VersaTilesRenderer] = None) -> Image.Image:
     canvas = Image.new("RGB", size, style.paper)
     if item is not None:
         with _photo_image(item, size, style.paper) as photo:
             canvas.paste(photo)
+    if not front:
+        _draw_back_cover(canvas, title, style, map_days, renderer, dpi, safe_margin)
+        return canvas
     draw = ImageDraw.Draw(canvas, "RGBA")
-    if front:
-        veil_h = size[1] // 2
-        draw.rectangle((0, size[1] - veil_h, size[0], size[1]), fill=(0, 0, 0, 142))
-        y = size[1] - veil_h + size[1] // 12
-        front_margin = max(size[0] // 14, safe_margin)
-        title_size = max(38, size[0] // 16)
-        available_h = size[1] - size[1] // 2 - size[1] // 5
-        while title_size > 38:
-            title_font = _font(title_size, True, True)
-            lines = _wrap(draw, title, title_font, size[0] - front_margin * 2)
-            if len(lines) * title_size * 1.2 <= available_h:
-                break
-            title_size = max(38, title_size - 10)
+    veil_h = size[1] // 2
+    draw.rectangle((0, size[1] - veil_h, size[0], size[1]), fill=(0, 0, 0, 142))
+    y = size[1] - veil_h + size[1] // 12
+    front_margin = max(size[0] // 14, safe_margin)
+    title_size = max(38, size[0] // 16)
+    available_h = size[1] - size[1] // 2 - size[1] // 5
+    while title_size > 38:
         title_font = _font(title_size, True, True)
         lines = _wrap(draw, title, title_font, size[0] - front_margin * 2)
-        for line in lines:
-            _draw_text(draw, (front_margin, y), line, font=title_font,
-                       fill="#ffffff")
-            y += int(title_size * 1.2)
-        if subtitle:
-            subtitle_font = _font(max(24, size[0] // 55))
-            for line in _wrap(draw, subtitle, subtitle_font, size[0] - front_margin * 2):
-                _draw_text(draw, (front_margin, y + 8), line,
-                           font=subtitle_font, fill="#f3eee6")
-                y += max(30, size[0] // 45)
-        draw.rectangle((front_margin, size[1] - size[1] // 20,
-                        size[0] // 3, size[1] - size[1] // 20 + max(5, size[0] // 500)),
-                       fill=style.accent)
-    else:
-        draw.rectangle((0, 0, size[0], size[1]), fill=(0, 0, 0, 76))
-        x, y = size[0] // 12, size[1] // 8
-        draw.rounded_rectangle((x, y, size[0] - x, size[1] - y),
-                               radius=size[0] // 40, fill=(255, 255, 255, 222))
-        title_size = max(24, size[0] // 35)
-        while title_size > 24:
-            title_font = _font(title_size, True, True)
-            title_lines = _wrap(draw, title, title_font, size[0] - x * 4)
-            if len(title_lines) <= 3:
-                break
-            title_size = max(24, title_size - 10)
-        title_font = _font(title_size, True, True)
-        title_lines = _wrap(draw, title, title_font, size[0] - x * 4)
-        title_y = y * 2
-        for line in title_lines:
-            _draw_text(draw, (x * 2, title_y), line, font=title_font, fill=style.ink)
-            title_y += max(30, title_size + title_size // 5)
-        note = f"{selected_count} favourite moments"
-        _draw_text(draw, (x * 2, max(title_y, y * 2 + size[1] // 12)), note,
-                   font=_font(max(20, size[0] // 65)), fill=style.muted)
-        _draw_text(draw, (x * 2, size[1] - y * 2), "AlbumMaker",
-                   font=_font(max(18, size[0] // 90)), fill=style.muted)
+        if len(lines) * title_size * 1.2 <= available_h:
+            break
+        title_size = max(38, title_size - 10)
+    title_font = _font(title_size, True, True)
+    lines = _wrap(draw, title, title_font, size[0] - front_margin * 2)
+    for line in lines:
+        _draw_text(draw, (front_margin, y), line, font=title_font,
+                   fill="#ffffff")
+        y += int(title_size * 1.2)
+    if subtitle:
+        subtitle_font = _font(max(24, size[0] // 55))
+        for line in _wrap(draw, subtitle, subtitle_font, size[0] - front_margin * 2):
+            _draw_text(draw, (front_margin, y + 8), line,
+                       font=subtitle_font, fill="#f3eee6")
+            y += max(30, size[0] // 45)
+    draw.rectangle((front_margin, size[1] - size[1] // 20,
+                    size[0] // 3, size[1] - size[1] // 20 + max(5, size[0] // 500)),
+                   fill=style.accent)
     return canvas
 
 
@@ -1054,10 +1154,52 @@ def _write_image_pdf(path: Path, pages: list[tuple[Path, tuple[float, float]]],
             pass
 
 
+def _draw_spine(cover: Image.Image, x: int, y: int, spine_px: int, length_px: int,
+                title: str, year: str, style: PrintStyle, dpi: int) -> bool:
+    """Write "year · title" down the spine (reading top to bottom, as on a book
+    lying face up). Returns False when the spine is too narrow for readable text."""
+    if spine_px < _mm_to_px(SPINE_TEXT_MIN_MM, dpi):
+        return False
+    layer = Image.new("RGBA", (length_px, spine_px), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    available = length_px - 2 * _mm_to_px(12, dpi)    # keep clear of the head and tail
+    lead = f"{year}  ·  " if year else ""
+    size = max(14, round(spine_px * 0.5))
+    shown = title.strip()
+    while True:
+        font = _font(size, True, True)
+        if _measure(draw, lead + shown, font) <= available:
+            break
+        if size > 14:
+            size -= 2
+        elif len(shown) > 1:
+            shown = shown[:-1].rstrip()
+        else:
+            break
+    if shown != title.strip():
+        shown = shown.rstrip() + "…"
+        while len(shown) > 2 and _measure(draw, lead + shown, font) > available:
+            shown = shown[:-2].rstrip() + "…"
+    lead_w = _measure(draw, lead, font)
+    text_x = max(0, (length_px - lead_w - _measure(draw, shown, font)) // 2)
+    ascent, descent = font.getmetrics()
+    text_y = max(0, (spine_px - ascent - descent) // 2)
+    if lead:
+        _draw_text(draw, (text_x, text_y), lead, font=font, fill=style.accent)
+    _draw_text(draw, (text_x + lead_w, text_y), shown, font=font,
+               fill=_readable_on(style.paper, style))
+    rotated = layer.rotate(-90, expand=True)
+    cover.paste(rotated, (x, y), rotated)
+    layer.close()
+    rotated.close()
+    return True
+
+
 def _draw_blurb_wrap(path: Path, spine_pt: float, front_item: Optional[MediaItem],
                      back_item: Optional[MediaItem], title: str,
                      subtitle: str, style: PrintStyle, dpi: int,
-                     favourite_count: int) -> None:
+                     year: str = "", map_days: Optional[list[DayGroup]] = None,
+                     renderer: Optional[VersaTilesRenderer] = None) -> None:
     if not math.isfinite(spine_pt) or spine_pt <= 0:
         raise ValueError("--blurb-spine-width-pt must be a positive number.")
     trim_w, trim_h = BLURB_TRIM_POINTS
@@ -1071,27 +1213,16 @@ def _draw_blurb_wrap(path: Path, spine_pt: float, front_item: Optional[MediaItem
     trim_pixels_h = round(trim_h / 72 * dpi)
     spine_pixels = round(spine_pt / 72 * dpi)
     back = _cover_canvas((trim_pixels_w, trim_pixels_h), back_item, title, subtitle,
-                         style, False, favourite_count)
+                         style, False, dpi=dpi, map_days=map_days, renderer=renderer)
     front = _cover_canvas((trim_pixels_w, trim_pixels_h), front_item, title, subtitle,
-                          style, True, favourite_count)
+                          style, True, dpi=dpi)
     cover.paste(back, (bleed, bleed))
     front_x = bleed + trim_pixels_w + spine_pixels
     cover.paste(front, (front_x, bleed))
     draw.rectangle((bleed + trim_pixels_w, bleed, front_x, bleed + trim_pixels_h),
                    fill=style.paper)
-    spine_title = title[:48]
-    if spine_pixels > 36:
-        spine_font = _font(max(14, min(30, spine_pixels // 3)), True, True)
-        layer = Image.new("RGBA", (trim_pixels_h, spine_pixels), (0, 0, 0, 0))
-        layer_draw = ImageDraw.Draw(layer)
-        text_height = layer_draw.textbbox((0, 0), spine_title, font=spine_font)[3]
-        _draw_text(layer_draw,
-                   (max(2, (trim_pixels_h - _measure(layer_draw, spine_title, spine_font)) // 2),
-                    max(1, (spine_pixels - text_height) // 2)),
-                   spine_title, font=spine_font, fill=style.ink)
-        layer = layer.rotate(90, expand=True)
-        cover.paste(layer, (bleed + trim_pixels_w, bleed), layer)
-        layer.close()
+    _draw_spine(cover, bleed + trim_pixels_w, bleed, spine_pixels, trim_pixels_h,
+                title, year, style, dpi)
     cover_path = path.with_suffix(".jpg")
     _save_jpeg(cover, cover_path, dpi)
     _write_image_pdf(path, [(cover_path, (wrap_w, wrap_h))], title)
@@ -1104,7 +1235,8 @@ def _draw_blurb_wrap(path: Path, spine_pt: float, front_item: Optional[MediaItem
 def _draw_cover_wrap(path: Path, profile: AlbumFormat, spine_mm: float,
                      front_item: Optional[MediaItem], back_item: Optional[MediaItem],
                      title: str, subtitle: str, style: PrintStyle, dpi: int,
-                     favourite_count: int) -> None:
+                     year: str = "", map_days: Optional[list[DayGroup]] = None,
+                     renderer: Optional[VersaTilesRenderer] = None) -> None:
     if profile.cover_mm is None:
         raise ValueError(f"{profile.label} has no cover dimensions.")
     cover_width_mm = profile.cover_mm[0] + spine_mm - profile.reference_spine_mm
@@ -1128,29 +1260,17 @@ def _draw_cover_wrap(path: Path, profile: AlbumFormat, spine_mm: float,
     spine_px = round(spine_mm / 25.4 * dpi)
     safe_margin = round(20 / 25.4 * dpi)
     back = _cover_canvas(
-        panel_size, back_item, title, subtitle, style, False, favourite_count, safe_margin
+        panel_size, back_item, title, subtitle, style, False, safe_margin,
+        dpi=dpi, map_days=map_days, renderer=renderer,
     )
     front = _cover_canvas(
-        panel_size, front_item, title, subtitle, style, True, favourite_count, safe_margin
+        panel_size, front_item, title, subtitle, style, True, safe_margin, dpi=dpi
     )
     cover.paste(back, (bleed_px[0], bleed_px[1]))
     front_x = bleed_px[0] + panel_px_w + hinge_px * 2 + spine_px
     cover.paste(front, (front_x, bleed_px[1]))
-    if spine_mm > 12.7:
-        spine_title = title[:48]
-        spine_font = _font(max(14, min(30, spine_px // 3)), True, True)
-        layer = Image.new("RGBA", (panel_size[1], spine_px), (0, 0, 0, 0))
-        layer_draw = ImageDraw.Draw(layer)
-        text_height = layer_draw.textbbox((0, 0), spine_title, font=spine_font)[3]
-        _draw_text(
-            layer_draw,
-            (max(2, (panel_size[1] - _measure(layer_draw, spine_title, spine_font)) // 2),
-             max(1, (spine_px - text_height) // 2)),
-            spine_title, font=spine_font, fill=style.ink,
-        )
-        layer = layer.rotate(90, expand=True)
-        cover.paste(layer, (bleed_px[0] + panel_px_w + hinge_px, bleed_px[1]), layer)
-        layer.close()
+    _draw_spine(cover, bleed_px[0] + panel_px_w + hinge_px, bleed_px[1], spine_px,
+                panel_size[1], title, year, style, dpi)
     cover_path = path.with_suffix(".jpg")
     _save_jpeg(cover, cover_path, dpi)
     _write_image_pdf(path, [(cover_path, wrap_points)], title)
@@ -1616,12 +1736,16 @@ def export_album(args) -> tuple[int, int]:
         back_cover = ordered_favourites[-1]
         cover_size = _page_dimensions(args.dpi, (PAGE_IMAGE_INCHES[0] * 72, PAGE_IMAGE_INCHES[1] * 72))
         front_path, back_path = covers_dir / "front.jpg", covers_dir / "back.jpg"
-        front = _cover_canvas(cover_size, trip_cover, title, subtitle, style, True, len(favourites))
-        back = _cover_canvas(cover_size, back_cover, title, subtitle, style, False, len(favourites))
-        _save_jpeg(front, front_path, args.dpi)
-        _save_jpeg(back, back_path, args.dpi)
-        front.close()
-        back.close()
+        year = _trip_year(days)
+        with VersaTilesRenderer() as cover_renderer:
+            front = _cover_canvas(cover_size, trip_cover, title, subtitle, style, True,
+                                  dpi=args.dpi)
+            back = _cover_canvas(cover_size, back_cover, title, subtitle, style, False,
+                                 dpi=args.dpi, map_days=selected_days, renderer=cover_renderer)
+            _save_jpeg(front, front_path, args.dpi)
+            _save_jpeg(back, back_path, args.dpi)
+            front.close()
+            back.close()
 
         interior_pdf_pages = pdf_pages
         service_prefix = args.provider
@@ -1631,22 +1755,29 @@ def export_album(args) -> tuple[int, int]:
                     else max(profile.interior_bleed_mm) * 72 / 25.4)
         if not cover_only:
             _write_image_pdf(interior_pdf, interior_pdf_pages, title, bleed_pt)
+        spine_text_mm = None
         if args.provider == "blurb" and args.blurb_spine_width_pt is not None:
             if not math.isfinite(args.blurb_spine_width_pt) or args.blurb_spine_width_pt <= 0:
                 raise ValueError("--blurb-spine-width-pt must be a positive number.")
             wrap_path = output_dir / "blurb-cover.pdf"
-            _draw_blurb_wrap(wrap_path, args.blurb_spine_width_pt, trip_cover, back_cover,
-                             title, subtitle, style, args.dpi, len(favourites))
+            spine_text_mm = args.blurb_spine_width_pt * 25.4 / 72
+            with VersaTilesRenderer() as wrap_renderer:
+                _draw_blurb_wrap(wrap_path, args.blurb_spine_width_pt, trip_cover, back_cover,
+                                 title, subtitle, style, args.dpi, year, selected_days,
+                                 wrap_renderer)
         elif args.provider in ("fotofabriek", "cewe"):
             spine_mm = (
                 fotofabriek_spine_width_mm(len(pdf_plan)) + profile.spine_adjustment_mm
                 if args.provider == "fotofabriek"
                 else cewe_spine_width_mm(profile, len(pdf_plan))
             )
-            _draw_cover_wrap(
-                output_dir / f"{args.provider}-cover.pdf", profile, spine_mm,
-                trip_cover, back_cover, title, subtitle, style, args.dpi, len(favourites),
-            )
+            spine_text_mm = spine_mm
+            with VersaTilesRenderer() as wrap_renderer:
+                _draw_cover_wrap(
+                    output_dir / f"{args.provider}-cover.pdf", profile, spine_mm,
+                    trip_cover, back_cover, title, subtitle, style, args.dpi, year,
+                    selected_days, wrap_renderer,
+                )
 
         for path in temporary_pdf_images:
             path.unlink()
@@ -1720,6 +1851,18 @@ def export_album(args) -> tuple[int, int]:
                 "Paper and finish variants with different CEWE template profiles are not represented by this export.",
                 "Direct PDF upload/import acceptance by CEWE has not been verified; confirm the current CEWE workflow before ordering.",
             ])
+        notes.append("")
+        notes.append(f"The back cover carries a QR code to AlbumMaker ({ALBUMMAKER_URL}).")
+        if spine_text_mm is not None:
+            if spine_text_mm >= SPINE_TEXT_MIN_MM:
+                notes.append(
+                    f"The spine reads \"{year + ' · ' if year else ''}{title}\" "
+                    f"({spine_text_mm:.1f} mm wide). Spines shift by 1-2 mm when the book is "
+                    "bound, so check how close the text sits to the spine edges.")
+            else:
+                notes.append(
+                    f"The spine is only {spine_text_mm:.1f} mm wide, so it has no text "
+                    f"(minimum {SPINE_TEXT_MIN_MM:g} mm). A thicker book (more pages) gets one.")
         notes.extend([
             "",
             "Smartphoto JPG/PNG editor guidance: https://www.smartphoto.be/en/faq",

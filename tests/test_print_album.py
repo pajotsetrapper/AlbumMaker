@@ -673,7 +673,8 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             _, page_count = export_album(args)
 
         # Title page map + story page map: one render each, not one per output file.
-        self.assertEqual(renderer.render.call_count, 2)
+        # The back cover adds one trip map for covers/back.jpg and one for the cover PDF.
+        self.assertEqual(renderer.render.call_count, 2 + 2)
         self.assertGreaterEqual(page_count, 24)
         self.assertEqual(len(list((output / "pages").glob("page-*.jpg"))), page_count)
         self.assertEqual(list((output / "pages").glob(".pdf-page-*")), [])
@@ -918,6 +919,64 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
 
         self.assertAlmostEqual(abs(lon), 180, places=1)
         self.assertGreater(zoom, 5)
+
+
+class CoverTests(unittest.TestCase):
+    def test_trip_year_covers_one_year_or_a_new_year_span(self):
+        from albummaker.print_album import _trip_year
+        day = lambda y: DayGroup(date_key=f"{y}-12-30", date_obj=datetime(y, 12, 30))
+        self.assertEqual(_trip_year([day(2024)]), "2024")
+        self.assertEqual(_trip_year([day(2023), day(2024)]), "2023\u20132024")
+        self.assertEqual(_trip_year([]), "")
+
+    def test_qr_code_encodes_the_albummaker_website(self):
+        try:
+            import cv2
+            import numpy
+        except ImportError:
+            self.skipTest("OpenCV is not installed")
+        from albummaker.print_album import ALBUMMAKER_URL, _qr_image
+        code = _qr_image(ALBUMMAKER_URL, 300)
+        decoded, _, _ = cv2.QRCodeDetector().detectAndDecode(
+            cv2.cvtColor(numpy.array(code), cv2.COLOR_RGB2BGR))
+        self.assertEqual(decoded, "https://pajotsetrapper.github.io/AlbumMaker/")
+
+    def test_spine_text_is_skipped_on_a_spine_too_narrow_to_read(self):
+        from albummaker.print_album import _draw_spine
+        style = STYLES["journal"]
+        narrow = Image.new("RGB", (100, 2000), style.paper)
+        wide = Image.new("RGB", (100, 2000), style.paper)
+        self.assertFalse(_draw_spine(narrow, 0, 0, 30, 2000, "Trip", "2024", style, 300))
+        self.assertTrue(_draw_spine(wide, 0, 0, 71, 2000, "Trip", "2024", style, 300))
+        self.assertEqual(narrow.getextrema(), Image.new("RGB", (100, 2000), style.paper).getextrema())
+        self.assertNotEqual(wide.crop((0, 0, 71, 2000)).getextrema(),
+                            Image.new("RGB", (71, 2000), style.paper).getextrema())
+
+    def test_back_cover_keeps_the_photo_visible_and_draws_the_map_and_qr(self):
+        from albummaker.print_album import _cover_canvas
+        photo = Image.new("RGB", (600, 800), "#ff0000")
+        day = DayGroup(date_key="2024-05-01", date_obj=datetime(2024, 5, 1))
+        with patch("albummaker.print_album._photo_image", return_value=photo), \
+                patch("albummaker.print_album._has_map_data", return_value=True), \
+                patch("albummaker.print_album._draw_map") as draw_map:
+            back = _cover_canvas((600, 800), object(), "Trip", "", STYLES["journal"], False,
+                                 dpi=100, map_days=[day], renderer=object())
+        draw_map.assert_called_once()
+        # A light veil: the red photo still shows through at the edges.
+        red, green, blue = back.getpixel((2, 400))
+        self.assertGreater(red, green + 20)
+        # Dark QR modules sit in the footer card.
+        footer = back.crop((0, 560, 600, 800))
+        self.assertLess(footer.convert("L").getextrema()[0], 40)
+
+    def test_back_cover_without_gps_data_has_no_map(self):
+        from albummaker.print_album import _cover_canvas
+        with patch("albummaker.print_album._photo_image",
+                   return_value=Image.new("RGB", (600, 800), "#336699")), \
+                patch("albummaker.print_album._draw_map") as draw_map:
+            _cover_canvas((600, 800), object(), "Trip", "", STYLES["cinema"], False,
+                          dpi=100, map_days=[], renderer=object())
+        draw_map.assert_not_called()
 
 
 if __name__ == "__main__":

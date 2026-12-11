@@ -11,6 +11,8 @@ All notable changes to AlbumMaker (formerly TripServer) are documented in this f
 
 - **Print albums: resolution check:** Every export lists the effective resolution of the printed photos in `EXPORT-INFO.txt` and warns about photos below 200 DPI (`--min-dpi` changes the limit) that would print soft.
 - **Print albums: `--cover-only`:** Creates only the cover files, sized for the page count the full export would have. For Blurb this replaces re-rendering the whole album just to add the spine width.
+- **Print albums: new back cover:** The back cover no longer hides the photo under a white card. A light veil in the theme's colour lets the photo show, with a map of the whole trip and a footer with a QR code to the AlbumMaker website (https://pajotsetrapper.github.io/AlbumMaker/). The number of favourite moments is gone. Needs the new `segno` package (`pip install -r requirements.txt`).
+- **Print albums: spine text:** The spine of the cover PDF reads the trip year and title (top to bottom) on every service. Spines narrower than 4 mm get no text, and `EXPORT-INFO.txt` says so.
 
 ### Changed
 - **Print albums: more room for photos:** Only text keeps the print service's 20 mm safe zone. Photos may use 7 mm beyond the bleed, with 3.5 mm between photos, and photo pages keep 5 mm of extra paper on the binding side.

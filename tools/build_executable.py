@@ -235,6 +235,7 @@ def _python_package_notices() -> str:
         ("pi-heif", ("licenses/LICENSE.txt", "licenses/LICENSES_bundled.txt")),
         ("Jinja2", ("licenses/LICENSE.txt",)),
         ("MarkupSafe", ("licenses/LICENSE.txt",)),
+        ("segno", ("licenses/LICENSE",)),
         ("tzdata", ("LICENSE_APACHE",)),
     )
     sections = ["Third-party Python package licenses and bundled-library notices:"]
