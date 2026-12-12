@@ -2,7 +2,7 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
-## [3.3.0] - Unreleased
+## [3.3.0] - 2026-12-12 
 
 Printed photo books. AlbumMaker can now turn a trip's favourite photos, captions, day stories and route maps into a photo book, ready to order from Fotofabriek, CEWE, Albelli or smartphoto.
 
