@@ -30,6 +30,7 @@ class AlbumFormat:
     first_page_left: bool = False
 
 
+# Services that take PDFs first, then the online editors that take JPG pages.
 PROVIDERS = (
     ("fotofabriek", "Fotofabriek"),
     ("cewe", "CEWE"),
@@ -373,12 +374,40 @@ _SMARTPHOTO_FORMATS = (
                 page_mm=(276, 281), min_pages=20, max_pages=100, pdf_output=False),
 )
 
+_COVER_ORDER = {"hardcover": 0, "softcover": 1, "layflat": 2, "spiral": 3}
+
+
+def _dropdown_order(formats: tuple[AlbumFormat, ...]) -> tuple[AlbumFormat, ...]:
+    """Group by cover type (hardcover, softcover, layflat, spiral), then small to
+    large by page area; equal areas keep portrait before landscape."""
+    def key(profile: AlbumFormat):
+        width, height = profile.page_mm
+        return (_COVER_ORDER.get(profile.cover_type, len(_COVER_ORDER)),
+                round(width * height), width > height)
+    return tuple(sorted(formats, key=key))
+
+
 _FORMATS = {
-    "fotofabriek": _FOTOFABRIEK_FORMATS,
-    "cewe": _CEWE_FORMATS,
-    "albelli": _ALBELLI_FORMATS,
-    "smartphoto": _SMARTPHOTO_FORMATS,
+    "fotofabriek": _dropdown_order(_FOTOFABRIEK_FORMATS),
+    "cewe": _dropdown_order(_CEWE_FORMATS),
+    "albelli": _dropdown_order(_ALBELLI_FORMATS),
+    "smartphoto": _dropdown_order(_SMARTPHOTO_FORMATS),
 }
+
+
+# The format chosen when a service is selected, before the user picks another.
+DEFAULT_FORMATS = {
+    "fotofabriek": "a4-portrait",
+    "cewe": "large-portrait-hardcover",
+    "albelli": "large-landscape",
+    "smartphoto": "l-hardcover-landscape",
+}
+
+
+def provider_makes_pdf(provider: str) -> bool:
+    """Whether the service's formats come with print-ready PDFs (otherwise only
+    JPG pages for its online editor)."""
+    return any(profile.pdf_output for profile in formats_for_provider(provider))
 
 
 def formats_for_provider(provider: str) -> tuple[AlbumFormat, ...]:

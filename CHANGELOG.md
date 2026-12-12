@@ -2,33 +2,33 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
-## [Unreleased]
+## [3.3.0] - Unreleased
+
+Printed photo books. AlbumMaker can now turn a trip's favourite photos, captions, day stories and route maps into a photo book, ready to order from Fotofabriek, CEWE, Albelli or smartphoto.
 
 ### Added
-- **Print albums: more formats:** Fotofabriek layflat ("vlakliggend") books in eight sizes (24-140 pages, with their own spine table; the interior PDF gets a blank first and last page because a layflat book starts on a left page). Albelli softcover and layflat ("platliggend") variants. smartphoto L portrait, L square and XL square books.
-- **Print albums: full-page hints:** While editing, every favorite has a "Full page" and a "Spread" toggle under its star on the day pages, and in the viewer (keys `P` and `D`). A photo has one of the two at most; clicking the active one clears it. A photo marked "Full page" is printed alone on a page (inside the normal margins, never cropped), is never put on a story page or inside a panorama double page, and is not held back by the rule that keeps single-photo pages occasional. Marking a panorama "Full page" also stops it from getting a double page by itself. Chips next to the Favorites filter show how many photos are marked and filter the day page and the viewer. The hint is saved as `"layout": "full"` or `"spread"` in the content file, only counts while the photo is a visible favorite, and never appears on a static site. `EXPORT-INFO.txt` and the console report how many full-page hints were honoured and which photos fill under half of their page. "Spread" prints the photo alone across a double page, whatever its shape and whatever the panorama setting says; it doesn't use up the panorama cap, always starts on a left page (the planner regroups earlier photos first and only then adds one blank lined page, which the export reports), and the export lists photos that fill under half of their double page. Photos are still never cropped.
-- **Favorites from the day pages:** While editing, every thumbnail on a day page has a ★/☆ button in its corner that marks or unmarks the photo as a favorite without opening it. Works in all four templates; visitors and static sites still see only the ★ badge on favorites.
-- **Print albums: a new photo layout:** Photos on a page are laid out side by side (equal heights) or stacked (equal widths), so every page has straight outer edges and no blank corners; no photo is cropped. The page planner prefers full, varied pages of two to four photos and uses a single large photo only now and then, never in long runs.
-- **Print albums: panoramas across two pages:** Pages are planned as spreads (page 1 is a right-hand page). A wide panorama may cross the fold of a double page, with a few photos beside it; every other photo keeps clear of the fold. New setting "Panoramas across two pages" in the desktop app (Never, Few, Some, Many) and `--spreads off|few|some|many` on the command line (`--no-spreads` still works). The level also caps how many such double pages an album gets, spread out over the album.
-- **Print albums: adaptive story pages:** A story page scores three arrangements (map beside the text, map in a band at the bottom, or no map) and keeps the best, so a long story keeps its map and still gets photos. A day without GPS data no longer gets an empty map panel.
+- **Print albums:** In the desktop app, select one trip, choose **Export a print album**, pick a print service and book format, and choose an empty folder. On the command line, run `python -m albummaker album -i PHOTOS -o FOLDER`. The book holds your visible favourite photos, your captions, the day titles and stories, a route map for each day, a front cover, a back cover and the spine. It follows the look of the site template you chose (Classic, Journal, Scrapbook or Cinema). Hidden photos and videos are left out, and your photos and `trip_content.json` are never changed.
+- **Four print services:** Fotofabriek and CEWE get print-ready PDFs (marked **(PDF)** in the desktop app); Albelli and smartphoto get numbered JPG pages at the size of the book you pick, to upload in their online editors.
+  - **Fotofabriek:** an interior PDF and a cover PDF in the sizes of its PDF uploader, with the spine width worked out from your page count. 26 formats: hardcover and softcover in A4, A5, A6, 15×15, 21×21, 30×30, 29×35 and 35×29 cm, and layflat ("vlakliggend") books in 8 sizes. A layflat book starts on a left page, so its interior PDF gets a blank first and last page.
+  - **CEWE:** an interior PDF and a cover PDF in the sizes of CEWE's 2020 template, from Compact to XXL, in hardcover and softcover (11 formats). CEWE does not confirm that it accepts these PDFs directly, so check its current workflow before ordering.
+  - **Albelli:** 22 formats from small to XL, in hardcover, softcover and layflat ("platliggend"), with Albelli's page limits (hardcover up to 160 pages, softcover up to 60).
+  - **smartphoto:** 14 formats in M, L and XL, in hardcover, softcover and spiral binding, in landscape, portrait and square.
+  - Each service's formats are grouped by cover type and listed from small to large, and choosing a service selects its most common format.
+- **Tidy pages:** Photos are arranged side by side or stacked so every page has straight edges and no blank corners, and no photo is ever cropped or stretched. Captions sit in their own strip under the photo. Text keeps clear of the page edge and the spine, and pages are planned as facing pairs, as in a real book. Pages are added where a service needs them (for example, lined notes pages to reach its minimum page count).
+- **Day stories and maps:** A day with a story gets its own page: the route map beside the text, a map in a band under long text, or no map when the day has no GPS data. Maps are flat, follow your GPX track (or the photo positions), ignore GPS jitter, draw flights as arcs and merge overlapping photo markers. Maps need an internet connection while exporting.
+- **Panoramas across two pages:** A wide panorama can run across both pages of a double page. The new setting **Panoramas across two pages** (Never, Few, Some, Many; `--spreads` on the command line) sets how often that happens.
+- **Full page and Spread photos:** While editing, every favourite has **Full page** and **Spread** buttons (keys `P` and `D` in the viewer). Full page prints the photo alone on a page; Spread prints it alone across two facing pages. Small filter buttons next to **★ Favorites** show how many photos carry each and list only those. Static sites never show them.
+- **Favourite from the day page:** While editing, every thumbnail on a day page has a ★ button that marks or unmarks the photo as a favourite without opening it. It works in all four templates.
+- **A back cover and a spine:** The back cover shows your last favourite through a light veil, a map of the whole trip and a QR code to the AlbumMaker website. On the cover PDFs, the spine reads the year and title of the trip (when it is at least 4 mm wide).
+- **Soft-photo warning:** Every export checks how sharp each photo will print. Photos below 200 DPI are listed when the export finishes and in `EXPORT-INFO.txt`; `--min-dpi` changes the limit.
+- **`EXPORT-INFO.txt`:** Every export includes a note with the page count, spine width, the pages that were added and the things to check before ordering.
+- **Redo only the cover:** `--cover-only` creates just the cover files for the same album, sized for the page count of the full export, without redrawing the interior.
+- **Help and website:** The desktop app's Help window and the product page explain the print workflow, the services and what each one gives you.
 
-- **Print albums: resolution check:** Every export lists the effective resolution of the printed photos in `EXPORT-INFO.txt` and warns about photos below 200 DPI (`--min-dpi` changes the limit) that would print soft.
-- **Print albums: `--cover-only`:** Creates only the cover files, sized for the page count the full export would have. For Blurb this replaces re-rendering the whole album just to add the spine width.
-- **Print albums: new back cover:** The back cover no longer hides the photo under a white card. A light veil in the theme's colour lets the photo show, with a map of the whole trip and a footer with a QR code to the AlbumMaker website (https://pajotsetrapper.github.io/AlbumMaker/). The number of favourite moments is gone. Needs the new `segno` package (`pip install -r requirements.txt`).
-- **Print albums: spine text:** The spine of the cover PDF reads the trip year and title (top to bottom) on every service. Spines narrower than 4 mm get no text, and `EXPORT-INFO.txt` says so.
-
-### Changed
-- **Print albums: Blurb removed:** Blurb is no longer a print service, and `--blurb-spine-width-pt` is gone. The default service is now Fotofabriek (A4 portrait); saved settings that used Blurb switch to it.
-- **Print albums: Albelli sizes:** Medium square is 14 x 14 cm, and page limits follow albelli.be (hardcover 24-160, softcover 24-60 pages).
-- **Print albums: more room for photos:** Only text keeps the print service's 20 mm safe zone. Photos may use 7 mm beyond the bleed, with 3.5 mm between photos, and photo pages keep 5 mm of extra paper on the binding side.
-- **Print albums: captions under the photo:** Captions have their own strip under the photo, in about 8 pt type, instead of a bar over the bottom of the picture. Room is reserved for up to five lines; longer text continues on a notes page.
-- **Print albums: cleaner route maps:** Maps are always flat (the renderer no longer shows a globe with black corners at world scale). The route uses the day's GPX track when there is one, otherwise the photo positions; GPS jitter is smoothed, long legs such as flights follow the great circle, and overlapping photo markers are merged. The map attribution wraps to fit narrow maps. The title page map starts closer to the title.
-- **Print albums: better PDFs:** Interior PDFs now carry trim and bleed boxes and a document title (and producer and creation date; `SOURCE_DATE_EPOCH` makes it reproducible).
-- **Print albums: every page is drawn once:** Pages are planned first and then drawn once, so maps are rendered once per page instead of twice, and the page limit is checked before any slow work.
-
-### Fixed
-- **Print albums: the export notes said photos were inset 20 mm:** Only text is; `EXPORT-INFO.txt` now says so.
-- **Print albums: a failed export left a half-filled folder:** The next attempt then stopped with "Output folder is not empty". A failed export now removes its partial output.
+### Good to know
+- Print albums use VersaTiles map data. The packaged desktop app includes everything it needs. When running from source, install the print dependencies with `python -m pip install -r requirements.txt` and `npm ci`.
+- Only **favourite** photos are printed. If you have no visible favourites, the export stops and tells you.
+- Always check the print service's own preview (crop, bleed, page count and spine) before you order.
 
 ## [3.2.2] - 2026-11-27 
 

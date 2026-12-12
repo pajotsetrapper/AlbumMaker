@@ -6,7 +6,7 @@
   <meta name="description" content="Turn trip photos into a day-by-day website with your stories, maps and galleries, hosted on your computer. Your trip content stays local; export ready-to-upload photo-book files whenever you want.">
   <meta name="theme-color" content="#141c30">
   <meta property="og:title" content="AlbumMaker: your trips, told by the photos">
-  <meta property="og:description" content="Explore your trip stories, maps and galleries on a website hosted on your computer. Your trip content stays local, with optional print-ready photo-book export.">
+  <meta property="og:description" content="Explore your trip stories, maps and galleries on a website hosted on your computer. Your trip content stays local, with optional photo-book export for Fotofabriek, CEWE, Albelli and smartphoto.">
   <meta property="og:image" content="assets/template-cinema-home.webp">
   <title>AlbumMaker: your trips, told by the photos</title>
   <link rel="stylesheet" href="demo/assets/vendor/fonts/fonts.css">
@@ -119,6 +119,7 @@
 
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
     .grid article { padding: 28px 26px; background: var(--bg); }
+    .grid.services { grid-template-columns: repeat(4, 1fr); margin: 44px 0 0; }
     .grid h3 { font-size: 1.2rem; margin-bottom: 8px; }
     .grid p { margin: 0; color: var(--muted); font-size: .96rem; }
 
@@ -185,7 +186,7 @@
       .row, .row.flip, .privacy, .two, .tplpanel, .tplnote { grid-template-columns: 1fr; gap: 28px; }
       .tplstage .float { width: 60%; }
       .row.flip .copy { order: 0; }
-      .grid, .steps { grid-template-columns: 1fr; }
+      .grid, .grid.services, .steps { grid-template-columns: 1fr; }
       .privacy { padding: 28px; }
       .support { padding: 40px 22px; }
     }
@@ -239,7 +240,7 @@
         <li><strong>No account</strong>No sign-up or AlbumMaker cloud storage.</li>
         <li><strong>Your photos stay yours</strong>Originals stay on your computer and are never uploaded to AlbumMaker.</li>
         <li><strong>Four looks</strong>Choose Cinema, Journal, Scrapbook or Classic.</li>
-        <li><strong>Printed photo books</strong>Turn your favourite photos into book-ready pages.</li>
+        <li><strong>Printed photo books</strong>Print-ready PDFs for Fotofabriek and CEWE, sized pages for Albelli and smartphoto.</li>
       </ul>
     </div>
 
@@ -425,7 +426,7 @@
       </div>
       <ol class="steps">
         <li><h3>Choose your photos</h3><p>Select the folder where you keep your trip photos and videos. AlbumMaker sorts them into days for you.</p></li>
-        <li><h3>Choose what to make</h3><p>Choose <b>Run a live server</b> to browse and edit, <b>Create a static site</b> to share, or <b>Export a print album</b> from your favourites.</p></li>
+        <li><h3>Choose what to make</h3><p>Choose <b>Run a live server</b> to browse and edit, <b>Create a static site</b> to share, or <b>Export a print album</b> from your favourites. Print services that make PDFs are marked <b>(PDF)</b>.</p></li>
         <li><h3>Start or export</h3><p>Click the button in AlbumMaker. Open your live site in a browser, or find your finished website or album files in the folder you chose.</p></li>
       </ol>
       <div class="app">
@@ -437,7 +438,7 @@
     <section id="print" class="wrap">
       <div class="head">
         <h2>Turn your trip into a photo book.</h2>
-        <p>After creating your travel website, AlbumMaker can automatically generate a print-ready photo book from the same photos, maps, routes, and stories. No copying and pasting, no manual page design. Just a beautifully organized book of your journey.</p>
+        <p>After creating your travel website, AlbumMaker can automatically generate a photo book from the same photos, maps, routes, and stories. No copying and pasting, no manual page design. Your day stories, captions and route maps are laid out page by page, with a cover, a spine and a back cover with a map of the trip.</p>
       </div>
       <ol class="steps print-steps">
         <li>
@@ -455,14 +456,32 @@
         </li>
         <li>
           <h3>Choose a page for special photos</h3>
-          <p>Open a favourite and choose <b>Full page</b> to give it a page of its own, or <b>Spread</b> to run it across two facing pages. Other favourites are arranged automatically.</p>
+          <p>Open a favourite and choose <b>Full page</b> to give it a page of its own, or <b>Spread</b> to run it across two facing pages. Other favourites are arranged automatically, and wide panoramas can run across two pages by themselves (you choose how often).</p>
         </li>
         <li>
           <h3>Export, then order</h3>
-          <p>When your edits are finished, stop the live server. In AlbumMaker Desktop, select <b>Export a print album</b>, choose a print service and book format, and pick a folder for the files. Upload them to that service and check its preview before ordering.</p>
+          <p>When your edits are finished, stop the live server. In AlbumMaker Desktop, select <b>Export a print album</b>, choose a print service and book format, and pick a folder for the files. Services marked <b>(PDF)</b> get print-ready PDFs; the others get page images. Upload them to that service and check its preview before ordering.</p>
         </li>
       </ol>
-      <p class="fine">AlbumMaker prepares the files; you place the order with your chosen print service. <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md#print-a-photo-album">See supported services and formats.</a></p>
+      <div class="grid services">
+        <article>
+          <h3>Fotofabriek <span class="badge">PDF</span></h3>
+          <p>An interior PDF and a cover PDF, with the spine width worked out for your page count. Hardcover, softcover and layflat books in A4, A5, A6 and square sizes.</p>
+        </article>
+        <article>
+          <h3>CEWE <span class="badge">PDF</span></h3>
+          <p>An interior PDF and a cover PDF in the sizes of CEWE's own template, from Compact to XXL. Hardcover and softcover.</p>
+        </article>
+        <article>
+          <h3>Albelli</h3>
+          <p>Numbered page images at the size of the book you pick, to upload in Albelli's online editor. Hardcover, softcover and layflat, from small to XL.</p>
+        </article>
+        <article>
+          <h3>smartphoto</h3>
+          <p>Numbered page images at the size of the book you pick, to upload in smartphoto's online editor. Hardcover, softcover and spiral, in M, L and XL.</p>
+        </article>
+      </div>
+      <p class="fine">Every export also includes your front and back cover artwork and a short <b>EXPORT-INFO</b> note that lists the page count, spine width and any photos that would print soft. AlbumMaker prepares the files; you place the order with your chosen print service. <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md#print-a-photo-album">See every supported format.</a></p>
     </section>
 
     <section id="privacy" class="wrap">

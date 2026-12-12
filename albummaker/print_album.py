@@ -34,6 +34,7 @@ from .print_layout import (
 )
 from .print_formats import (
     AlbumFormat,
+    DEFAULT_FORMATS,
     PROVIDERS,
     album_format,
     cewe_spine_width_mm,
@@ -1672,13 +1673,7 @@ def _render_album_pages(image_plan, pdf_plan, image_geometry, pdf_geometry, page
 def export_album(args) -> tuple[int, int]:
     input_dir = args.input.resolve()
     output_dir = args.output.resolve()
-    default_formats = {
-        "fotofabriek": "a4-portrait",
-        "cewe": "large-portrait-hardcover",
-        "albelli": "large-landscape",
-        "smartphoto": "l-hardcover-landscape",
-    }
-    format_key = args.album_format or default_formats[args.provider]
+    format_key = args.album_format or DEFAULT_FORMATS[args.provider]
     profile = album_format(args.provider, format_key)
     cover_only = bool(getattr(args, "cover_only", False))
     if not input_dir.is_dir():

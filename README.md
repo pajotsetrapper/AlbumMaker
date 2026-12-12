@@ -49,6 +49,10 @@ The same sample trip in every template: [Cinema (default)](https://pajotsetrappe
 - **Live editing.** Titles, day descriptions, captions, favorites, hidden photos
   and covers, saved straight into `trip_content.json`. Your photo files are
   never changed.
+- **Printed photo books.** Export your favourite photos, with captions, day
+  stories, route maps and covers, as print-ready PDFs for Fotofabriek and CEWE or
+  as page-sized JPGs for the Albelli and smartphoto online editors (see
+  [Print a photo album](#print-a-photo-album)).
 - **Many trips on one page.** A trip library page with a card per trip and a map
   of all trips; with the live server the owner can switch its template from a
   menu.
@@ -227,10 +231,22 @@ sized for the page count of the full export, which suits a cover redo (for examp
 once the page count is final). Images are written as plain RGB, as the
 supported uploaders expect.
 
-The supported workflows are the Albelli and smartphoto online editors (sized
-JPG pages), Fotofabriek's PDF uploader, and
-CEWE-dimensioned PDFs. In the desktop app, choose the print provider and then a
-format offered by that provider.
+Four print services are supported. In the desktop app, choose the print service
+and then a format it offers; services that make PDFs are marked **(PDF)** in the
+list, and formats are grouped by cover type (hardcover, softcover, layflat,
+spiral) and ordered from small to large. On the command line, use `--provider`
+and `--album-format`.
+
+| Service | You get | Cover types |
+|---|---|---|
+| Fotofabriek **(PDF)** | An interior PDF and a cover PDF in the sizes of its PDF uploader, with the spine width for your page count | Hardcover, softcover, layflat (vlakliggend) |
+| CEWE **(PDF)** | An interior PDF and a cover PDF in the sizes of an archived CEWE template, with its spine width | Hardcover, softcover |
+| Albelli | Numbered JPG pages at the chosen book size, to upload in Albelli's online editor | Hardcover, softcover, layflat |
+| smartphoto | Numbered JPG pages at the chosen book size, to upload in smartphoto's online editor | Hardcover, softcover, spiral |
+
+Every export also contains the JPG pages, the front and back cover artwork and an
+`EXPORT-INFO.txt` with the page count, spine width and the notes that matter for
+ordering.
 
 Albelli's dropdown includes small (10×10 softcover and 13×10 cm hardcover),
 medium (20×15, 15×20 and 14×14 cm), large (28×21, 21×28 and 21×21 cm), and XL

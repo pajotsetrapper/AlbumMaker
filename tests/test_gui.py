@@ -873,13 +873,20 @@ class MainWindowTests(unittest.TestCase):
                         labels.add(item.widget().text())
         labels |= {"Refresh offline assets", "Hide activity", "Stop server", "Stop task",
                    "Create static site", "Export print album", "Save album to", "Print service",
-                   "Album format",
+                   "Album format", "Panoramas across two pages",
                    "Open trip site", "Open editing link (private)"}
         labels |= {window.options_tabs.tabText(i) for i in range(window.options_tabs.count())}
         missing = sorted(label for label in labels
                          if label.replace("&", "").replace("\u2026", "&hellip;") not in text
                          and label.replace("&", "") not in text)
         self.assertEqual(missing, [])
+        # the print album: every service and choice the dropdowns offer is explained
+        for provider in ("Fotofabriek", "CEWE", "Albelli", "smartphoto"):
+            self.assertIn(provider, text)
+        for term in ("(PDF)", "hardcover, softcover, layflat, spiral", "vlakliggend",
+                     "EXPORT-INFO.txt", "200 DPI", "Never", "Few", "Some", "Many",
+                     "Full page", "Spread", "--cover-only"):
+            self.assertIn(term, text)
         self.assertIn("https://github.com/pajotsetrapper/AlbumMaker/issues", _help_html())
         self.assertIn("PolyForm Noncommercial 1.0.0", _about_text())
 
@@ -989,6 +996,18 @@ class MainWindowTests(unittest.TestCase):
                     missing.append(f"QLineEdit {widget.placeholderText()}")
         self.assertEqual(missing, [])
 
+    def test_print_services_that_make_pdfs_are_marked(self):
+        from PySide6.QtCore import Qt
+        window = self.make_window()
+        combo = window.album_provider_combo
+        self.assertEqual([combo.itemText(i) for i in range(combo.count())],
+                         ["Fotofabriek (PDF)", "CEWE (PDF)", "Albelli", "smartphoto"])
+        self.assertEqual([combo.itemData(i) for i in range(combo.count())],
+                         ["fotofabriek", "cewe", "albelli", "smartphoto"])   # keys stay plain
+        self.assertIn("PDF", combo.itemData(0, Qt.ItemDataRole.ToolTipRole))
+        self.assertIn("no PDF", combo.itemData(2, Qt.ItemDataRole.ToolTipRole))
+        self.assertIn("(PDF)", combo.toolTip())
+
     def test_print_album_workflow_requires_one_trip(self):
         window = self.make_window()
         with tempfile.TemporaryDirectory() as tmp:
@@ -1022,7 +1041,7 @@ class MainWindowTests(unittest.TestCase):
                 window.album_format_combo.count(), len(formats_for_provider("cewe"))
             )
             self.assertEqual(
-                window.album_format_combo.currentData(), "compact-landscape-hardcover"
+                window.album_format_combo.currentData(), "large-portrait-hardcover"
             )
             self.assertEqual(window._settings_from_ui()["library"]["album_provider"], "cewe")
             window.album_provider_combo.setCurrentIndex(

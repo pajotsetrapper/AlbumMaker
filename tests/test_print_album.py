@@ -763,35 +763,47 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             with self.assertRaises(ValueError):
                 fotofabriek_spine_width_mm(page_count)
 
+    def test_every_dropdown_groups_by_cover_type_then_small_to_large(self):
+        from albummaker.print_formats import DEFAULT_FORMATS, PROVIDERS
+        order = ["hardcover", "softcover", "layflat", "spiral"]
+        self.assertEqual([key for key, _label in PROVIDERS],
+                         ["fotofabriek", "cewe", "albelli", "smartphoto"])
+        for provider, _label in PROVIDERS:
+            formats = formats_for_provider(provider)
+            self.assertIn(DEFAULT_FORMATS[provider], [profile.key for profile in formats])
+            ranks = [(order.index(profile.cover_type), profile.page_mm[0] * profile.page_mm[1])
+                     for profile in formats]
+            self.assertEqual(ranks, sorted(ranks), provider)
+
     def test_fotofabriek_dropdown_formats_are_grouped_and_size_ordered(self):
         labels = [profile.label for profile in formats_for_provider("fotofabriek")]
         self.assertEqual(labels, [
-            "Hardcover A4 staand",
-            "Hardcover A4 liggend",
-            "Hardcover 35 × 29 cm liggend",
-            "Hardcover 29 × 35 cm staand",
+            "Hardcover A6 liggend",
+            "Hardcover 15 × 15 cm vierkant",
             "Hardcover A5 staand",
             "Hardcover A5 liggend",
-            "Hardcover A6 liggend",
-            "Hardcover 30 × 30 cm vierkant",
             "Hardcover 21 × 21 cm vierkant",
-            "Hardcover 15 × 15 cm vierkant",
-            "Softcover A4 staand",
-            "Softcover A4 liggend",
+            "Hardcover A4 staand",
+            "Hardcover A4 liggend",
+            "Hardcover 30 × 30 cm vierkant",
+            "Hardcover 29 × 35 cm staand",
+            "Hardcover 35 × 29 cm liggend",
+            "Softcover A6 liggend",
+            "Softcover 15 × 15 cm vierkant",
             "Softcover A5 staand",
             "Softcover A5 liggend",
-            "Softcover A6 liggend",
-            "Softcover 30 × 30 cm vierkant",
             "Softcover 21 × 21 cm vierkant",
-            "Softcover 15 × 15 cm vierkant",
-            "Vlakliggend A4 staand",
-            "Vlakliggend A4 liggend",
-            "Vlakliggend 35 × 29 cm liggend",
+            "Softcover A4 staand",
+            "Softcover A4 liggend",
+            "Softcover 30 × 30 cm vierkant",
+            "Vlakliggend 15 × 15 cm vierkant",
             "Vlakliggend A5 staand",
             "Vlakliggend A5 liggend",
-            "Vlakliggend 30 × 30 cm vierkant",
             "Vlakliggend 21 × 21 cm vierkant",
-            "Vlakliggend 15 × 15 cm vierkant",
+            "Vlakliggend A4 staand",
+            "Vlakliggend A4 liggend",
+            "Vlakliggend 30 × 30 cm vierkant",
+            "Vlakliggend 35 × 29 cm liggend",
         ])
 
     def test_fotofabriek_layflat_formats_and_spine_widths(self):
@@ -900,48 +912,48 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(
             [(profile.key, profile.page_mm) for profile in albelli],
             [
-                ("large-landscape", (280, 210)),
-                ("large-landscape-layflat", (280, 210)),
-                ("large-landscape-softcover", (280, 210)),
-                ("small-square", (100, 100)),
                 ("small-landscape", (130, 100)),
-                ("medium-landscape", (200, 150)),
-                ("medium-landscape-softcover", (200, 150)),
-                ("medium-portrait", (150, 200)),
                 ("medium-square", (140, 140)),
-                ("medium-square-layflat", (140, 140)),
-                ("medium-square-softcover", (140, 140)),
-                ("large-portrait", (210, 280)),
-                ("large-portrait-layflat", (210, 280)),
-                ("large-portrait-softcover", (210, 280)),
+                ("medium-portrait", (150, 200)),
+                ("medium-landscape", (200, 150)),
                 ("large-square", (210, 210)),
-                ("large-square-layflat", (210, 210)),
-                ("large-square-softcover", (210, 210)),
-                ("xl-landscape", (390, 290)),
-                ("xl-landscape-layflat", (390, 290)),
-                ("xl-portrait", (270, 360)),
+                ("large-portrait", (210, 280)),
+                ("large-landscape", (280, 210)),
                 ("xl-square", (300, 300)),
+                ("xl-portrait", (270, 360)),
+                ("xl-landscape", (390, 290)),
+                ("small-square", (100, 100)),
+                ("medium-square-softcover", (140, 140)),
+                ("medium-landscape-softcover", (200, 150)),
+                ("large-square-softcover", (210, 210)),
+                ("large-portrait-softcover", (210, 280)),
+                ("large-landscape-softcover", (280, 210)),
+                ("medium-square-layflat", (140, 140)),
+                ("large-square-layflat", (210, 210)),
+                ("large-portrait-layflat", (210, 280)),
+                ("large-landscape-layflat", (280, 210)),
                 ("xl-square-layflat", (300, 300)),
+                ("xl-landscape-layflat", (390, 290)),
             ],
         )
         smartphoto = formats_for_provider("smartphoto")
         self.assertEqual(
             [(profile.key, profile.page_mm) for profile in smartphoto],
             [
-                ("l-hardcover-landscape", (292, 210)),
-                ("l-softcover-landscape", (283, 203)),
-                ("l-spiral-landscape", (283, 203)),
-                ("l-hardcover-portrait", (220, 281)),
-                ("l-softcover-portrait", (210, 275)),
-                ("l-spiral-portrait", (210, 275)),
-                ("l-hardcover-square", (210, 213)),
-                ("l-softcover-square", (205, 205)),
-                ("l-spiral-square", (205, 205)),
                 ("m-hardcover-landscape", (190, 136)),
-                ("m-softcover-landscape", (180, 130)),
-                ("m-spiral-landscape", (180, 130)),
-                ("xl-hardcover-landscape", (389.5, 281)),
+                ("l-hardcover-square", (210, 213)),
+                ("l-hardcover-landscape", (292, 210)),
+                ("l-hardcover-portrait", (220, 281)),
                 ("xl-hardcover-square", (276, 281)),
+                ("xl-hardcover-landscape", (389.5, 281)),
+                ("m-softcover-landscape", (180, 130)),
+                ("l-softcover-square", (205, 205)),
+                ("l-softcover-landscape", (283, 203)),
+                ("l-softcover-portrait", (210, 275)),
+                ("m-spiral-landscape", (180, 130)),
+                ("l-spiral-square", (205, 205)),
+                ("l-spiral-landscape", (283, 203)),
+                ("l-spiral-portrait", (210, 275)),
             ],
         )
         for profile in (*albelli, *smartphoto):

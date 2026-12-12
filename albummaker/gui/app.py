@@ -131,7 +131,7 @@ from .settings import (LoadedSettings, expand_user, SettingsError, default_setti
                        prepare_metadata_cache, prepare_tile_cache, save_settings, settings_path,
                        validate_settings, write_library_file)
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES
-from ..print_formats import PROVIDERS, formats_for_provider
+from ..print_formats import DEFAULT_FORMATS, PROVIDERS, formats_for_provider, provider_makes_pdf
 from ..timezones import (known_timezones, remember_recent_zone, timezone_dropdown_groups,
                          timezone_label)
 from ..offline import VENDOR_DIR, vendor_ready
@@ -428,16 +428,35 @@ Its required setup is in Options &rarr; Live server.</li>
 need the live-server setup. Its maps need the site to be served over http(s); see the note below.</li>
 <li><b>Print album:</b> select exactly one trip row, choose an empty output folder, and export its
 visible favourite photos, captions, day descriptions, route maps and covers. The album uses the
-selected <b>Site template</b> as its print theme. Choose a <b>Print service</b> and its supported
-<b>Album format</b>. Fotofabriek creates separate interior and cover PDFs for its hardcover,
-softcover and layflat formats and calculates the spine width from the page count. JPG pages remain
-matched to the selected Albelli or smartphoto page size for uploading in that provider's online
-editor. Choose the cover and binding in the provider's editor.
+selected <b>Site template</b> as its print theme. Only photos marked as favorites (&#9733;) are
+included; hidden photos and videos are left out. Choose a <b>Print service</b> and an
+<b>Album format</b>; the formats are grouped by cover type (hardcover, softcover, layflat, spiral)
+and run from small to large.
+<ul>
+<li>Services marked <b>(PDF)</b> (Fotofabriek and CEWE) get a print-ready interior PDF and a cover
+PDF whose spine width is worked out from the final page count, besides the JPG pages in the
+<code>pages</code> folder. Upload both PDFs for the same product. Fotofabriek's measurements are
+those of its PDF uploader. CEWE's come from an archived 2020 CEWE template, and CEWE has not confirmed
+that it accepts the PDFs directly, so check its current workflow before ordering. Fotofabriek
+layflat (<i>vlakliggend</i>) books start on a left page, so their interior PDF has one extra blank
+page at the start and one at the end.</li>
+<li>Services without the mark (Albelli and smartphoto) get numbered JPG pages in the
+<code>pages</code> folder, sized for the chosen format, and no PDF. Upload them in order to the
+service's online editor, choose the same book size there, and choose the cover and binding in the
+editor.</li>
+</ul>
 <b>Panoramas across two pages</b> sets how readily a wide panorama is printed over both pages of
 a double page: <i>Never</i>, <i>Few</i>, <i>Some</i> or <i>Many</i>. The choice also limits how many
-such double pages the album gets.
+such double pages the album gets. A photo you marked <b>Spread</b> in the browser (see
+<b>Editing</b>) always gets a double page, whatever this setting says.
 <b>Save album to</b> is the new or empty output folder; <b>Browse&hellip;</b> chooses it.
-Review the selected product and crop/bleed preview in the vendor uploader before ordering.</li>
+Besides the pages, covers and PDFs, the folder has <code>EXPORT-INFO.txt</code>: the page count, the
+spine width, what was added to meet the service's page rules, and a list of photos that would print
+soft (below 200 DPI), which the app also warns about when the export finishes. The route maps are
+drawn from map data fetched while exporting, so an internet connection is needed for days with GPS
+data (your photos are not uploaded). Albums can take
+several minutes; if an export fails, its partly written folder is removed so you can use the same
+folder again. Always check the service's own preview (crop, bleed and page count) before ordering.</li>
 </ul>
 
 <h3>Step 3: Run</h3>
@@ -699,7 +718,8 @@ clip. The <b>Ken Burns</b> button (or <b>K</b>) adds a slow pan and zoom to each
 slideshow plays. It is off by default, skips videos, stops when you zoom by hand and is remembered by
 the browser.</li>
 <li><b>Favorites:</b> once a photo is a favorite (&#9733;), a <b>&#9733; Favorites</b> button above the
-thumbnails shows only the favorites, and the slideshow then steps through favorites only.</li>
+thumbnails shows only the favorites, and the slideshow then steps through favorites only. Favorites
+are the photos a print album is made from.</li>
 <li><b>Locations:</b> each geotagged photo is a point on the maps, and <b>I</b> in the slideshow opens a
 details panel with camera settings, the place, a small map of where it was taken, and a link to
 download the original file. GPS tracks, if any, are drawn on the maps.</li>
@@ -719,7 +739,7 @@ viewer.</li>
 <b>Esc</b> back to the trip homepage (it closes anything open first; on a trip's homepage it goes back
 to the trip list). In the slideshow: <b>&larr;</b> / <b>&rarr;</b> previous / next photo, <b>Space</b>
 play / pause, <b>+</b> / <b>-</b> / <b>0</b> zoom in / out / reset, <b>I</b> details panel, <b>F</b>
-true full-screen, <b>K</b> Ken Burns on / off, <b>L</b> play a Live Photo's clip, <b>S</b> favorite (when editing), <b>Esc</b> close
+true full-screen, <b>K</b> Ken Burns on / off, <b>L</b> play a Live Photo's clip, <b>S</b> favorite, <b>P</b> full page, <b>D</b> spread (these three when editing), <b>Esc</b> close
 the details panel, then the viewer. Shortcuts are off while you type in a caption or title box.</p>
 <p><b>Editing</b> (live server; on this computer, or in a browser opened with the editor link).
 Changes are saved immediately to <code>trip_content.json</code> in the trip's photos folder.</p>
@@ -730,6 +750,12 @@ see it.</li>
 <li><b>Captions:</b> type in the caption box under a photo in the slideshow, then press Enter or click
 away.</li>
 <li><b>Favorite</b> (or <b>S</b>) marks a photo with &#9733;. On a day page, the &#9734; / &#9733; button on each thumbnail does the same without opening the photo.</li>
+<li><b>Full page</b> and <b>Spread</b> (under the star of a favorite, or keys <b>P</b> and <b>D</b> in the
+slideshow) tell the print album how to place the photo: <b>Full page</b> prints it alone on a page,
+<b>Spread</b> prints it alone across two facing pages (the fold runs through it, and photos are never
+cropped). A photo has at most one of the two; clicking the active one clears it. They only count while
+the photo is a visible favorite and never show on a static site. Small buttons next to the
+<b>&#9733; Favorites</b> filter show how many photos carry each and show only those.</li>
 <li><b>Set as cover</b> makes the photo that day's card on the trip homepage; <b>Set trip cover</b>
 makes it the cover of the whole trip in the trip list.</li>
 <li><b>Hide</b> / <b>Unhide:</b> hidden photos are never shown to visitors and are left out of a
@@ -750,6 +776,9 @@ page or create the static site again.</p>
 <li>One time zone for every trip at once (<code>--timezone</code>); in the app, choose it per trip.</li>
 <li>Per-trip settings in a trip list (<code>--library</code>): the name a trip gets in web addresses,
 and per-trip date ranges, UTC offsets, GPX tracks or import options.</li>
+<li>Print album extras: <code>--cover-only</code> redoes only the cover for the same album (quick, for
+example when the page count is final), <code>--min-dpi</code> changes the soft-photo warning limit, and
+<code>python -m albummaker album --help</code> lists the rest.</li>
 <li>The credit shown on the maps when you use a <b>Custom map URL</b> (<code>--tile-attribution</code>);
 without it the maps credit the tile server's host name.</li>
 </ul>
@@ -1320,13 +1349,24 @@ class MainWindow(QMainWindow):
         album_format_layout.setContentsMargins(0, 0, 0, 0)
         self.album_provider_combo = QComboBox()
         for provider, label in PROVIDERS:
-            self.album_provider_combo.addItem(label, provider)
+            makes_pdf = provider_makes_pdf(provider)
+            self.album_provider_combo.addItem(f"{label} (PDF)" if makes_pdf else label, provider)
+            self.album_provider_combo.setItemData(
+                self.album_provider_combo.count() - 1,
+                (f"{label} gets print-ready interior and cover PDFs, besides the JPG pages."
+                 if makes_pdf else
+                 f"{label} gets numbered JPG pages to upload to its online editor; "
+                 "no PDF is made."),
+                Qt.ItemDataRole.ToolTipRole,
+            )
         self.album_provider_combo.setToolTip(
-            "Choose the print provider. Available album formats depend on this choice."
+            "Choose the print provider. Providers marked (PDF) get print-ready PDFs; the others "
+            "get JPG pages for their online editor. Available album formats depend on this choice."
         )
         self.album_format_combo = QComboBox()
         self.album_format_combo.setToolTip(
-            "Choose a format supported by the selected print provider."
+            "Choose a format supported by the selected print provider, grouped by cover type "
+            "and ordered from small to large."
         )
         album_format_layout.addWidget(_label("Print service"))
         album_format_layout.addWidget(self.album_provider_combo, 1)
@@ -2328,6 +2368,8 @@ class MainWindow(QMainWindow):
             for profile in formats:
                 self.album_format_combo.addItem(profile.label, profile.key)
             index = self.album_format_combo.findData(selected_format)
+            if index < 0:
+                index = self.album_format_combo.findData(DEFAULT_FORMATS.get(provider))
             self.album_format_combo.setCurrentIndex(max(0, index))
 
     def _album_provider_changed(self, *_args) -> None:
