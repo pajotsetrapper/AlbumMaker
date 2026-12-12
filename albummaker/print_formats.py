@@ -13,7 +13,6 @@ class AlbumFormat:
     key: str
     label: str
     cover_type: str = "hardcover"
-    page_points: Optional[tuple[float, float]] = None
     page_mm: Optional[tuple[float, float]] = None
     interior_bleed_mm: tuple[float, float] = (0, 0)
     cover_mm: Optional[tuple[float, float]] = None
@@ -32,16 +31,10 @@ class AlbumFormat:
 
 
 PROVIDERS = (
-    ("blurb", "Blurb"),
     ("fotofabriek", "Fotofabriek"),
     ("cewe", "CEWE"),
     ("albelli", "Albelli"),
     ("smartphoto", "smartphoto"),
-)
-
-_BLURB_FORMATS = (
-    AlbumFormat("10x8-landscape", "Standaard liggend (10 × 8 inch)",
-                page_points=(693, 594), min_pages=20),
 )
 
 # Dimensions are the PDF uploader's page and cover sizes, including bleed. Cover
@@ -150,11 +143,10 @@ _FOTOFABRIEK_LAYFLAT_SPINES = (
     (84, 90, 22), (92, 100, 24), (102, 114, 27), (116, 128, 30), (130, 140, 33),
 )
 
-# Interior pages are the hardcover page sizes. The A4 liggend (cover 653 x 253 mm,
-# interior 303 x 216 mm) and A5 staand (cover 361 x 255 mm, interior 154 x 216 mm)
-# sizes are confirmed against the Fotofabriek uploader (covers incl. 19 mm bleed,
-# 24 pages, 10 mm spine). The other covers are the hardcover cover width + 7 mm,
-# the difference both confirmed sizes show, and are NOT yet confirmed.
+# Interior pages equal the hardcover page sizes. Layflat covers are read from the
+# Fotofabriek uploader (incl. 19 mm bleed, 24 pages, 10 mm spine); they are NOT the
+# hardcover cover plus a fixed amount, so a new size must be read there. All eight
+# sizes below were confirmed in the uploader.
 def _fotofabriek_layflat(key: str, label: str, page_mm: tuple[float, float],
                          cover_mm: tuple[float, float]) -> AlbumFormat:
     return AlbumFormat(
@@ -171,10 +163,10 @@ _FOTOFABRIEK_FORMATS += (
     _fotofabriek_layflat("a4-landscape-layflat", "A4 liggend", (303, 216), (653, 253)),
     _fotofabriek_layflat("35x29-landscape-layflat", "35 × 29 cm liggend", (356, 296), (765, 335)),
     _fotofabriek_layflat("a5-portrait-layflat", "A5 staand", (154, 216), (361, 255)),
-    _fotofabriek_layflat("a5-landscape-layflat", "A5 liggend", (216, 154), (485, 193)),
+    _fotofabriek_layflat("a5-landscape-layflat", "A5 liggend", (216, 154), (477, 193)),
     _fotofabriek_layflat("30x30-square-layflat", "30 × 30 cm vierkant", (306, 306), (661, 343)),
-    _fotofabriek_layflat("21x21-square-layflat", "21 × 21 cm vierkant", (216, 216), (485, 254)),
-    _fotofabriek_layflat("15x15-square-layflat", "15 × 15 cm vierkant", (154, 154), (361, 193)),
+    _fotofabriek_layflat("21x21-square-layflat", "21 × 21 cm vierkant", (216, 216), (483, 254)),
+    _fotofabriek_layflat("15x15-square-layflat", "15 × 15 cm vierkant", (154, 154), (351, 193)),
 )
 
 
@@ -283,11 +275,16 @@ _CEWE_FORMATS = (
 )
 
 # Sizes and page limits are from albelli.be's photo book overview: hardcover
-# books take 24-160 pages and softcover books 24-60. Layflat is chosen in the
-# online editor and does not change the page size.
+# books take 24-160 pages and softcover books 24-60. Layflat ("platliggend premium")
+# is offered for the large and XL sizes and for medium square (24-60 pages); it
+# does not change the page size. Window-cover books (24-120 pages) use the large
+# liggend page size and are chosen in the editor.
 _ALBELLI_FORMATS = (
     AlbumFormat("large-landscape", "Large liggend (28 × 21 cm) hardcover",
                 page_mm=(280, 210), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("large-landscape-layflat", "Large liggend (28 × 21 cm) platliggend",
+                cover_type="layflat", page_mm=(280, 210), min_pages=24,
+                max_pages=160, pdf_output=False),
     AlbumFormat("large-landscape-softcover", "Large liggend (28 × 21 cm) softcover",
                 cover_type="softcover", page_mm=(280, 210), min_pages=24,
                 max_pages=60, pdf_output=False),
@@ -305,50 +302,78 @@ _ALBELLI_FORMATS = (
                 page_mm=(150, 200), min_pages=24, max_pages=160, pdf_output=False),
     AlbumFormat("medium-square", "Medium vierkant (14 × 14 cm) hardcover",
                 page_mm=(140, 140), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("medium-square-layflat", "Medium vierkant (14 × 14 cm) platliggend",
+                cover_type="layflat", page_mm=(140, 140), min_pages=24,
+                max_pages=60, pdf_output=False),
     AlbumFormat("medium-square-softcover", "Medium vierkant (14 × 14 cm) softcover",
                 cover_type="softcover", page_mm=(140, 140), min_pages=24,
                 max_pages=60, pdf_output=False),
     AlbumFormat("large-portrait", "Large staand (21 × 28 cm) hardcover",
                 page_mm=(210, 280), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("large-portrait-layflat", "Large staand (21 × 28 cm) platliggend",
+                cover_type="layflat", page_mm=(210, 280), min_pages=24,
+                max_pages=160, pdf_output=False),
     AlbumFormat("large-portrait-softcover", "Large staand (21 × 28 cm) softcover",
                 cover_type="softcover", page_mm=(210, 280), min_pages=24,
                 max_pages=60, pdf_output=False),
     AlbumFormat("large-square", "Large vierkant (21 × 21 cm) hardcover",
                 page_mm=(210, 210), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("large-square-layflat", "Large vierkant (21 × 21 cm) platliggend",
+                cover_type="layflat", page_mm=(210, 210), min_pages=24,
+                max_pages=160, pdf_output=False),
     AlbumFormat("large-square-softcover", "Large vierkant (21 × 21 cm) softcover",
                 cover_type="softcover", page_mm=(210, 210), min_pages=24,
                 max_pages=60, pdf_output=False),
     AlbumFormat("xl-landscape", "XL liggend (39 × 29 cm) hardcover",
                 page_mm=(390, 290), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("xl-landscape-layflat", "XL liggend (39 × 29 cm) platliggend",
+                cover_type="layflat", page_mm=(390, 290), min_pages=24,
+                max_pages=160, pdf_output=False),
     AlbumFormat("xl-portrait", "XL staand (27 × 36 cm) hardcover",
                 page_mm=(270, 360), min_pages=24, max_pages=160, pdf_output=False),
     AlbumFormat("xl-square", "XL vierkant (30 × 30 cm) hardcover",
                 page_mm=(300, 300), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("xl-square-layflat", "XL vierkant (30 × 30 cm) platliggend",
+                cover_type="layflat", page_mm=(300, 300), min_pages=24,
+                max_pages=160, pdf_output=False),
 )
 
+# Sizes are as printed on the smartphoto.nl / smartphoto.ch configurator and
+# technical-details pages (confirmed). They are the book sizes: the inner pages may
+# be slightly smaller than the cover, and smartphoto publishes no page-level data. Hard covers (photo, leather, linen) share one size and
+# always have lay-flat binding; soft and spiral books are glued or wire-o bound.
 _SMARTPHOTO_FORMATS = (
     AlbumFormat("l-hardcover-landscape", "L liggend harde fotokaft (29.2 × 21 cm)",
                 page_mm=(292, 210), min_pages=20, max_pages=100, pdf_output=False),
     AlbumFormat("l-softcover-landscape", "L liggend zachte fotokaft (28.3 × 20.3 cm)",
-                cover_type="softcover", page_mm=(283, 203),
-                min_pages=20, max_pages=100, pdf_output=False),
+                cover_type="softcover", page_mm=(283, 203), min_pages=20, max_pages=100, pdf_output=False),
     AlbumFormat("l-spiral-landscape", "L liggend spiraalbinding (28.3 × 20.3 cm)",
-                cover_type="spiral", page_mm=(283, 203),
-                min_pages=20, max_pages=100, pdf_output=False),
+                cover_type="spiral", page_mm=(283, 203), min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("l-hardcover-portrait", "L staand harde fotokaft (22 × 28.1 cm)",
+                page_mm=(220, 281), min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("l-softcover-portrait", "L staand zachte fotokaft (21 × 27.5 cm)",
+                cover_type="softcover", page_mm=(210, 275), min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("l-spiral-portrait", "L staand spiraalbinding (21 × 27.5 cm)",
+                cover_type="spiral", page_mm=(210, 275), min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("l-hardcover-square", "L vierkant harde fotokaft (21 × 21.3 cm)",
+                page_mm=(210, 213), min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("l-softcover-square", "L vierkant zachte fotokaft (20.5 × 20.5 cm)",
+                cover_type="softcover", page_mm=(205, 205), min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("l-spiral-square", "L vierkant spiraalbinding (20.5 × 20.5 cm)",
+                cover_type="spiral", page_mm=(205, 205), min_pages=20, max_pages=100, pdf_output=False),
     AlbumFormat("m-hardcover-landscape", "M liggend harde fotokaft (19 × 13.6 cm)",
                 page_mm=(190, 136), min_pages=20, max_pages=100, pdf_output=False),
     AlbumFormat("m-softcover-landscape", "M liggend zachte fotokaft (18 × 13 cm)",
-                cover_type="softcover", page_mm=(180, 130),
-                min_pages=20, max_pages=100, pdf_output=False),
+                cover_type="softcover", page_mm=(180, 130), min_pages=20, max_pages=100, pdf_output=False),
     AlbumFormat("m-spiral-landscape", "M liggend spiraalbinding (18 × 13 cm)",
-                cover_type="spiral", page_mm=(180, 130),
-                min_pages=20, max_pages=100, pdf_output=False),
+                cover_type="spiral", page_mm=(180, 130), min_pages=20, max_pages=100, pdf_output=False),
     AlbumFormat("xl-hardcover-landscape", "XL liggend hardcover (38.95 × 28.1 cm)",
                 page_mm=(389.5, 281), min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("xl-hardcover-square", "XL vierkant hardcover (27.6 × 28.1 cm)",
+                page_mm=(276, 281), min_pages=20, max_pages=100, pdf_output=False),
 )
 
 _FORMATS = {
-    "blurb": _BLURB_FORMATS,
     "fotofabriek": _FOTOFABRIEK_FORMATS,
     "cewe": _CEWE_FORMATS,
     "albelli": _ALBELLI_FORMATS,

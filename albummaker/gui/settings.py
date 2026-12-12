@@ -33,8 +33,8 @@ def default_settings() -> dict:
         "library": {
             "title": "Trips",
             "template": DEFAULT_TEMPLATE,
-            "album_provider": "blurb",
-            "album_format": "10x8-landscape",
+            "album_provider": "fotofabriek",
+            "album_format": "a4-portrait",
             "album_spreads": "some",
         },
         "server": {
@@ -136,8 +136,12 @@ def _merge_defaults(saved: object) -> dict:
         merged["library"]["template"] = template_info(merged["library"].get("template")).name
     except ValueError as exc:
         raise SettingsError(f"'library.template': {exc}") from exc
-    album_provider = merged["library"].get("album_provider", "blurb")
-    selected_album_format = merged["library"].get("album_format", "10x8-landscape")
+    if merged["library"].get("album_provider") == "blurb":
+        # Blurb is no longer offered: settings saved with it fall back to the default
+        merged["library"]["album_provider"] = "fotofabriek"
+        merged["library"]["album_format"] = "a4-portrait"
+    album_provider = merged["library"].get("album_provider", "fotofabriek")
+    selected_album_format = merged["library"].get("album_format", "a4-portrait")
     if not isinstance(album_provider, str) or not isinstance(selected_album_format, str):
         raise SettingsError("'library.album_provider' and 'library.album_format' must be text.")
     if merged["library"].get("album_spreads", "some") not in ("off", "few", "some", "many"):

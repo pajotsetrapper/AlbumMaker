@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-import math
 from pathlib import Path
 import sys
 from typing import Optional
@@ -191,9 +190,9 @@ def build_command(python: str, library_file: Path, output_dir: str, settings: di
 
 
 def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: dict,
-                        timezone: str = "", spine_width: str = "",
-                        provider: str = "blurb",
-                        album_format: str = "10x8-landscape",
+                        timezone: str = "",
+                        provider: str = "fotofabriek",
+                        album_format: str = "a4-portrait",
                         library_file: Optional[Path] = None,
                         spreads: str = "some") -> list[str]:
     build = settings["build"]
@@ -218,14 +217,6 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
     args.extend(_shared_options(options))
     if date_range:
         args.extend(("--date-range", *date_range))
-    if spine_width and provider == "blurb":
-        try:
-            width = float(spine_width.replace(",", "."))
-        except ValueError as exc:
-            raise ValueError("Blurb spine width must be a positive number of points.") from exc
-        if not math.isfinite(width) or width <= 0:
-            raise ValueError("Blurb spine width must be a positive number of points.")
-        args.extend(("--blurb-spine-width-pt", str(width)))
     return args
 
 

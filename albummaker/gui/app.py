@@ -429,10 +429,8 @@ need the live-server setup. Its maps need the site to be served over http(s); se
 <li><b>Print album:</b> select exactly one trip row, choose an empty output folder, and export its
 visible favourite photos, captions, day descriptions, route maps and covers. The album uses the
 selected <b>Site template</b> as its print theme. Choose a <b>Print service</b> and its supported
-<b>Album format</b>. Fotofabriek creates separate interior and cover PDFs for its hardcover and
-softcover formats and calculates the standard spine width from the page count. Blurb creates its
-10×8-inch interior PDF; its wrap-cover PDF needs the exact spine width from Blurb's cover calculator
-after the first export. Enter that value under <b>Blurb spine width (pt)</b>. JPG pages remain
+<b>Album format</b>. Fotofabriek creates separate interior and cover PDFs for its hardcover,
+softcover and layflat formats and calculates the spine width from the page count. JPG pages remain
 matched to the selected Albelli or smartphoto page size for uploading in that provider's online
 editor. Choose the cover and binding in the provider's editor.
 <b>Panoramas across two pages</b> sets how readily a wide panorama is printed over both pages of
@@ -1359,19 +1357,6 @@ class MainWindow(QMainWindow):
         self.album_provider_combo.currentIndexChanged.connect(self._album_provider_changed)
         self.album_format_combo.currentIndexChanged.connect(self._schedule_save)
 
-        self.blurb_row = QWidget()
-        blurb_layout = QHBoxLayout(self.blurb_row)
-        blurb_layout.setContentsMargins(0, 0, 0, 0)
-        self.blurb_spine_width = QLineEdit()
-        self.blurb_spine_width.setPlaceholderText("Optional; use Blurb's cover calculator")
-        self.blurb_spine_width.setValidator(QDoubleValidator(0, 1000, 3, self.blurb_spine_width))
-        self.blurb_spine_width.setToolTip(
-            "Optional exact spine width in points from Blurb's cover calculator for this export's page count."
-        )
-        blurb_layout.addWidget(_label("Blurb spine width (pt)"))
-        blurb_layout.addWidget(self.blurb_spine_width, 1)
-        layout.addWidget(self.blurb_row)
-        self.blurb_row.setVisible(False)
         self._update_album_formats()
 
         self.site_map_note = _label(
@@ -1715,10 +1700,10 @@ class MainWindow(QMainWindow):
             max(0, self.template_combo.findData(self.settings["library"].get("template", DEFAULT_TEMPLATE))))
         self.album_provider_combo.setCurrentIndex(
             max(0, self.album_provider_combo.findData(
-                self.settings["library"].get("album_provider", "blurb")
+                self.settings["library"].get("album_provider", "fotofabriek")
             ))
         )
-        self._update_album_formats(self.settings["library"].get("album_format", "10x8-landscape"))
+        self._update_album_formats(self.settings["library"].get("album_format", "a4-portrait"))
         self.album_spreads_combo.setCurrentIndex(
             max(0, self.album_spreads_combo.findData(
                 self.settings["library"].get("album_spreads", "some")))
@@ -1978,13 +1963,10 @@ class MainWindow(QMainWindow):
         )
         self.album_format_row.setVisible(is_album)
         self.album_spreads_row.setVisible(is_album)
-        is_blurb = self.album_provider_combo.currentData() == "blurb"
-        self.blurb_row.setVisible(is_album and is_blurb)
         album_settings_enabled = is_album and not running
         self.album_provider_combo.setEnabled(album_settings_enabled)
         self.album_format_combo.setEnabled(album_settings_enabled)
         self.album_spreads_combo.setEnabled(album_settings_enabled)
-        self.blurb_spine_width.setEnabled(album_settings_enabled and is_blurb)
 
         if running:
             preparing = self._process_kind == "server" and not self._server_ready
@@ -2085,7 +2067,7 @@ class MainWindow(QMainWindow):
             "appearance": {"theme": self.theme_combo.currentData()},
             "library": {"title": self.library_title.text().strip() or "Trips",
                         "template": self.template_combo.currentData() or DEFAULT_TEMPLATE,
-                        "album_provider": self.album_provider_combo.currentData() or "blurb",
+                        "album_provider": self.album_provider_combo.currentData() or "fotofabriek",
                         "album_format": self.album_format_combo.currentData() or "10x8-landscape",
                         "album_spreads": self.album_spreads_combo.currentData() or "some"},
             "trips": [
@@ -2339,7 +2321,7 @@ class MainWindow(QMainWindow):
         self._save_timer.start()
 
     def _update_album_formats(self, selected_format: str = "") -> None:
-        provider = self.album_provider_combo.currentData() or "blurb"
+        provider = self.album_provider_combo.currentData() or "fotofabriek"
         with _signals_blocked(self.album_format_combo):
             self.album_format_combo.clear()
             formats = formats_for_provider(provider)
@@ -2510,10 +2492,8 @@ class MainWindow(QMainWindow):
             library_file = self._prepare_library()
             arguments = print_album_command(
                 sys.executable, trip_path, output, self.settings, timezone=timezone,
-                spine_width=(self.blurb_spine_width.text().strip()
-                             if self.album_provider_combo.currentData() == "blurb" else ""),
-                provider=self.album_provider_combo.currentData() or "blurb",
-                album_format=self.album_format_combo.currentData() or "10x8-landscape",
+                provider=self.album_provider_combo.currentData() or "fotofabriek",
+                album_format=self.album_format_combo.currentData() or "a4-portrait",
                 library_file=library_file,
                 spreads=self.album_spreads_combo.currentData() or "some",
             )
@@ -2749,7 +2729,7 @@ class MainWindow(QMainWindow):
 
     def _show_print_album_done(self) -> None:
         folder = self.output_dir.text().strip()
-        provider = self.album_provider_combo.currentData() or "blurb"
+        provider = self.album_provider_combo.currentData() or "fotofabriek"
         if provider == "fotofabriek":
             message = (
                 "The Fotofabriek interior and cover PDFs are saved in this folder. "
@@ -2768,24 +2748,11 @@ class MainWindow(QMainWindow):
                 "Upload them in order to the smartphoto online editor, choose the same size and "
                 "cover type, and review the editor preview before ordering."
             )
-        elif provider == "albelli":
+        else:
             message = (
                 "The Albelli page JPGs are saved in the pages folder at the selected book size. "
                 "Upload them in order to the Albelli online editor, choose the same size, select "
                 "your cover and binding, and review the editor preview before ordering."
-            )
-        elif self.blurb_spine_width.text().strip():
-            message = (
-                "The themed pages, covers and Blurb interior and wrap-cover PDFs are saved in this folder. "
-                "Confirm the supplied spine width matches Blurb's cover calculator, and review the vendor's "
-                "crop preview before ordering."
-            )
-        else:
-            message = (
-                "The themed pages, covers and Blurb interior PDF are saved in this folder. "
-                "For a Blurb wrap cover, use its cover calculator for the exported page count, "
-                "then export again with the exact spine width to a new empty folder. "
-                "Review the vendor's crop preview before ordering."
             )
         self._present_result(ResultDialog(
             self, True, "Your print album is ready!",

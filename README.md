@@ -97,7 +97,7 @@ python album_gui.py
 # Give the site another look (see "Templates" below):
 python generate_site.py -i /path/to/your/photos -o site --template journal
 
-# Export favourites as print pages and a Blurb PDF interior:
+# Export favourites as print pages and a Fotofabriek PDF interior and cover:
 python -m albummaker album -i /path/to/your/photos -o print-album --template journal
 
 # Which version is this? (works with every script):
@@ -224,11 +224,11 @@ and lists the lowest ones in `EXPORT-INFO.txt`; photos below 200 DPI also get a
 warning when the export finishes. `--min-dpi N` changes that limit (0 turns the
 warning off). `--cover-only` creates only the cover files for the same album,
 sized for the page count of the full export, which suits a cover redo (for example
-once the Blurb spine width is known). Images are written as plain RGB, as the
+once the page count is final). Images are written as plain RGB, as the
 supported uploaders expect.
 
 The supported workflows are the Albelli and smartphoto online editors (sized
-JPG pages), Blurb's print-ready PDF service, Fotofabriek's PDF uploader, and
+JPG pages), Fotofabriek's PDF uploader, and
 CEWE-dimensioned PDFs. In the desktop app, choose the print provider and then a
 format offered by that provider.
 
@@ -236,9 +236,15 @@ Albelli's dropdown includes small (10×10 softcover and 13×10 cm hardcover),
 medium (20×15, 15×20 and 14×14 cm), large (28×21, 21×28 and 21×21 cm), and XL
 (39×29, 27×36 and 30×30 cm) books. Hardcover is offered for every size except
 small square, and softcover (up to 60 pages instead of 160) for small square
-and the medium and large sizes except medium portrait. smartphoto's landscape choices include M hardcover
-(19×13.6 cm), softcover or spiral (18×13 cm); L hardcover (29.2×21 cm),
-softcover or spiral (28.3×20.3 cm); and XL hardcover (38.95×28.1 cm). These
+and the medium and large sizes except medium portrait. Layflat ("platliggend")
+is offered for the large and XL sizes and for medium square (up to 60 pages).
+smartphoto's choices include M landscape hardcover (19×13.6 cm), softcover or
+spiral (18×13 cm); L landscape hardcover (29.2×21 cm), softcover or spiral
+(28.3×20.3 cm); L portrait hardcover (22×28.1 cm), softcover or spiral
+(21×27.5 cm); L square hardcover (21×21.3 cm), softcover or spiral
+(20.5×20.5 cm); XL landscape hardcover (38.95×28.1 cm); and XL square hardcover
+(27.6×28.1 cm). These are the book sizes smartphoto prints; its inner pages may
+be slightly smaller, so the editor can scale the uploaded JPGs a little. These
 JPG workflows match the selected format's page dimensions, but do not make a
 provider-ready PDF or wrap-cover file. Upload the numbered JPGs from `pages/`
 to the provider's online editor in order, choose the same book format there,
@@ -248,12 +254,10 @@ ordering; available options and page limits can vary by product.
 Fotofabriek offers hardcover, softcover and layflat (vlakliggend) formats. Hardcover sizes include A4,
 A5 and A6 landscape, 29×35 cm portrait and 35×29 cm landscape, plus 15×15,
 21×21 and 30×30 cm square. Softcover sizes include A4/A5 portrait and landscape,
-A6 landscape, and 15×15, 21×21 and 30×30 cm square. Layflat sizes are A4 and A5
-portrait and landscape, 35×29 cm landscape, and 15×15, 21×21 and 30×30 cm square
-(24–140 pages). Layflat books start on a left page, so the interior PDF gets a
-blank first and last page. The A4 landscape and A5 portrait layflat sizes are
-confirmed against the uploader; the other layflat cover sizes are derived from
-them, so check the cover size shown in the uploader before ordering.
+A6 landscape, and 15×15, 21×21 and 30×30 cm square. Layflat sizes are A4 and A5 portrait and landscape, 35×29 cm landscape, and
+15×15, 21×21 and 30×30 cm square (24–140 pages), with the cover sizes read from
+the uploader. Layflat books start on a
+left page, so the interior PDF gets a blank first and last page.
 
 The dropdown includes CEWE base templates from its 2020 v0.1.24 generator with
 complete size, cover and spine data: Compact landscape (hardcover and
@@ -263,9 +267,10 @@ landscape hardcover.
 `cewe-interior.pdf` and `cewe-cover.pdf` use the archived CEWE template
 dimensions and page-specific spine widths. The older generator's page tables
 limit these exports to 74–178 pages, depending on format; this is lower than
-the current catalog's advertised 202-page maximum. The 15×15 cm square and Kids
-formats are not included because the inspected generator has no matching
-templates. CEWE direct PDF upload/import is not verified, so confirm that the
+the current catalog's advertised 202-page maximum. There is no 15×15 cm square:
+CEWE Fotoshow 8.01.03 has no such photobook, although some CEWE web pages still
+list a Compact vierkant. The Kids format is not included because the inspected
+generator has no matching template. CEWE direct PDF upload/import is not verified, so confirm that the
 current CEWE software accepts these PDFs before ordering. Paper and finish
 variants with different CEWE template profiles are not separate dropdown
 options; choosing one of those variants may require a different spine width.
@@ -275,16 +280,6 @@ The output contains:
 * `pages/`: high-resolution JPG page images at 300 DPI. Albelli and smartphoto
   pages match the selected book size; Fotofabriek and CEWE pages match the
   selected template's page size.
-* `blurb-interior.pdf`: single-page PDF interior pages for Blurb Standard
-  Landscape 10×8-inch softcover, with the verified 693×594 pt page size
-  including bleed. If needed, lined notes pages bring the interior to Blurb's
-  20-page minimum. Blurb requires a separate wrap-cover PDF, and its spine
-  width varies with the final page count. The first export reports the page
-  count; use Blurb's cover calculator for that count, then export to a new
-  empty folder with `--blurb-spine-width-pt WIDTH --cover-only` to generate just
-  `blurb-cover.pdf` in seconds (the interior is planned to confirm the page
-  count, not drawn again; without `--cover-only` the whole album is redrawn).
-  Do not guess the spine width.
 * `fotofabriek-interior.pdf` and `fotofabriek-cover.pdf`: Fotofabriek hardcover
   or softcover PDF-uploader files in the selected format. The interior size includes its
   3 mm bleed; the cover includes the uploader's bleed and, for hardcovers, hinge
@@ -304,18 +299,9 @@ The output contains:
   choose the book cover and binding in the provider's editor.
 * `covers/front.jpg`, `covers/back.jpg` and `EXPORT-INFO.txt`.
 
-For example:
-
-```bash
-python -m albummaker album -i "/path/to/your/photos" -o print-album-blurb \
-  --template scrapbook --blurb-spine-width-pt 9
-```
-
-The width above is only an example: enter the exact point value returned by
-Blurb's cover calculator for the exported page count. The official vendor
-guidance is available from [smartphoto photobooks](https://www.smartphoto.be/nl/fotoboeken),
-[Albelli book sizes](https://www.albelli.nl/fotoboek-formaten) and
-[Blurb PDF help](https://support.blurb.com/). To export a Fotofabriek hardcover
+The official vendor
+guidance is available from [smartphoto photobooks](https://www.smartphoto.be/nl/fotoboeken) and
+[Albelli book sizes](https://www.albelli.nl/fotoboek-formaten). To export a Fotofabriek hardcover
 in A4 portrait, for example, use:
 
 ```bash

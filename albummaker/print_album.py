@@ -47,9 +47,6 @@ from .util import setup_console_output
 from .versatiles import VersaTilesRenderer, map_aspect
 
 DPI = 300
-BLURB_PAGE_POINTS = (693, 594)
-BLURB_TRIM_POINTS = (684, 576)
-BLURB_BLEED_POINTS = 9
 PAGE_IMAGE_INCHES = (10, 8)
 ALBUMMAKER_URL = "https://pajotsetrapper.github.io/AlbumMaker/"
 SPINE_TEXT_MIN_MM = 4.0    # narrower spines get no text: it would be too small to read
@@ -1195,43 +1192,6 @@ def _draw_spine(cover: Image.Image, x: int, y: int, spine_px: int, length_px: in
     return True
 
 
-def _draw_blurb_wrap(path: Path, spine_pt: float, front_item: Optional[MediaItem],
-                     back_item: Optional[MediaItem], title: str,
-                     subtitle: str, style: PrintStyle, dpi: int,
-                     year: str = "", map_days: Optional[list[DayGroup]] = None,
-                     renderer: Optional[VersaTilesRenderer] = None) -> None:
-    if not math.isfinite(spine_pt) or spine_pt <= 0:
-        raise ValueError("--blurb-spine-width-pt must be a positive number.")
-    trim_w, trim_h = BLURB_TRIM_POINTS
-    wrap_w = trim_w * 2 + spine_pt + BLURB_BLEED_POINTS * 2
-    wrap_h = trim_h + BLURB_BLEED_POINTS * 2
-    size = _page_dimensions(dpi, (wrap_w, wrap_h))
-    cover = Image.new("RGB", size, style.paper)
-    draw = ImageDraw.Draw(cover)
-    bleed = round(BLURB_BLEED_POINTS / 72 * dpi)
-    trim_pixels_w = round(trim_w / 72 * dpi)
-    trim_pixels_h = round(trim_h / 72 * dpi)
-    spine_pixels = round(spine_pt / 72 * dpi)
-    back = _cover_canvas((trim_pixels_w, trim_pixels_h), back_item, title, subtitle,
-                         style, False, dpi=dpi, map_days=map_days, renderer=renderer)
-    front = _cover_canvas((trim_pixels_w, trim_pixels_h), front_item, title, subtitle,
-                          style, True, dpi=dpi)
-    cover.paste(back, (bleed, bleed))
-    front_x = bleed + trim_pixels_w + spine_pixels
-    cover.paste(front, (front_x, bleed))
-    draw.rectangle((bleed + trim_pixels_w, bleed, front_x, bleed + trim_pixels_h),
-                   fill=style.paper)
-    _draw_spine(cover, bleed + trim_pixels_w, bleed, spine_pixels, trim_pixels_h,
-                title, year, style, dpi)
-    cover_path = path.with_suffix(".jpg")
-    _save_jpeg(cover, cover_path, dpi)
-    _write_image_pdf(path, [(cover_path, (wrap_w, wrap_h))], title)
-    cover_path.unlink()
-    back.close()
-    front.close()
-    cover.close()
-
-
 def _draw_cover_wrap(path: Path, profile: AlbumFormat, spine_mm: float,
                      front_item: Optional[MediaItem], back_item: Optional[MediaItem],
                      title: str, subtitle: str, style: PrintStyle, dpi: int,
@@ -1713,7 +1673,6 @@ def export_album(args) -> tuple[int, int]:
     input_dir = args.input.resolve()
     output_dir = args.output.resolve()
     default_formats = {
-        "blurb": "10x8-landscape",
         "fotofabriek": "a4-portrait",
         "cewe": "large-portrait-hardcover",
         "albelli": "large-landscape",
@@ -1721,15 +1680,7 @@ def export_album(args) -> tuple[int, int]:
     }
     format_key = args.album_format or default_formats[args.provider]
     profile = album_format(args.provider, format_key)
-    if args.provider != "blurb" and args.blurb_spine_width_pt is not None:
-        raise ValueError("--blurb-spine-width-pt can only be used with --provider blurb.")
-    if args.blurb_spine_width_pt is not None and (
-        not math.isfinite(args.blurb_spine_width_pt) or args.blurb_spine_width_pt <= 0
-    ):
-        raise ValueError("--blurb-spine-width-pt must be a positive number.")
     cover_only = bool(getattr(args, "cover_only", False))
-    if cover_only and args.provider == "blurb" and args.blurb_spine_width_pt is None:
-        raise ValueError("--cover-only for Blurb needs --blurb-spine-width-pt WIDTH.")
     if not input_dir.is_dir():
         raise ValueError(f"Input folder not found: {input_dir}")
     if output_dir == input_dir or input_dir in output_dir.parents:
@@ -1780,30 +1731,18 @@ def export_album(args) -> tuple[int, int]:
             pages_dir.mkdir()
         covers_dir.mkdir()
         title, subtitle = trip_title(content), trip_subtitle(content)
-        if profile.page_points is not None:
-            pdf_points = profile.page_points
-        elif profile.page_mm is not None:
-            pdf_points = tuple(value * 72 / 25.4 for value in profile.page_mm)
-        else:
-            raise ValueError(f"{profile.label} has no interior page dimensions.")
-        pdf_size = _page_dimensions(args.dpi, pdf_points)
         if profile.page_mm is None:
-            image_size = _page_dimensions(
-                args.dpi, (PAGE_IMAGE_INCHES[0] * 72, PAGE_IMAGE_INCHES[1] * 72)
-            )
-            image_geometry = _page_geometry(image_size, args.dpi, 0, 0)
-            pdf_geometry = _page_geometry(
-                pdf_size, args.dpi, round(BLURB_BLEED_POINTS / 72 * args.dpi), 0
-            )
-        else:
-            bleed_mm = max(profile.interior_bleed_mm)
-            safe_mm = TEXT_SAFE_MM
-            if not profile.pdf_output:
-                safe_mm = min(safe_mm, min(profile.page_mm) * 0.08)
-            image_geometry = pdf_geometry = _page_geometry(
-                pdf_size, args.dpi, _mm_to_px(bleed_mm, args.dpi),
-                _mm_to_px(safe_mm + bleed_mm, args.dpi),
-            )
+            raise ValueError(f"{profile.label} has no interior page dimensions.")
+        pdf_points = tuple(value * 72 / 25.4 for value in profile.page_mm)
+        pdf_size = _page_dimensions(args.dpi, pdf_points)
+        bleed_mm = max(profile.interior_bleed_mm)
+        safe_mm = TEXT_SAFE_MM
+        if not profile.pdf_output:
+            safe_mm = min(safe_mm, min(profile.page_mm) * 0.08)
+        image_geometry = pdf_geometry = _page_geometry(
+            pdf_size, args.dpi, _mm_to_px(bleed_mm, args.dpi),
+            _mm_to_px(safe_mm + bleed_mm, args.dpi),
+        )
 
         # Decide every page first (cheap, no drawing), so limits are checked before
         # any slow work and each page is drawn exactly once.
@@ -1882,21 +1821,11 @@ def export_album(args) -> tuple[int, int]:
         service_prefix = args.provider
         provider_label = dict(PROVIDERS)[args.provider]
         interior_pdf = output_dir / f"{service_prefix}-interior.pdf"
-        bleed_pt = (BLURB_BLEED_POINTS if profile.page_mm is None
-                    else max(profile.interior_bleed_mm) * 72 / 25.4)
+        bleed_pt = max(profile.interior_bleed_mm) * 72 / 25.4
         if not cover_only and profile.pdf_output:
             _write_image_pdf(interior_pdf, interior_pdf_pages, title, bleed_pt)
         spine_text_mm = None
-        if args.provider == "blurb" and args.blurb_spine_width_pt is not None:
-            if not math.isfinite(args.blurb_spine_width_pt) or args.blurb_spine_width_pt <= 0:
-                raise ValueError("--blurb-spine-width-pt must be a positive number.")
-            wrap_path = output_dir / "blurb-cover.pdf"
-            spine_text_mm = args.blurb_spine_width_pt * 25.4 / 72
-            with VersaTilesRenderer() as wrap_renderer:
-                _draw_blurb_wrap(wrap_path, args.blurb_spine_width_pt, trip_cover, back_cover,
-                                 title, subtitle, style, args.dpi, year, selected_days,
-                                 wrap_renderer)
-        elif args.provider in ("fotofabriek", "cewe"):
+        if args.provider in ("fotofabriek", "cewe"):
             spine_mm = (
                 fotofabriek_profile_spine_width_mm(profile, book_pages)
                 if args.provider == "fotofabriek"
@@ -1968,20 +1897,7 @@ def export_album(args) -> tuple[int, int]:
                     "CEWE/Fotofabriek page size."
                 )
             notes.extend(_resolution_notes(resolution, min_dpi))
-        if args.provider == "blurb" and args.blurb_spine_width_pt is None:
-            notes.extend([
-                "",
-                "Blurb's cover spine width changes with the final page count. Get the exact spine width",
-                "from Blurb's cover calculator for this page count, then rerun with",
-                "  --blurb-spine-width-pt WIDTH",
-                "to create blurb-cover.pdf. Do not upload a cover with a guessed spine width.",
-            ])
-        elif args.provider == "blurb":
-            notes.extend([
-                f"blurb-cover.pdf was generated using a spine width of {args.blurb_spine_width_pt:g} pt.",
-                "Confirm this exact value matches the Blurb cover calculator for the page count above.",
-            ])
-        elif args.provider == "fotofabriek":
+        if args.provider == "fotofabriek":
             spine_mm = fotofabriek_profile_spine_width_mm(profile, page_count)
             notes.extend([
                 ("Fotofabriek PDF uploader: upload fotofabriek-cover.pdf with the interior you "
@@ -2025,7 +1941,6 @@ def export_album(args) -> tuple[int, int]:
             "",
             "smartphoto photobooks: https://www.smartphoto.be/nl/fotoboeken",
             "Albelli photo book sizes: https://www.albelli.nl/fotoboek-formaten",
-            "Blurb PDF guidance: https://support.blurb.com/",
             "Fotofabriek PDF uploader: https://www.fotofabriek.nl/faq/bestellen-via-pdf-uploader/",
             "CEWE photobook formats: https://www.cewe.be/nl/cewe-fotoboeken/",
         ])
@@ -2052,12 +1967,10 @@ def build_parser() -> argparse.ArgumentParser:
     add_content_arg(parser)
     parser.add_argument("--template", type=template_arg, default="cinema",
                         help=f"Print design theme ({', '.join(template_names())}; default: cinema).")
-    parser.add_argument("--provider", choices=tuple(key for key, _ in PROVIDERS), default="blurb",
-                        help="Print provider (default: blurb).")
+    parser.add_argument("--provider", choices=tuple(key for key, _ in PROVIDERS), default="fotofabriek",
+                        help="Print provider (default: fotofabriek).")
     parser.add_argument("--album-format", default=None,
                         help="Service-specific book size (defaults to that provider's recommended format).")
-    parser.add_argument("--blurb-spine-width-pt", type=float, default=None,
-                        help="Exact spine width from Blurb's cover calculator for this exported page count.")
     parser.add_argument("--dpi", type=int, default=DPI, help="Raster output resolution (default: 300 DPI).")
     parser.add_argument("--tz-offset", type=float, default=None, help="Fixed UTC offset for video timestamps.")
     add_timezone_arg(parser)
@@ -2066,7 +1979,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cover-only", action="store_true",
                         help="Only create the cover files. The interior is planned (not drawn) "
                              "to learn the page count, so this is quick: use it to redo a cover "
-                             "after the page count or Blurb spine width is known.")
+                             "after the page count is known.")
     parser.add_argument("--min-dpi", type=int, default=200,
                         help="Warn about photos printed below this effective resolution "
                              "(default 200 DPI; 0 turns the warning off).")

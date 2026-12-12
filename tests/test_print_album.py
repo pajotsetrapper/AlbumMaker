@@ -10,7 +10,6 @@ from PIL import Image, ImageColor, ImageDraw
 
 from albummaker.model import DayGroup
 from albummaker.print_album import (
-    BLURB_PAGE_POINTS,
     _SRGB_ICC,
     STYLES,
     _caption,
@@ -31,6 +30,7 @@ from albummaker.print_album import (
     export_album,
 )
 from albummaker.print_formats import (
+    AlbumFormat,
     album_format,
     cewe_spine_width_mm,
     formats_for_provider,
@@ -73,7 +73,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
 
         self.assertEqual(collage_batches[0], ["first.jpg", "second.jpg"])
 
-    def test_export_contains_favourites_pages_maps_covers_and_exact_blurb_geometry(self):
+    def test_export_contains_favourites_pages_maps_covers_and_exact_fotofabriek_geometry(self):
         root = self.make_tmp()
         photos = root / "trip"
         make_jpeg(photos / "first.jpg", "2024:05:01 09:00:00", (50.0, 4.0))
@@ -99,7 +99,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         args = build_parser().parse_args([
             "-i", str(photos), "-o", str(output), "--template", "journal",
             "--no-date-check", "--no-gpx", "--no-places", "--dpi", "150",
-            "--blurb-spine-width-pt", "4",
+            "--provider", "fotofabriek", "--album-format", "a4-landscape",
         ])
 
         with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class:
@@ -110,16 +110,16 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             favourite_count, page_count = export_album(args)
 
         self.assertEqual(favourite_count, 2)
-        self.assertEqual(page_count, 20)
+        self.assertEqual(page_count, 24)
         self.assertEqual(page_count % 2, 0)
         self.assertGreater(renderer.render.call_count, 0)
         with Image.open(output / "pages" / "page-001.jpg") as page:
-            self.assertEqual(page.size, (1500, 1200))
+            self.assertAlmostEqual(page.width / page.height, 303 / 216, delta=0.002)
             self.assertEqual(page.info["dpi"], (150, 150))
             self.assertTrue(page.info.get("icc_profile"))
             theme_pixel = page.getpixel((0, 0))
             self.assertLess(max(abs(a - b) for a, b in zip(theme_pixel, (244, 240, 231))), 10)
-            map_pixel = page.getpixel((750, 800))
+            map_pixel = page.getpixel((page.width // 2, page.height * 2 // 3))
             self.assertLess(max(abs(a - b) for a, b in zip(map_pixel, (39, 90, 120))), 25)
         photo_visible = False
         for path in sorted((output / "pages").glob("page-*.jpg")):
@@ -133,16 +133,17 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
                     photo_visible = True
                     break
         self.assertTrue(photo_visible)
-        interior = (output / "blurb-interior.pdf").read_bytes()
+        interior = (output / "fotofabriek-interior.pdf").read_bytes()
         self.assertIn(f"/Count {page_count}".encode("ascii"), interior)
-        self.assertIn(b"/MediaBox [0 0 693 594]", interior)
-        cover = (output / "blurb-cover.pdf").read_bytes()
-        self.assertIn(b"/MediaBox [0 0 1390 594]", cover)
+        self.assertIn(b"/MediaBox [0 0 858.898 612.283]", interior)
+        cover = (output / "fotofabriek-cover.pdf").read_bytes()
+        cover_box = re.search(rb"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]", cover)
+        self.assertAlmostEqual(float(cover_box.group(1)), 646 * 72 / 25.4, places=2)
         self.assertTrue((output / "covers" / "front.jpg").is_file())
         self.assertTrue((output / "covers" / "back.jpg").is_file())
         export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
         self.assertIn("journal", export_info)
-        self.assertIn("Lined notes pages added to meet Blurb's page-count rules: 16", export_info)
+        self.assertIn("Lined notes pages added to meet Fotofabriek's page-count rules: 20", export_info)
         self.assertIn("© OpenStreetMap contributors", export_info)
         self.assertFalse(any(path.name.startswith(".pdf-page-") for path in (output / "pages").iterdir()))
 
@@ -177,7 +178,6 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertAlmostEqual(float(cover_box.group(1)), 477 * 72 / 25.4, places=2)
         self.assertAlmostEqual(float(cover_box.group(2)), 342 * 72 / 25.4, places=2)
         self.assertTrue((output / "fotofabriek-cover.jpg").is_file())
-        self.assertFalse((output / "blurb-interior.pdf").exists())
         export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
         self.assertIn("Hardcover A4 staand; 24 pages; standard spine width 6 mm", export_info)
         self.assertIn("Fotofabriek PDF uploader", export_info)
@@ -799,6 +799,15 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(landscape.page_mm, (303, 216))      # uploader: interior incl. bleed
         self.assertEqual(landscape.cover_mm, (653, 253))     # uploader: cover incl. bleed
         self.assertEqual((landscape.min_pages, landscape.max_pages), (24, 140))
+        for key, page, cover in (("a4-portrait-layflat", (216, 303), (484, 342)),
+                                 ("a5-landscape-layflat", (216, 154), (477, 193)),
+                                 ("30x30-square-layflat", (306, 306), (661, 343)),
+                                 ("15x15-square-layflat", (154, 154), (351, 193)),
+                                 ("35x29-landscape-layflat", (356, 296), (765, 335)),
+                                 ("a5-portrait-layflat", (154, 216), (361, 255)),
+                                 ("21x21-square-layflat", (216, 216), (483, 254))):
+            profile = album_format("fotofabriek", key)     # read from the uploader
+            self.assertEqual((profile.page_mm, profile.cover_mm), (page, cover))
         self.assertTrue(landscape.first_page_left)
         self.assertEqual(landscape.cover_type, "layflat")
         for pages, spine in ((24, 10), (28, 10), (30, 12), (52, 14), (54, 17),
@@ -864,7 +873,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             30,
         )
         self.assertEqual(
-            _minimum_supported_page_count(album_format("blurb", "10x8-landscape"), 21),
+            _minimum_supported_page_count(AlbumFormat("test", "Test", min_pages=20), 21),
             22,
         )
 
@@ -892,6 +901,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             [(profile.key, profile.page_mm) for profile in albelli],
             [
                 ("large-landscape", (280, 210)),
+                ("large-landscape-layflat", (280, 210)),
                 ("large-landscape-softcover", (280, 210)),
                 ("small-square", (100, 100)),
                 ("small-landscape", (130, 100)),
@@ -899,14 +909,19 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
                 ("medium-landscape-softcover", (200, 150)),
                 ("medium-portrait", (150, 200)),
                 ("medium-square", (140, 140)),
+                ("medium-square-layflat", (140, 140)),
                 ("medium-square-softcover", (140, 140)),
                 ("large-portrait", (210, 280)),
+                ("large-portrait-layflat", (210, 280)),
                 ("large-portrait-softcover", (210, 280)),
                 ("large-square", (210, 210)),
+                ("large-square-layflat", (210, 210)),
                 ("large-square-softcover", (210, 210)),
                 ("xl-landscape", (390, 290)),
+                ("xl-landscape-layflat", (390, 290)),
                 ("xl-portrait", (270, 360)),
                 ("xl-square", (300, 300)),
+                ("xl-square-layflat", (300, 300)),
             ],
         )
         smartphoto = formats_for_provider("smartphoto")
@@ -916,17 +931,25 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
                 ("l-hardcover-landscape", (292, 210)),
                 ("l-softcover-landscape", (283, 203)),
                 ("l-spiral-landscape", (283, 203)),
+                ("l-hardcover-portrait", (220, 281)),
+                ("l-softcover-portrait", (210, 275)),
+                ("l-spiral-portrait", (210, 275)),
+                ("l-hardcover-square", (210, 213)),
+                ("l-softcover-square", (205, 205)),
+                ("l-spiral-square", (205, 205)),
                 ("m-hardcover-landscape", (190, 136)),
                 ("m-softcover-landscape", (180, 130)),
                 ("m-spiral-landscape", (180, 130)),
                 ("xl-hardcover-landscape", (389.5, 281)),
+                ("xl-hardcover-square", (276, 281)),
             ],
         )
         for profile in (*albelli, *smartphoto):
             self.assertFalse(profile.pdf_output)
         self.assertEqual(
             [(profile.min_pages, profile.max_pages) for profile in albelli],
-            [(24, 60 if profile.cover_type == "softcover" else 160)
+            [(24, 60 if profile.cover_type == "softcover"
+                  or profile.key == "medium-square-layflat" else 160)
              for profile in albelli],
         )
         self.assertEqual(
@@ -1039,9 +1062,6 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(tokens, re.findall(r"TOKEN\d{4}X", " ".join(drawn_text)))
         self.assertFalse(any(text.startswith("PAGE ") for text in drawn_text))
         canvas.close()
-
-    def test_blurb_page_size_is_the_verified_standard_landscape_size(self):
-        self.assertEqual(BLURB_PAGE_POINTS, (693, 594))
 
     def test_map_view_centers_and_fits_route_points(self):
         lon, lat, zoom = _map_view([(50.8, 4.3), (51.0, 4.5)], 800, 600)

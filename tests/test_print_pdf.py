@@ -226,25 +226,6 @@ class ExportTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(box(cover_dir / "fotofabriek-cover.pdf"),
                          box(root / "full" / "fotofabriek-cover.pdf"))
 
-    def test_blurb_cover_only_needs_a_spine_width(self):
-        root, photos = self.trip()
-        args = build_parser().parse_args([
-            "-i", str(photos), "-o", str(root / "blurb"), "--no-date-check", "--no-gpx",
-            "--no-places", "--dpi", "60", "--provider", "blurb", "--cover-only",
-        ])
-        with self.assertRaisesRegex(ValueError, "spine"):
-            export_album(args)
-        self.assertFalse((root / "blurb").exists())
-
-        args = build_parser().parse_args([
-            "-i", str(photos), "-o", str(root / "blurb2"), "--no-date-check", "--no-gpx",
-            "--no-places", "--dpi", "60", "--provider", "blurb", "--cover-only",
-            "--blurb-spine-width-pt", "9",
-        ])
-        self.export(args)
-        self.assertTrue((root / "blurb2" / "blurb-cover.pdf").is_file())
-        self.assertFalse((root / "blurb2" / "blurb-interior.pdf").exists())
-
 
 if __name__ == "__main__":
     unittest.main()

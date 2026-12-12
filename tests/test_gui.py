@@ -254,6 +254,13 @@ class GuiSettingsTests(unittest.TestCase):
         settings["library"]["album_format"] = "a4-portrait"
         self.assertEqual(validate_settings(settings)["library"]["album_provider"], "fotofabriek")
 
+    def test_settings_saved_with_the_removed_blurb_service_fall_back_to_the_default(self):
+        settings = default_settings()
+        settings["library"].update({"album_provider": "blurb", "album_format": "10x8-landscape"})
+        library = validate_settings(settings)["library"]
+        self.assertEqual((library["album_provider"], library["album_format"]),
+                         ("fotofabriek", "a4-portrait"))
+
     def test_panorama_spread_setting_defaults_to_some_and_must_be_a_known_level(self):
         settings = default_settings()
         self.assertEqual(settings["library"]["album_spreads"], "some")
@@ -483,7 +490,7 @@ class GuiCommandTests(unittest.TestCase):
         self.settings["library"]["template"] = "journal"
         self.settings["build"].update({"no_dedupe": True, "no_gpx": True})
         output = str(self.root / "Print album")
-        command = print_album_command("python", self.trip, output, self.settings, "Europe/Brussels", "9")
+        command = print_album_command("python", self.trip, output, self.settings, "Europe/Brussels")
 
         from albummaker.print_album import build_parser
         args = build_parser().parse_args(command[command.index("album") + 1:])
@@ -491,7 +498,6 @@ class GuiCommandTests(unittest.TestCase):
         self.assertEqual(args.output, Path(output))
         self.assertEqual(args.template, "journal")
         self.assertEqual(args.timezone, "Europe/Brussels")
-        self.assertEqual(args.blurb_spine_width_pt, 9.0)
         self.assertEqual(args.date_range[0].strftime("%Y-%m-%d"), "2024-05-01")
         self.assertIn("--no-dedupe", command)
         self.assertIn("--no-gpx", command)
@@ -527,7 +533,6 @@ class GuiCommandTests(unittest.TestCase):
         args = build_parser().parse_args(command[command.index("album") + 1:])
         self.assertEqual(args.provider, "fotofabriek")
         self.assertEqual(args.album_format, "a5-landscape")
-        self.assertIsNone(args.blurb_spine_width_pt)
 
     def test_print_album_command_passes_the_panorama_spread_choice(self):
         from albummaker.print_album import build_parser
@@ -546,11 +551,6 @@ class GuiCommandTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "either the trip's time zone"):
             print_album_command("python", self.trip, str(self.root / "out"), self.settings,
                                 "Europe/Brussels")
-
-    def test_print_album_command_rejects_invalid_blurb_spine_width(self):
-        with self.assertRaisesRegex(ValueError, "positive number"):
-            print_album_command("python", self.trip, str(self.root / "out"), self.settings,
-                                spine_width="-1")
 
     def test_date_range_appends_to_per_trip_timezone(self):
         timezone_library = write_library_file(
@@ -873,7 +873,7 @@ class MainWindowTests(unittest.TestCase):
                         labels.add(item.widget().text())
         labels |= {"Refresh offline assets", "Hide activity", "Stop server", "Stop task",
                    "Create static site", "Export print album", "Save album to", "Print service",
-                   "Album format", "Blurb spine width (pt)",
+                   "Album format",
                    "Open trip site", "Open editing link (private)"}
         labels |= {window.options_tabs.tabText(i) for i in range(window.options_tabs.count())}
         missing = sorted(label for label in labels
@@ -989,7 +989,7 @@ class MainWindowTests(unittest.TestCase):
                     missing.append(f"QLineEdit {widget.placeholderText()}")
         self.assertEqual(missing, [])
 
-    def test_print_album_workflow_requires_one_trip_and_shows_spine_input(self):
+    def test_print_album_workflow_requires_one_trip(self):
         window = self.make_window()
         with tempfile.TemporaryDirectory() as tmp:
             window._add_trip_item(tmp)
@@ -1000,12 +1000,10 @@ class MainWindowTests(unittest.TestCase):
             window.trip_table.selectRow(0)
             self.assertTrue(window.run_button.isEnabled())
             self.assertFalse(window.output_row.isHidden())
-            self.assertFalse(window.blurb_row.isHidden())
             self.assertEqual(window.output_label.text(), "Save album to")
-            self.assertEqual(window.blurb_spine_width.placeholderText(),
-                             "Optional; use Blurb's cover calculator")
             self.assertFalse(window.album_format_row.isHidden())
-            self.assertFalse(window.blurb_row.isHidden())
+            self.assertEqual(window.album_provider_combo.currentData(), "fotofabriek")
+            self.assertEqual(window.album_provider_combo.findData("blurb"), -1)
             window.album_provider_combo.setCurrentIndex(
                 window.album_provider_combo.findData("fotofabriek")
             )
@@ -1013,7 +1011,6 @@ class MainWindowTests(unittest.TestCase):
                 window.album_format_combo.count(), len(formats_for_provider("fotofabriek"))
             )
             self.assertEqual(window.album_format_combo.currentData(), "a4-portrait")
-            self.assertTrue(window.blurb_row.isHidden())
             window.album_format_combo.setCurrentIndex(
                 window.album_format_combo.findData("30x30-square")
             )
