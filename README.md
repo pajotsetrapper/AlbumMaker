@@ -182,6 +182,22 @@ one per 30 photos for `few`, one per 15 for `some` and one per 8 for `many`, spr
 out over the album; `off` (or `--no-spreads`) keeps every photo on a single page. The
 desktop app has the same choice under "Panoramas across two pages".
 
+**Layout hints.** In the live editor every favorite has two more toggles, "Full
+page" and "Spread" (under its star; keys `P` and `D` in the viewer). A photo has
+at most one. "Full page" prints the photo alone on a page, inside the normal
+margins. "Spread" prints it alone across a double page, whatever its shape and
+whatever the panorama setting says (`off` only stops the program from choosing
+double pages itself, and a hint does not use up the cap above). Photos are never
+cropped, so a photo that is not wide leaves wide margins on a double page, and the
+fold runs through it; `EXPORT-INFO.txt` lists such photos, and the usual DPI check
+covers them. A double page always starts on a left page: if the pages before it
+would put it on a right page, the planner first tries other groupings of the
+earlier photos, and only then adds one blank lined page (the export reports it).
+Neither hint puts a photo on a story page. A hint only counts while the photo is a
+visible favorite, never shows up on a static site, and is stored as `"layout":
+"full"` or `"layout": "spread"` in the content file. The chips next to the
+Favorites filter show how many photos carry each hint and filter the day page.
+
 Story pages are planned by scoring three arrangements and keeping the best: the
 route map beside the text, the map in a band at the bottom (the text then gets the
 full width, which suits long stories), or no map. A day without GPS data gets no
@@ -467,7 +483,8 @@ Saved in plain JSON next to your photos (or wherever `-c` points), and never los
     "2025-05-14": { "title": "Lake Lucerne", "description": "…", "cover": "day1/IMG_0002.jpg" }
   },
   "photos": {
-    "day1/IMG_0002.jpg": { "caption": "Sunrise over the lake", "favorite": true, "hidden": false }
+    "day1/IMG_0002.jpg": { "caption": "Sunrise over the lake", "favorite": true, "hidden": false },
+    "day1/IMG_0007.jpg": { "favorite": true, "layout": "spread" }
   }
 }
 ```

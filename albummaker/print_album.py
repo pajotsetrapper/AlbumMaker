@@ -1314,6 +1314,7 @@ class PagePlan:
     note: str = ""
     spread: Optional[SpreadPlan] = None          # shared by the two pages of a spread
     half: int = 0                                # 0 = left page, 1 = right page
+    filler: bool = False                         # a lined page added so a requested double page starts left
 
 
 def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeometry,
@@ -1323,7 +1324,8 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
     """Plan a run of photo pages. ``next_page`` is the number of the first page
     (page 1 is a right page, so even numbers are left pages). With ``end_left``
     the run prefers to end so the next page, a story page, is a left page.
-    ``hints`` maps a photo's path to its layout hint; "full" gets a page of its own."""
+    ``hints`` maps a photo's path to its layout hint: "full" gets a page of its own,
+    "spread" a double page of its own (whatever the setting for panoramas)."""
     if not entries:
         return []
     width, height = geometry.photo_area_size
@@ -1333,11 +1335,16 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
     solo = [bool(hints) and hints.get(item.rel) == "full" for item, _ in entries]
     if not any(solo):
         solo = None   # no hints: the plan is exactly what it was before hints existed
+    span = [bool(hints) and hints.get(item.rel) == "spread" for item, _ in entries]
+    if not any(span):
+        span = None
     spread_area = geometry.spread_area_size
     level = _spread_level(spreads)
+    # a double-page hint works even when the setting for panoramas is "never": the area is
+    # needed, the planner just may not pick any double pages itself (max_spreads is 0 then)
     spec = (SpreadSpec(spread_area[0], spread_area[1], geometry.spread_fold_x,
-                       geometry.gutter, SPREAD_LEVELS[level][0])
-            if level != "off" else None)
+                       geometry.gutter, SPREAD_LEVELS[level][0] if level != "off" else 0.0)
+            if level != "off" or span is not None else None)
     fold_edge = (geometry.spread_fold_x, geometry.gutter)
 
     def placements_for(position, size, boxes):
@@ -1356,17 +1363,23 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
         ratios, width, height, geometry.gap, min_area, _MAX_PHOTOS_PER_PAGE, spec,
         start_left=next_page % 2 == 0,
         end_left_bonus=END_LEFT_BONUS if end_left else 0.0,
-        extra_pages=extra_pages, max_spreads=max_spreads, strips=strips, solo=solo,
+        extra_pages=extra_pages, max_spreads=0 if level == "off" else max_spreads,
+        strips=strips, solo=solo, span=span,
     )
     pages: list[PagePlan] = []
     position = 0
     for unit in units:
         size = unit.size
+        if unit.filler:
+            pages.append(PagePlan("lined", filler=True))
+            continue
         if unit.spread:
+            requested = bool(span and span[position])
             fold = Fold(spec.fold_x, spec.clear,
-                        tuple(ratio >= PANORAMA_RATIO for ratio in ratios[position:position + size]))
+                        tuple(requested or ratio >= PANORAMA_RATIO
+                              for ratio in ratios[position:position + size]))
             found = layout_photos(ratios[position:position + size], spec.width, spec.height,
-                                  geometry.gap, min_area, fold=fold,
+                                  geometry.gap, 0 if requested else min_area, fold=fold,
                                   strips=strips[position:position + size])
             if found is None:
                 raise ValueError("Could not lay out the planned double page.")
@@ -1411,10 +1424,10 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
     pages: list[PagePlan] = [PagePlan("title")]
     hints = hints or {}
     level = _spread_level(spreads)
-    # photos with a page of their own can't take part in a panorama spread, so they
-    # don't count towards how many double pages the album may have
+    # photos with a page or double page of their own can't take part in a panorama spread, so
+    # they don't count towards how many double pages the planner may pick by itself
     total_photos = sum(1 for day in selected_days for item in day.items
-                       if item.rel in favourites and hints.get(item.rel) != "full")
+                       if item.rel in favourites and not hints.get(item.rel))
     budget = spread_budget(level, total_photos)
     photos_seen = spreads_used = 0
 
@@ -1422,12 +1435,14 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
         """Plan a run of photo pages. The album-wide spread budget is released
         in proportion to the photos seen, so double pages are spread out."""
         nonlocal photos_seen, spreads_used
-        photos_seen += sum(1 for item, _caption_text in entries if hints.get(item.rel) != "full")
+        photos_seen += sum(1 for item, _caption_text in entries if not hints.get(item.rel))
         quota = budget if photos_seen >= total_photos else round(
             budget * photos_seen / max(1, total_photos))
         run = _plan_photo_pages(entries, geometry, theme, len(pages) + 1, end_left,
                                 level, max(0, quota - spreads_used), hints)
-        spreads_used += sum(1 for page in run if page.kind == "spread" and page.half == 0)
+        # only the double pages the planner picked itself use up the budget
+        spreads_used += sum(1 for page in run if page.kind == "spread" and page.half == 0
+                            and not any(hints.get(it.rel) == "spread" for it, _c, _b in page.spread.photos))
         return run
 
     real_days = [day for day in selected_days if not day.is_unknown]
@@ -1445,11 +1460,11 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
             continue
         pages.extend(plan_run(pending, True))
         pending = []
-        # the story page may only take the photos that come before the first one that
-        # wants a page of its own: that one, and everything after it, go to the photo pages
+        # the story page may only take the photos that come before the first one that wants a
+        # page or double page of its own: that one, and everything after it, go to the photo pages
         story_entries = day_entries
         for position, (item, _caption_text) in enumerate(day_entries):
-            if hints.get(item.rel) == "full":
+            if hints.get(item.rel):
                 story_entries = day_entries[:position]
                 break
         remaining, first, used, overflows = description, True, 0, []
@@ -1468,16 +1483,24 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
         pages.extend(_note_pages(overflows, geometry))
         pending.extend(day_entries[used:])
     pages.extend(plan_run(pending, False))
-    if level != "off" and not _spreads_aligned(pages):
-        # Never ship a double page split across two spreads: plan without them.
-        return _plan_album(geometry, profile, selected_days, favourites, content,
-                           style, theme, spreads="off", hints=hints)
+    if not _spreads_aligned(pages):
+        # Never ship a double page split across two spreads: plan without them. The planner
+        # allows for every page it adds, so this is a safety net; requested double pages are
+        # the last to go (they are then planned as ordinary photos, and the export says so).
+        if level != "off":
+            return _plan_album(geometry, profile, selected_days, favourites, content,
+                               style, theme, spreads="off", hints=hints)
+        if any(layout == "spread" for layout in hints.values()):
+            return _plan_album(geometry, profile, selected_days, favourites, content, style, theme,
+                               spreads="off",
+                               hints={rel: layout for rel, layout in hints.items() if layout != "spread"})
     while len(pages) < _minimum_supported_page_count(profile, len(pages)):
         pages.append(PagePlan("lined"))
     return pages
 
 
 FULL_PAGE_LOW_FILL = 0.5   # a full-page photo filling less of the page than this is reported
+SPREAD_LOW_FILL = 0.5      # the same for a photo on a double page of its own
 
 
 def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry) -> list[str]:
@@ -1504,10 +1527,35 @@ def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry) -> l
                 "margins: " + ", ".join(f"{rel} ({fill:.0%})" for fill, rel in sorted(thin)[:10])
                 + (" ..." if len(thin) > 10 else ""))
     if spread:
-        notes.append(
-            f"Two-page-spread hints: {len(spread)} photo(s) are marked for a double page, which "
-            "this version does not apply yet; they are planned like any other photo (panoramas "
-            "still get double pages by themselves, see the panorama setting).")
+        wanted = set(spread)
+        width, height = geometry.spread_area_size
+        double, thin = set(), []
+        for plan in plans:
+            if plan.kind == "spread" and plan.half == 0:
+                for item, _caption, box in plan.spread.photos:
+                    if item.rel in wanted:
+                        double.add(item.rel)
+                        ratio = _photo_aspect_ratio(item)
+                        fill = _photo_area_in_box(ratio, _split_cell(box, ratio)[0]) / max(1, width * height)
+                        if fill < SPREAD_LOW_FILL:
+                            thin.append((fill, item.rel))
+        notes.append(f"Two-page-spread hints: {len(double)} of {len(wanted)} photo(s) printed across a double page.")
+        missed = sorted(wanted - double)
+        if missed:
+            notes.append("Not applied (the double pages could not be laid out): " + ", ".join(missed[:10])
+                         + (" ..." if len(missed) > 10 else ""))
+        if thin:
+            notes.append(
+                f"{len(thin)} double-page photo(s) fill under {SPREAD_LOW_FILL:.0%} of the two pages "
+                "(photos are never cropped, so a photo that is not wide leaves wide margins), and the "
+                "fold runs through the middle of it: " + ", ".join(f"{rel} ({fill:.0%})" for fill, rel in sorted(thin)[:10])
+                + (" ..." if len(thin) > 10 else ""))
+        fillers = [number for number, plan in enumerate(plans, 1) if plan.kind == "lined" and plan.filler]
+        if fillers:
+            notes.append(
+                f"{len(fillers)} blank lined page(s) were added so that a requested double page starts on a "
+                "left page (page " + ", ".join(str(number) for number in fillers[:10])
+                + (" ..." if len(fillers) > 10 else "") + ").")
     return notes
 
 
@@ -1785,7 +1833,7 @@ def export_album(args) -> tuple[int, int]:
                   f"soft; the lowest is {soft_photos[0][1]} at {soft_photos[0][0]:.0f} DPI "
                   f"(page {soft_photos[0][2]}). See EXPORT-INFO.txt.")
 
-        designed_page_count = sum(1 for plan in pdf_plan if plan.kind != "lined")
+        designed_page_count = sum(1 for plan in pdf_plan if plan.kind != "lined" or plan.filler)
 
         trip_cover = trip_cover_item(days, content)
         if trip_cover is None or photo_entry(content, trip_cover)["hidden"]:

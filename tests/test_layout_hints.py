@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from albummaker.content import LAYOUTS, photo_entry, set_photo_fields
 from albummaker.model import DayGroup, MediaItem
-from albummaker.print_album import STYLES, _page_geometry, _plan_album
+from albummaker.print_album import STYLES, _hint_notes, _page_geometry, _plan_album, _spreads_aligned
 from albummaker.print_layout import SpreadSpec, plan_photo_units
 
 
@@ -91,8 +91,8 @@ GAP = 41
 MIN_AREA = W * H * 0.08
 
 
-def units(ratios, solo=None, spread=None, **kw):
-    return plan_photo_units(ratios, W, H, GAP, MIN_AREA, spread=spread, solo=solo, **kw)
+def units(ratios, solo=None, spread=None, span=None, **kw):
+    return plan_photo_units(ratios, W, H, GAP, MIN_AREA, spread=spread, solo=solo, span=span, **kw)
 
 
 def unit_of(units_, index):
@@ -153,6 +153,81 @@ class PlannerSoloTests(unittest.TestCase):
         self.assertEqual(unit_of(planned, 3).size, 1)
 
 
+class PlannerSpanTests(unittest.TestCase):
+    """A photo asked for a double page of its own ("spread" hint)."""
+    SPREAD = SPREAD_SPEC
+
+    def walk(self, planned, start_left):
+        """Page parity after each unit; every double page must start on a left page."""
+        side = 0 if start_left else 1
+        for u in planned:
+            if u.spread:
+                self.assertEqual(side, 0, f"a double page starts on a right page: {planned}")
+            side = (side + (2 if u.spread else 1)) % 2
+
+    def test_any_shape_gets_its_double_page_alone(self):
+        for ratio in (0.667, 0.75, 1.0, 1.5, 2.5):
+            planned = units([1.5, ratio, 1.5, 1.5], span=[False, True, False, False],
+                            spread=self.SPREAD, start_left=False)
+            u = unit_of(planned, 1)
+            self.assertEqual((u.size, u.spread), (1, True), (ratio, planned))
+
+    def test_double_pages_always_start_on_a_left_page(self):
+        rng = random.Random(3)
+        for _ in range(60):
+            n = rng.randint(1, 12)
+            ratios = [rng.choice([0.667, 0.75, 1.0, 1.333, 1.5, 1.778, 2.5, 3.0]) for _ in range(n)]
+            span = [rng.random() < 0.25 for _ in range(n)]
+            solo = [(not s) and rng.random() < 0.2 for s in span]
+            start_left = rng.random() < 0.5
+            planned = units(ratios, solo=solo, span=span, spread=self.SPREAD, start_left=start_left)
+            self.walk(planned, start_left)
+            self.assertEqual(sum(u.size for u in planned), n)
+            for i in range(n):
+                u = unit_of(planned, i)
+                if span[i]:
+                    self.assertEqual((u.size, u.spread), (1, True))
+                if solo[i]:
+                    self.assertEqual((u.size, u.spread), (1, False))
+
+    def test_a_blank_page_only_when_the_parity_needs_it(self):
+        ratios = [1.5, 0.75, 1.5, 1.5, 1.5]
+        span = [False, True, False, False, False]
+        # the photo before it fills a left page, so the double page would start on a right page
+        planned = units(ratios, span=span, spread=self.SPREAD, start_left=True)
+        self.assertEqual([(u.size, u.spread, u.filler) for u in planned][:3],
+                         [(1, False, False), (0, False, True), (1, True, False)])
+        # one page earlier it fits: no blank page
+        planned = units(ratios, span=span, spread=self.SPREAD, start_left=False)
+        self.assertFalse(any(u.filler for u in planned))
+
+    def test_a_requested_double_page_does_not_use_the_panorama_budget(self):
+        planned = units([0.75, 1.5, 1.5], span=[True, False, False], spread=self.SPREAD,
+                        start_left=True, max_spreads=0)
+        self.assertEqual((planned[0].size, planned[0].spread), (1, True))
+        # nothing else is made a double page when the budget is empty
+        planned = units([0.75, 2.5, 1.5, 1.5], span=[True, False, False, False],
+                        spread=self.SPREAD, start_left=True, max_spreads=0)
+        self.assertEqual(sum(1 for u in planned if u.spread), 1)
+
+    def test_a_requested_double_page_may_follow_a_panorama_one(self):
+        planned = units([2.5, 1.5, 0.75], span=[False, False, True], spread=self.SPREAD, start_left=True)
+        self.walk(planned, True)
+        self.assertTrue(unit_of(planned, 2).spread)
+
+    def test_without_a_double_page_area_it_is_an_error(self):
+        with self.assertRaises(ValueError):
+            units([1.5, 1.5], span=[True, False], spread=None)
+
+    def test_no_hint_flags_means_the_old_plan(self):
+        rng = random.Random(5)
+        for _ in range(20):
+            n = rng.randint(1, 12)
+            ratios = [rng.choice([0.75, 1.0, 1.5, 2.5, 3.0]) for _ in range(n)]
+            self.assertEqual(units(ratios, spread=self.SPREAD),
+                             units(ratios, span=[False] * n, solo=[False] * n, spread=self.SPREAD))
+
+
 # ---------------------------------------------------------------- whole album plan
 def make_day(count, ratios=None, date="2026-07-01"):
     items = []
@@ -185,12 +260,10 @@ class AlbumPlanTests(unittest.TestCase):
     def solo_pages(self, pages):
         return {p.photos[0][0].rel for p in pages if p.kind == "photos" and len(p.photos) == 1}
 
-    def test_hints_none_empty_and_spread_only_give_the_same_plan(self):
+    def test_hints_none_and_empty_give_the_same_plan(self):
         day = make_day(12, {4: 3.0})
         base = self.signature(self.plan(day, {}))
         self.assertEqual(base, self.signature(self.plan(day, {}, hints={})))
-        # spread hints are not applied yet: the plan is unchanged
-        self.assertEqual(base, self.signature(self.plan(day, {}, hints={day.items[2].rel: "spread"})))
 
     def test_full_page_hints_are_honoured_without_a_story_page(self):
         day = make_day(12)
@@ -225,6 +298,89 @@ class AlbumPlanTests(unittest.TestCase):
         self.assertFalse(any(p.kind == "spread" for p in pages))
         self.assertIn(day.items[0].rel, self.solo_pages(pages))
 
+    # ---- spread hints
+    def spread_pages(self, pages):
+        return [p for p in pages if p.kind == "spread" and p.half == 0]
+
+    def test_a_spread_hint_gives_that_photo_a_double_page(self):
+        day = make_day(9)
+        rel = day.items[4].rel
+        pages = self.plan(day, {}, hints={rel: "spread"}, spreads="some")
+        doubles = self.spread_pages(pages)
+        self.assertEqual([[it.rel for it, _c, _b in p.spread.photos] for p in doubles], [[rel]])
+        self.assertTrue(_spreads_aligned(pages))
+        (_item, _caption, box), = doubles[0].spread.photos
+        self.assertLess(box[0], self.geometry.spread_fold_x)       # it crosses the fold
+        self.assertGreater(box[2], self.geometry.spread_fold_x)
+
+    def test_a_portrait_photo_may_be_spread_too(self):
+        day = make_day(6)
+        day.items[2] = MediaItem(**{**day.items[2].__dict__, "width": 1500, "height": 2000})
+        rel = day.items[2].rel
+        pages = self.plan(day, {}, hints={rel: "spread"})
+        self.assertEqual([[it.rel for it, _c, _b in p.spread.photos] for p in self.spread_pages(pages)], [[rel]])
+        self.assertTrue(_spreads_aligned(pages))
+
+    def test_a_spread_hint_works_when_panoramas_never_get_double_pages(self):
+        day = make_day(8, {5: 2.6})
+        rel = day.items[2].rel
+        pages = self.plan(day, {}, hints={rel: "spread"}, spreads="off")
+        self.assertEqual([[it.rel for it, _c, _b in p.spread.photos] for p in self.spread_pages(pages)], [[rel]])
+
+    def test_a_requested_double_page_leaves_the_panorama_budget_alone(self):
+        day = make_day(10, {0: 2.5})
+        auto = self.spread_pages(self.plan(day, {}, spreads="few"))
+        self.assertEqual(len(auto), 1)
+        both = self.spread_pages(self.plan(day, {}, hints={day.items[6].rel: "spread"}, spreads="few"))
+        self.assertEqual(len(both), 2)             # the panorama's one, and the requested one
+        alone = [[it.rel for it, _c, _b in p.spread.photos] for p in both if len(p.spread.photos) == 1]
+        self.assertEqual(alone, [[day.items[6].rel]])
+
+    def test_no_double_page_ever_starts_on_a_right_page(self):
+        rng = random.Random(21)
+        for _ in range(12):
+            day = make_day(rng.randint(3, 14), {i: rng.choice([0.75, 1.0, 1.5, 2.6]) for i in range(14)})
+            hints = {it.rel: rng.choice(["full", "spread"]) for it in day.items if rng.random() < 0.3}
+            story = self.story_content() if rng.random() < 0.5 else {}
+            pages = self.plan(day, story, hints=hints, spreads=rng.choice(["off", "some", "many"]))
+            self.assertTrue(_spreads_aligned(pages), [p.kind for p in pages])
+            shown = [it.rel for p in pages for it, _c, _b in
+                     (p.photos if p.kind == "photos" else p.spread.photos if p.kind == "spread" and p.half == 0
+                      else p.story.photos if p.kind == "story" else [])]
+            self.assertEqual(sorted(shown), sorted(it.rel for it in day.items))
+            for rel, layout in hints.items():
+                if layout == "spread":
+                    self.assertIn(rel, [it.rel for p in self.spread_pages(pages) for it, _c, _b in p.spread.photos])
+
+    def test_a_blank_lined_page_goes_before_a_double_page_after_a_story_page(self):
+        day = make_day(6)
+        rel = day.items[0].rel
+        pages = self.plan(day, self.story_content(), hints={rel: "spread"}, spreads="off")
+        kinds = [p.kind for p in pages]
+        self.assertEqual(kinds[:3], ["title", "story", "lined"])      # story is page 2, so page 3 is blank
+        self.assertTrue(pages[2].filler)
+        self.assertEqual(kinds[3], "spread")                          # page 4 is a left page
+        self.assertTrue(_spreads_aligned(pages))
+
+    def test_the_story_page_does_not_take_a_photo_that_wants_a_double_page(self):
+        day = make_day(8)
+        rel = day.items[1].rel
+        pages = self.plan(day, self.story_content(), hints={rel: "spread"})
+        story = next(p for p in pages if p.kind == "story")
+        self.assertNotIn(rel, [it.rel for it, _c, _b in story.story.photos])
+
+    def test_the_report_says_what_became_of_the_hints(self):
+        day = make_day(7)
+        day.items[3] = MediaItem(**{**day.items[3].__dict__, "width": 1000, "height": 2000})   # a tall one
+        hints = {day.items[3].rel: "spread", day.items[5].rel: "full"}
+        pages = self.plan(day, {}, hints=hints)
+        notes = _hint_notes(hints, pages, self.geometry)
+        text = "\n".join(notes)
+        self.assertIn("Full-page hints: 1 of 1", text)
+        self.assertIn("Two-page-spread hints: 1 of 1", text)
+        self.assertIn("fill under 50%", text)                   # a tall photo across two wide pages
+        self.assertIn(day.items[3].rel, text)
+
     def test_all_favourites_flagged(self):
         day = make_day(6)
         pages = self.plan(day, {}, hints={it.rel: "full" for it in day.items})
@@ -233,3 +389,67 @@ class AlbumPlanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- a real export
+class ExportHintsTests(unittest.TestCase):
+    """Real photo files through export_album: the pages are drawn the way the plan says."""
+
+    def test_spread_and_full_page_hints_in_a_real_export(self):
+        import tempfile
+        from unittest.mock import patch
+        from PIL import Image
+        from albummaker.print_album import build_parser, export_album
+        from tests.helpers import make_jpeg, write_json
+
+        RED, GREEN = (210, 30, 30), (30, 190, 60)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            photos = root / "trip"
+            content_photos = {}
+            for i in range(9):
+                spread, full = i == 3, i == 6
+                size = (240, 320) if (spread or full) else (320, 240)
+                color = RED if spread else GREEN if full else (90, 120, 200)
+                make_jpeg(photos / f"p{i}.jpg", f"2024:05:01 09:{i:02d}:00", size=size, color=color)
+                content_photos[f"p{i}.jpg"] = {"favorite": True}
+            content_photos["p3.jpg"]["layout"] = "spread"
+            content_photos["p6.jpg"]["layout"] = "full"
+            write_json(photos / "trip_content.json", {"photos": content_photos})
+            output = root / "print"
+            args = build_parser().parse_args([
+                "-i", str(photos), "-o", str(output), "--no-date-check", "--no-gpx", "--no-places",
+                "--dpi", "100", "--spreads", "off"])      # "off": only the hint makes a double page
+            with patch("albummaker.print_album.VersaTilesRenderer"):
+                favourites, page_count = export_album(args)
+            self.assertEqual(favourites, 9)
+            self.assertEqual(page_count % 2, 0)
+
+            info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+            self.assertIn("Full-page hints: 1 of 1", info)
+            self.assertIn("Two-page-spread hints: 1 of 1", info)
+
+            def coverage(path, color, x_from, x_to):
+                with Image.open(path) as page:
+                    page = page.convert("RGB")
+                    hits = 0
+                    for x in range(x_from, x_to, 4):
+                        for y in range(0, page.height, 4):
+                            if all(abs(a - b) < 40 for a, b in zip(page.getpixel((x, y)), color)):
+                                hits += 1
+                    return hits
+
+            files = sorted((output / "pages").glob("page-*.jpg"))
+            self.assertEqual(len(files), page_count)
+            with Image.open(files[0]) as first:
+                width = first.width
+            near = width // 4
+            # the red photo is drawn on two facing pages (an even page and the one after it),
+            # and reaches both sides of the fold
+            crossing = [n for n in range(1, len(files) - 1, 2)            # files[n] is an even-numbered page
+                        if coverage(files[n], RED, width - near, width) > 20
+                        and coverage(files[n + 1], RED, 0, near) > 20]
+            self.assertEqual(len(crossing), 1, "the red photo should cross exactly one fold")
+            # the green photo is alone on one page, and on no other
+            green_pages = [n for n, f in enumerate(files) if coverage(f, GREEN, 0, width) > 20]
+            self.assertEqual(len(green_pages), 1)

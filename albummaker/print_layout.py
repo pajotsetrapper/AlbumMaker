@@ -35,6 +35,7 @@ DENSE_REPEAT_PENALTY = 0.06  # two crowded (4+) pages in a row
 PANORAMA_RATIO = 2.0         # only photos at least this wide may cross the fold
 SPREAD_BONUS = 0.03          # tie-break in favour of a real double-page photo
 SPREAD_REPEAT_PENALTY = 0.08 # two panorama spreads in a row
+FILLER_PENALTY = 0.15        # on top of a page's cost: a blank page so a requested spread starts left
 END_LEFT_BONUS = 0.08        # a story page likes to start on a left page
 DENSITY_PENALTY = {1: 0.0, 2: 0.0, 3: 0.02, 4: 0.10, 5: 0.22, 6: 0.35}
 
@@ -312,6 +313,7 @@ class Unit:
 
     size: int            # photos in the unit
     spread: bool = False
+    filler: bool = False  # a blank page (size 0) that puts a requested spread on a left page
 
 
 def plan_photo_units(
@@ -328,6 +330,7 @@ def plan_photo_units(
     max_spreads: Optional[int] = None,
     strips: Optional[Sequence[int]] = None,
     solo: Optional[Sequence[bool]] = None,
+    span: Optional[Sequence[bool]] = None,
 ) -> list[Unit]:
     """Split consecutive photos over pages and double pages.
 
@@ -346,10 +349,26 @@ def plan_photo_units(
     page" hint): it is always planned as a one-photo page, never shares a page
     or a double page, and is exempt from the penalties that keep single-photo
     pages occasional. Without ``solo`` the plan is exactly what it was before.
+
+    ``span[i]`` True means photo ``i`` was asked for a double page of its own
+    (a "spread" hint; needs ``spread``). It may be any shape: it is laid out
+    across the fold, uncropped, alone. Such a double page does not use up the
+    ``max_spreads`` budget, which is for panoramas the planner picks itself.
+    It still has to start on a left page: when it would not, one blank page
+    (a ``filler`` unit of size 0, costly enough to be a last resort) goes before it.
     """
     total = len(ratios)
     if total == 0:
         return []
+    if span is not None and not any(span):
+        span = None
+    if span is not None and spread is None:
+        raise ValueError("Double-page hints need a double-page area (spread).")
+    if solo is not None and not any(solo):
+        solo = None
+    pinned = None   # photos that never share a page: they asked for a page or a double page of their own
+    if solo is not None or span is not None:
+        pinned = [bool(solo and solo[i]) or bool(span and span[i]) for i in range(total)]
     if spread is None:
         budget = 0
     else:
@@ -369,17 +388,27 @@ def plan_photo_units(
     for pos in range(total - 1, -1, -1):
         options = []
         for size in range(1, min(max_photos, total - pos) + 1):
-            if solo is not None and any(solo[pos:pos + size]) and size > 1:
-                break   # a solo photo is never part of a bigger page: no larger window works
-            is_solo = solo is not None and bool(solo[pos])
+            if pinned is not None and size > 1 and any(pinned[pos:pos + size]):
+                break   # a pinned photo is never part of a bigger page: no larger window works
+            is_pinned = pinned is not None and pinned[pos]
             window = ratios[pos:pos + size]
             window_strips = strips[pos:pos + size] if strips is not None else None
+            if span is not None and span[pos]:
+                # asked for a double page: any shape may cross the fold, and nothing else
+                # is offered (if the layout somehow fails, a plain page is the fallback)
+                wide = layout_photos(window, spread.width, spread.height, gap, 0,
+                                     fold=Fold(spread.fold_x, spread.clear, (True,)),
+                                     strips=window_strips)
+                if wide is not None and wide.crossing:
+                    pages = 2 + (extra_pages(pos, 1, True, wide) if extra_pages else 0)
+                    options.append((Unit(1, True), wide, pages))
+                    break
             found = layout_photos(window, width, height, gap,
                                   0 if size == 1 else min_area, strips=window_strips)
             if found is not None:
                 pages = 1 + (extra_pages(pos, size, False, found) if extra_pages else 0)
                 options.append((Unit(size, False), found, pages))
-            if (spread is not None and budget > 0 and not is_solo
+            if (spread is not None and budget > 0 and not is_pinned
                     and any(r >= PANORAMA_RATIO for r in window)):
                 fold = Fold(spread.fold_x, spread.clear,
                             tuple(r >= PANORAMA_RATIO for r in window))
@@ -392,10 +421,20 @@ def plan_photo_units(
             for side in (0, 1):
                 for left in range(budget + 1):
                     top, pick = negative, None
+                    requested = span is not None and span[pos]
+                    if requested and side == 1 and options and options[0][0].spread:
+                        # a requested double page can't start on a right page: a blank page first
+                        tail = best[pos][0][0][left]   # (state 0, side 0 of this position is done already)
+                        if tail != negative:
+                            top = tail - PAGE_COST - FILLER_PENALTY
+                            pick = (Unit(0, False, True), 0, 0, left)
                     for unit, found, pages in options:
-                        if unit.spread and (side != 0 or left == 0):
-                            continue   # starts on a left page, and needs budget
-                        if unit.spread:
+                        if unit.spread and (side != 0 or (left == 0 and not requested)):
+                            continue   # starts on a left page, and needs budget (a requested one needs none)
+                        if unit.spread and requested:
+                            score = 2 * (found.coverage - PAGE_COST)
+                            next_state, next_left = 5, left
+                        elif unit.spread:
                             score = (2 * (found.coverage - PAGE_COST)
                                      - DENSITY_PENALTY.get(math.ceil(unit.size / 2), 0.4)
                                      + spread.bias)
