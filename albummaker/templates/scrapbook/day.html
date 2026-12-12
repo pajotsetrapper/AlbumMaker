@@ -76,7 +76,7 @@
   {% endif %}
   <div class="sb-photos" id="thumb-grid">
     {% for item in items %}
-    <div class="thumb sb-polaroid{{ ' is-fav' if item.favorite else '' }}{{ ' is-hidden' if item.hidden else '' }}" data-slide-index="{{ loop.index0 }}" role="button" tabindex="0" aria-label="{{ item.caption or ('Open video' if item.media_type == 'video' else 'Open photo') }}">
+    <div class="thumb sb-polaroid{{ ' is-fav' if item.favorite else '' }}{{ ' is-hidden' if item.hidden else '' }}{{ (' layout-' ~ item.layout) if item.layout else '' }}" data-slide-index="{{ loop.index0 }}" role="button" tabindex="0" aria-label="{{ item.caption or ('Open video' if item.media_type == 'video' else 'Open photo') }}">
       <i class="sb-tape"></i>
       <img class="cover" src="{{ item.thumb_url }}" loading="lazy" alt="{{ item.caption }}"{% if item.hi_url %} data-hi="{{ item.hi_url }}"{% endif %}>
       {% if item.media_type == 'video' %}

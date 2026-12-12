@@ -500,6 +500,12 @@ let infoMarker = null;
 let EDITABLE = false;     // true only when album_server.py says this viewer may edit
 let DAY_KEY = '';
 let FAV_ONLY = false;
+let LAYOUT_ONLY = '';        // '' | 'full' | 'spread': show / step through only photos with that print-album hint
+const LAYOUT_LABELS = {full: 'Full page', spread: 'Two-page spread'};
+const LAYOUT_ICONS = {
+  full: '<svg class="layout-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="1"/></svg>',
+  spread: '<svg class="layout-ico" viewBox="0 0 24 16" aria-hidden="true"><rect x="1.5" y="1.5" width="10" height="13" rx="1"/><rect x="12.5" y="1.5" width="10" height="13" rx="1"/></svg>'
+};
 let lastFocus = null;
 let playing = false;      // slideshow autoplay
 let playTimer = null;
@@ -948,12 +954,15 @@ function renderSlide(){
   scheduleAdvance();
 }
 
-// With "Favorites" switched on, arrows/swipes step through favorites only.
+// With "Favorites" (or a layout filter) switched on, arrows/swipes step through those photos only.
+function slideShown(s){
+  return (!FAV_ONLY || s.favorite) && (!LAYOUT_ONLY || s.layout === LAYOUT_ONLY);
+}
 function stepSlide(dir){
   const n = SLIDES.length;
   for(let k = 1; k <= n; k++){
     const i = (((currentSlide + dir * k) % n) + n) % n;
-    if(!FAV_ONLY || SLIDES[i].favorite){ currentSlide = i; renderSlide(); return; }
+    if(slideShown(SLIDES[i])){ currentSlide = i; renderSlide(); return; }
   }
 }
 function nextSlide(){ stepSlide(1); }
@@ -1084,6 +1093,42 @@ function updateFavUi(){
   btn.textContent = '★ Favorites (' + n + ')';
   btn.classList.toggle('active', FAV_ONLY);
   btn.hidden = (n === 0 && !FAV_ONLY && !EDITABLE);
+  document.querySelectorAll('.layout-filter').forEach(chip => {
+    const mode = chip.dataset.layout;
+    const count = SLIDES.filter(s => s.layout === mode).length;
+    chip.innerHTML = LAYOUT_ICONS[mode] + '<span>' + LAYOUT_LABELS[mode] + ' (' + count + ')</span>';
+    chip.classList.toggle('active', LAYOUT_ONLY === mode);
+    chip.setAttribute('aria-pressed', LAYOUT_ONLY === mode ? 'true' : 'false');
+    chip.hidden = (count === 0 && LAYOUT_ONLY !== mode);   // no clutter until something is flagged
+  });
+}
+
+// "Full page" / "Spread" chips next to the Favorites filter (editing only).
+function initLayoutFilters(){
+  const favBtn = document.getElementById('fav-filter');
+  if(!favBtn || !EDITABLE) return;
+  const group = document.createElement('span');
+  group.className = 'filter-group';
+  favBtn.parentNode.insertBefore(group, favBtn);
+  group.appendChild(favBtn);
+  ['full', 'spread'].forEach(mode => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'fav-filter layout-filter';
+    chip.dataset.layout = mode;
+    chip.title = 'Show only photos marked "' + LAYOUT_LABELS[mode].toLowerCase() + '" for the print album';
+    chip.hidden = true;
+    chip.addEventListener('click', () => {
+      LAYOUT_ONLY = LAYOUT_ONLY === mode ? '' : mode;
+      const grid = document.getElementById('thumb-grid');
+      if(grid){
+        grid.classList.toggle('layout-only-full', LAYOUT_ONLY === 'full');
+        grid.classList.toggle('layout-only-spread', LAYOUT_ONLY === 'spread');
+      }
+      updateFavUi();
+    });
+    group.appendChild(chip);
+  });
 }
 
 function initFavFilter(){
@@ -1105,6 +1150,10 @@ function applyThumbState(i){
   if(el && item){
     el.classList.toggle('is-fav', !!item.favorite);
     el.classList.toggle('is-hidden', !!item.hidden);
+    el.classList.toggle('layout-full', item.layout === 'full');
+    el.classList.toggle('layout-spread', item.layout === 'spread');
+    el.querySelectorAll('.layout-btn').forEach(b =>
+      b.setAttribute('aria-pressed', item.layout === b.dataset.layout ? 'true' : 'false'));
     const star = el.querySelector('.fav-btn');
     if(star){
       star.textContent = item.favorite ? '\u2605' : '\u2606';
@@ -1127,6 +1176,17 @@ function syncEditBar(){
   fav.textContent = item.favorite ? '★ Favorite' : '☆ Favorite';
   hide.classList.toggle('on', !!item.hidden);
   hide.textContent = item.hidden ? 'Unhide' : 'Hide';
+  document.querySelectorAll('#slideshow-edit [data-layout]').forEach(b => {
+    const mode = b.dataset.layout;
+    const usable = item.type !== 'video' && item.favorite && !item.hidden;
+    b.classList.toggle('on', item.layout === mode);
+    b.setAttribute('aria-pressed', item.layout === mode ? 'true' : 'false');
+    b.disabled = !usable;
+    b.title = usable ? LAYOUT_TIPS[mode]
+      : (item.type === 'video' ? 'Only photos go in the print album'
+        : item.hidden ? 'A hidden photo is left out of the print album'
+        : 'Favorite the photo first (S)');
+  });
   if(document.activeElement !== cap) cap.value = item.caption || '';
 }
 
@@ -1157,6 +1217,24 @@ async function sendSlide(fields, idx, item){
     if(currentSlide === idx){ renderCaption(); }
   }
   syncEditBar();
+  return res;
+}
+
+const LAYOUT_TIPS = {
+  full: 'Print album: this photo alone on a page (P)',
+  spread: 'Print album: this photo across a two-page spread (D)'
+};
+
+// Print-album hint for a favorite: click the active one again to clear it. A photo
+// has only one of the two, so picking one replaces the other.
+async function toggleLayout(mode, idx){
+  if(idx === undefined) idx = currentSlide;
+  const item = SLIDES[idx];
+  if(!item || item.type === 'video') return null;
+  if(!item.favorite){ showToast('Favorite the photo first (S), then pick a print layout'); return null; }
+  if(item.hidden){ showToast('A hidden photo is left out of the print album'); return null; }
+  const res = await saveSlide(it => ({layout: it.layout === mode ? null : mode}), idx);
+  if(res && res.photo.layout === mode) showToast('Print album: ' + LAYOUT_LABELS[mode].toLowerCase());
   return res;
 }
 
@@ -1199,8 +1277,42 @@ function initThumbFavButtons(){
   });
 }
 
+// The two layout buttons on each thumbnail, under the star (day pages, while editing).
+function initThumbLayoutButtons(){
+  document.querySelectorAll('[data-slide-index] .fav-btn').forEach(star => {
+    const thumb = star.closest('[data-slide-index]');
+    const idx = parseInt(thumb.dataset.slideIndex, 10);
+    const item = SLIDES[idx];
+    if(!item || item.type === 'video') return;
+    const tools = document.createElement('span');
+    tools.className = 'layout-tools';
+    ['full', 'spread'].forEach(mode => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'layout-btn';
+      b.dataset.layout = mode;
+      b.title = LAYOUT_LABELS[mode] + ' in the print album';
+      b.setAttribute('aria-label', LAYOUT_LABELS[mode] + ' in the print album');
+      b.setAttribute('aria-pressed', item.layout === mode ? 'true' : 'false');
+      b.innerHTML = LAYOUT_ICONS[mode];
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();   // not a click on the thumbnail: the viewer must not open
+        toggleLayout(mode, idx);
+      });
+      tools.appendChild(b);
+    });
+    star.after(tools);
+  });
+}
+
 function initEditBar(){
   document.getElementById('edit-fav').addEventListener('click', toggleFavorite);
+  ['full', 'spread'].forEach(mode => {
+    const b = document.getElementById('edit-layout-' + mode);
+    if(!b) return;
+    b.insertAdjacentHTML('afterbegin', LAYOUT_ICONS[mode]);
+    b.addEventListener('click', () => toggleLayout(mode));
+  });
   document.getElementById('edit-hide').addEventListener('click', toggleHidden);
   document.getElementById('edit-cover').addEventListener('click', setCover);
   document.getElementById('edit-trip-cover').addEventListener('click', setTripCover);
@@ -1314,6 +1426,8 @@ function initSlideshow(items, opts){
     });
   });
   if(EDITABLE) initThumbFavButtons();
+  if(EDITABLE) initThumbLayoutButtons();
+  initLayoutFilters();   // before initFavFilter, which fills in the chips' counts
   initFavFilter();
   if(EDITABLE) initEditBar();
   playMs = loadPlayMs();
@@ -1356,6 +1470,8 @@ function initSlideshow(items, opts){
     else if(e.key.toLowerCase() === 'l') playLive();
     else if(e.key.toLowerCase() === 'k') toggleKenBurns();
     else if(e.key.toLowerCase() === 's' && EDITABLE) toggleFavorite();
+    else if(e.key.toLowerCase() === 'p' && EDITABLE) toggleLayout('full');
+    else if(e.key.toLowerCase() === 'd' && EDITABLE) toggleLayout('spread');
     else if(e.key === '+' || e.key === '=') zoomBy(0.4);
     else if(e.key === '-' || e.key === '_') zoomBy(-0.4);
     else if(e.key === '0') resetZoom();

@@ -323,6 +323,7 @@ def build_day_context(days: list, i: int, content: dict, urls: SiteUrls,
         item_ctx = {"thumb_url": urls.thumb(it, from_index=False), "media_type": it.media_type,
                     "live": it.live_clip is not None, "caption": pe["caption"],
                     "favorite": pe["favorite"], "hidden": pe["hidden"],
+                    "layout": pe["layout"] if editable else "",
                     "hi_url": urls.hi_thumb(it, from_index=False),
                     # width / height, for layouts that fit photos into rows
                     "ratio": round(it.width / it.height, 3) if it.width and it.height else 1.5}
@@ -347,6 +348,7 @@ def build_day_context(days: list, i: int, content: dict, urls: SiteUrls,
         slide["hidden"] = pe["hidden"]
         if editable:
             slide["rel"] = it.rel   # what edits are saved against; visitors never get it
+            slide["layout"] = pe["layout"]   # print-album hint; editors only
         if it.media_type == "video":
             slide["poster"] = urls.thumb(it, from_index=False)
         if it.live_clip is not None:

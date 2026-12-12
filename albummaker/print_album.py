@@ -1318,16 +1318,21 @@ class PagePlan:
 
 def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeometry,
                       theme: str, next_page: int = 2, end_left: bool = False,
-                      spreads="some", max_spreads: Optional[int] = None) -> list[PagePlan]:
+                      spreads="some", max_spreads: Optional[int] = None,
+                      hints: Optional[dict] = None) -> list[PagePlan]:
     """Plan a run of photo pages. ``next_page`` is the number of the first page
     (page 1 is a right page, so even numbers are left pages). With ``end_left``
-    the run prefers to end so the next page, a story page, is a left page."""
+    the run prefers to end so the next page, a story page, is a left page.
+    ``hints`` maps a photo's path to its layout hint; "full" gets a page of its own."""
     if not entries:
         return []
     width, height = geometry.photo_area_size
     min_area = width * height * _MIN_PHOTO_AREA_FRACTION
     ratios = [_photo_aspect_ratio(item) for item, _ in entries]
     strips = _caption_strips(entries, geometry.size[0], theme)
+    solo = [bool(hints) and hints.get(item.rel) == "full" for item, _ in entries]
+    if not any(solo):
+        solo = None   # no hints: the plan is exactly what it was before hints existed
     spread_area = geometry.spread_area_size
     level = _spread_level(spreads)
     spec = (SpreadSpec(spread_area[0], spread_area[1], geometry.spread_fold_x,
@@ -1351,7 +1356,7 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
         ratios, width, height, geometry.gap, min_area, _MAX_PHOTOS_PER_PAGE, spec,
         start_left=next_page % 2 == 0,
         end_left_bonus=END_LEFT_BONUS if end_left else 0.0,
-        extra_pages=extra_pages, max_spreads=max_spreads, strips=strips,
+        extra_pages=extra_pages, max_spreads=max_spreads, strips=strips, solo=solo,
     )
     pages: list[PagePlan] = []
     position = 0
@@ -1400,12 +1405,16 @@ def _spreads_aligned(pages: list[PagePlan]) -> bool:
 
 def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: list[DayGroup],
                 favourites: dict, content: dict, style: PrintStyle,
-                theme: str, spreads="some") -> list[PagePlan]:
-    """Decide every page of the album (text, photo boxes, page order) up front."""
+                theme: str, spreads="some", hints: Optional[dict] = None) -> list[PagePlan]:
+    """Decide every page of the album (text, photo boxes, page order) up front.
+    ``hints`` maps a favourite's path to its layout hint ("full" / "spread")."""
     pages: list[PagePlan] = [PagePlan("title")]
+    hints = hints or {}
     level = _spread_level(spreads)
+    # photos with a page of their own can't take part in a panorama spread, so they
+    # don't count towards how many double pages the album may have
     total_photos = sum(1 for day in selected_days for item in day.items
-                       if item.rel in favourites)
+                       if item.rel in favourites and hints.get(item.rel) != "full")
     budget = spread_budget(level, total_photos)
     photos_seen = spreads_used = 0
 
@@ -1413,11 +1422,11 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
         """Plan a run of photo pages. The album-wide spread budget is released
         in proportion to the photos seen, so double pages are spread out."""
         nonlocal photos_seen, spreads_used
-        photos_seen += len(entries)
+        photos_seen += sum(1 for item, _caption_text in entries if hints.get(item.rel) != "full")
         quota = budget if photos_seen >= total_photos else round(
             budget * photos_seen / max(1, total_photos))
         run = _plan_photo_pages(entries, geometry, theme, len(pages) + 1, end_left,
-                                level, max(0, quota - spreads_used))
+                                level, max(0, quota - spreads_used), hints)
         spreads_used += sum(1 for page in run if page.kind == "spread" and page.half == 0)
         return run
 
@@ -1436,12 +1445,19 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
             continue
         pages.extend(plan_run(pending, True))
         pending = []
+        # the story page may only take the photos that come before the first one that
+        # wants a page of its own: that one, and everything after it, go to the photo pages
+        story_entries = day_entries
+        for position, (item, _caption_text) in enumerate(day_entries):
+            if hints.get(item.rel) == "full":
+                story_entries = day_entries[:position]
+                break
         remaining, first, used, overflows = description, True, 0, []
         while True:
             story = _plan_story_page(
                 geometry.content_size, day,
                 day_title if first else f"{day_title} · continued", remaining, style,
-                day_entries if first else None, theme, None, first, geometry.gap,
+                story_entries if first else None, theme, None, first, geometry.gap,
             )
             pages.append(PagePlan("story", story=story))
             if first:
@@ -1455,10 +1471,44 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
     if level != "off" and not _spreads_aligned(pages):
         # Never ship a double page split across two spreads: plan without them.
         return _plan_album(geometry, profile, selected_days, favourites, content,
-                           style, theme, spreads="off")
+                           style, theme, spreads="off", hints=hints)
     while len(pages) < _minimum_supported_page_count(profile, len(pages)):
         pages.append(PagePlan("lined"))
     return pages
+
+
+FULL_PAGE_LOW_FILL = 0.5   # a full-page photo filling less of the page than this is reported
+
+
+def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry) -> list[str]:
+    """What became of the photos' layout hints, for the console and EXPORT-INFO.txt."""
+    full = {rel for rel, layout in hints.items() if layout == "full"}
+    spread = [rel for rel, layout in hints.items() if layout == "spread"]
+    notes: list[str] = []
+    if full:
+        width, height = geometry.photo_area_size
+        alone, thin = set(), []
+        for plan in plans:
+            if plan.kind == "photos" and len(plan.photos) == 1 and plan.photos[0][0].rel in full:
+                item, _caption, box = plan.photos[0]
+                alone.add(item.rel)
+                ratio = _photo_aspect_ratio(item)
+                fill = _photo_area_in_box(ratio, _split_cell(box, ratio)[0]) / max(1, width * height)
+                if fill < FULL_PAGE_LOW_FILL:
+                    thin.append((fill, item.rel))
+        notes.append(f"Full-page hints: {len(alone)} of {len(full)} photo(s) printed alone on a page.")
+        if thin:
+            notes.append(
+                f"{len(thin)} full-page photo(s) fill under {FULL_PAGE_LOW_FILL:.0%} of the page "
+                "(a portrait on a landscape page, or the reverse), so they print small with wide "
+                "margins: " + ", ".join(f"{rel} ({fill:.0%})" for fill, rel in sorted(thin)[:10])
+                + (" ..." if len(thin) > 10 else ""))
+    if spread:
+        notes.append(
+            f"Two-page-spread hints: {len(spread)} photo(s) are marked for a double page, which "
+            "this version does not apply yet; they are planned like any other photo (panoramas "
+            "still get double pages by themselves, see the panorama setting).")
+    return notes
 
 
 def _render_page(plan: PagePlan, geometry: PageGeometry, style: PrintStyle, theme: str,
@@ -1703,11 +1753,18 @@ def export_album(args) -> tuple[int, int]:
         # Decide every page first (cheap, no drawing), so limits are checked before
         # any slow work and each page is drawn exactly once.
         spreads = _spread_level(getattr(args, "spreads", "some"))
+        # layout hints (photo -> "full" / "spread"); photo_entry only reports one for a
+        # visible favourite, and `favourites` holds nothing else
+        hints = {rel: layout for rel, item in favourites.items()
+                 if (layout := photo_entry(content, item)["layout"])}
         image_plan = _plan_album(image_geometry, profile, selected_days, favourites,
-                                 content, style, args.template, spreads)
+                                 content, style, args.template, spreads, hints)
         pdf_plan = (image_plan if pdf_geometry == image_geometry
                     else _plan_album(pdf_geometry, profile, selected_days, favourites,
-                                     content, style, args.template, spreads))
+                                     content, style, args.template, spreads, hints))
+        hint_notes = _hint_notes(hints, pdf_plan, pdf_geometry)
+        for line in hint_notes:
+            print(line)
         if profile.max_pages is not None and len(pdf_plan) > profile.max_pages:
             raise ValueError(
                 f"{profile.label} supports at most {profile.max_pages} pages; "
@@ -1797,6 +1854,7 @@ def export_album(args) -> tuple[int, int]:
                 f"Trip: {title}",
                 f"Theme: {args.template}",
                 f"Visible favourite photos: {len(favourites)}",
+                *hint_notes,
                 f"Pages: {page_count}",
                 f"Lined notes pages added to meet {provider_label}'s page-count rules: "
                 f"{page_count - designed_page_count}",

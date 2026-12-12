@@ -257,6 +257,27 @@ img,video{max-width:100%; display:block;}
 .fav-filter:hover{opacity:1;}
 .fav-filter.active{background:var(--gold); color:var(--navy-deep); border-color:var(--gold); opacity:1; font-weight:600;}
 .fav-filter[hidden]{display:none;}
+
+/* print-album layout hints on favorites (editing only): "full page" and "two-page spread" */
+.layout-ico{width:1.1rem; height:.8rem; fill:none; stroke:currentColor; stroke-width:1.6; flex:none;}
+.thumb .layout-tools{position:absolute; top:2.2rem; right:.35rem; display:none; flex-direction:column; gap:.25rem; z-index:2;}
+.thumb.is-fav:not(.is-hidden) .layout-tools{display:flex;}
+.thumb button.layout-btn{display:flex; align-items:center; justify-content:center; width:1.75rem; height:1.5rem; padding:0; border:0; border-radius:6px; background:rgba(14,23,41,.45); color:rgba(255,255,255,.85); cursor:pointer; transition:background .15s, transform .15s;}
+.thumb button.layout-btn:hover, .thumb button.layout-btn:focus-visible{background:rgba(14,23,41,.75); transform:scale(1.12);}
+.thumb button.layout-btn[aria-pressed="true"]{background:var(--gold); color:var(--navy-deep);}
+.thumb button.layout-btn[aria-pressed="true"] .layout-ico{fill:currentColor;}
+.filter-group{display:inline-flex; flex-wrap:wrap; align-items:center; gap:.5rem;}
+.grid-controls > .filter-group{margin-right:auto;}
+.filter-group .fav-filter{margin:0;}
+.layout-filter{display:inline-flex; align-items:center; gap:.4rem;}
+.layout-filter .layout-ico{width:1rem; height:.7rem;}
+.layout-filter.active .layout-ico{fill:currentColor;}
+#thumb-grid.layout-only-full .thumb:not(.layout-full){display:none;}
+#thumb-grid.layout-only-spread .thumb:not(.layout-spread){display:none;}
+.slideshow-btn .layout-ico{width:1rem; height:.75rem; margin-right:.4rem; vertical-align:-.05em;}
+.slideshow-btn.on .layout-ico{fill:currentColor;}
+.slideshow-btn:disabled{opacity:.4; cursor:not-allowed;}
+.slideshow-btn:disabled:hover{border-color:rgba(237,230,214,.3); color:var(--cream);}
 .slideshow-caption .cap-text{font-family:var(--sans); font-size:.95rem; opacity:1; margin-bottom:.25rem; padding:0 3rem;}
 
 /* editing (only rendered for the person running album_server.py) */

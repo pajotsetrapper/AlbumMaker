@@ -91,11 +91,11 @@ class TextHelpersTests(unittest.TestCase):
 
 class PhotoEntryTests(unittest.TestCase):
     def test_defaults(self):
-        self.assertEqual(tc.photo_entry({}, "a.jpg"), {"caption": "", "favorite": False, "hidden": False})
+        self.assertEqual(tc.photo_entry({}, "a.jpg"), {"caption": "", "favorite": False, "hidden": False, "layout": ""})
 
     def test_only_a_real_true_counts(self):
         c = {"photos": {"a.jpg": {"favorite": "true", "hidden": 1, "caption": "  hi  "}}}
-        self.assertEqual(tc.photo_entry(c, "a.jpg"), {"caption": "hi", "favorite": False, "hidden": False})
+        self.assertEqual(tc.photo_entry(c, "a.jpg"), {"caption": "hi", "favorite": False, "hidden": False, "layout": ""})
         c = {"photos": {"a.jpg": {"favorite": True, "hidden": True}}}
         e = tc.photo_entry(c, "a.jpg")
         self.assertTrue(e["favorite"] and e["hidden"])
@@ -104,7 +104,7 @@ class PhotoEntryTests(unittest.TestCase):
         for photos in (None, [], "x", {"a.jpg": "oops"}, {"a.jpg": None}):
             with self.subTest(photos=photos):
                 self.assertEqual(tc.photo_entry({"photos": photos}, "a.jpg"),
-                                 {"caption": "", "favorite": False, "hidden": False})
+                                 {"caption": "", "favorite": False, "hidden": False, "layout": ""})
 
     def test_hidden_rels(self):
         c = {"photos": {"a.jpg": {"hidden": True}, "b.jpg": {"hidden": False}, "c.jpg": {"favorite": True},
@@ -118,7 +118,7 @@ class SetPhotoFieldsTests(unittest.TestCase):
     def test_sets_and_returns_the_clean_entry(self):
         c = {}
         e = tc.set_photo_fields(c, "a.jpg", caption="  Golden hour ", favorite=True)
-        self.assertEqual(e, {"caption": "Golden hour", "favorite": True, "hidden": False})
+        self.assertEqual(e, {"caption": "Golden hour", "favorite": True, "hidden": False, "layout": ""})
         self.assertEqual(c["photos"]["a.jpg"], {"caption": "Golden hour", "favorite": True})
 
     def test_only_non_default_values_are_stored(self):

@@ -52,7 +52,7 @@ class EditApiSavingTests(EditingTestCase):
     def test_caption_and_favorite_are_saved_and_echoed_back(self):
         status, reply = self.post("/api/photo", {"rel": A1, "caption": "  Sunrise  ", "favorite": True})
         self.assertEqual(status, 200)
-        self.assertEqual(reply, {"ok": True, "photo": {"caption": "Sunrise", "favorite": True, "hidden": False}})
+        self.assertEqual(reply, {"ok": True, "photo": {"caption": "Sunrise", "favorite": True, "hidden": False, "layout": ""}})
         self.assertEqual(self.saved()["photos"][A1], {"caption": "Sunrise", "favorite": True})
 
     def test_photos_in_subfolders_use_their_relative_path(self):

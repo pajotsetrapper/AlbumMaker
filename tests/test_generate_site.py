@@ -53,7 +53,7 @@ class StaticBuildTests(TempDirMixin, unittest.TestCase):
             "days": {"2026-05-01": {"title": "Canals & <b>coffee</b>",
                                     "description": "Para one.\n\n<script>alert(1)</script>", "cover": "a2.jpg"},
                      "2026-05-02": {"cover": "b2.jpg"}},
-            "photos": {"a1.jpg": {"caption": 'Sunrise & "canal"', "favorite": True},
+            "photos": {"a1.jpg": {"caption": 'Sunrise & "canal"', "favorite": True, "layout": "full"},
                        "sub/a3.jpg": {"hidden": True}, "gone.jpg": {"caption": "orphan"}}})
         cls.site = cls.tmp / "site"
         cls.result = run_script(cls.app, "generate_site.py", "-i", cls.photos, "-o", cls.site, "-c", cls.content)
@@ -177,7 +177,9 @@ class StaticBuildTests(TempDirMixin, unittest.TestCase):
     def test_the_static_site_has_no_editing_controls_or_private_paths(self):
         for page in self.site.rglob("*.html"):
             text = page.read_text(encoding="utf-8")
-            for forbidden in ("day-editor", "edit-caption", '"rel"', "sub/a3"):
+            # (a1.jpg carries a print-album layout hint in the content file)
+            for forbidden in ("day-editor", "edit-caption", '"rel"', "sub/a3",
+                              '"layout"', "layout-full", "layout-btn", "edit-layout"):
                 self.assertNotIn(forbidden, text, f"{forbidden} in {page.name}")
         self.assertIn("editable: false", self.page("days/2026-05-01.html"))
 

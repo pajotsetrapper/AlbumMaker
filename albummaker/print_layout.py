@@ -327,6 +327,7 @@ def plan_photo_units(
     extra_pages: Optional[Callable[[int, int, bool, "Layout"], int]] = None,
     max_spreads: Optional[int] = None,
     strips: Optional[Sequence[int]] = None,
+    solo: Optional[Sequence[bool]] = None,
 ) -> list[Unit]:
     """Split consecutive photos over pages and double pages.
 
@@ -340,6 +341,11 @@ def plan_photo_units(
     page (where a story page likes to start). ``extra_pages(pos, size, spread,
     layout)`` returns notes pages that follow a unit and so shift page parity.
     ``max_spreads`` caps the double pages in this run (None = no cap).
+
+    ``solo[i]`` True means photo ``i`` was asked for a page of its own (a "full
+    page" hint): it is always planned as a one-photo page, never shares a page
+    or a double page, and is exempt from the penalties that keep single-photo
+    pages occasional. Without ``solo`` the plan is exactly what it was before.
     """
     total = len(ratios)
     if total == 0:
@@ -363,6 +369,9 @@ def plan_photo_units(
     for pos in range(total - 1, -1, -1):
         options = []
         for size in range(1, min(max_photos, total - pos) + 1):
+            if solo is not None and any(solo[pos:pos + size]) and size > 1:
+                break   # a solo photo is never part of a bigger page: no larger window works
+            is_solo = solo is not None and bool(solo[pos])
             window = ratios[pos:pos + size]
             window_strips = strips[pos:pos + size] if strips is not None else None
             found = layout_photos(window, width, height, gap,
@@ -370,7 +379,7 @@ def plan_photo_units(
             if found is not None:
                 pages = 1 + (extra_pages(pos, size, False, found) if extra_pages else 0)
                 options.append((Unit(size, False), found, pages))
-            if (spread is not None and budget > 0
+            if (spread is not None and budget > 0 and not is_solo
                     and any(r >= PANORAMA_RATIO for r in window)):
                 fold = Fold(spread.fold_x, spread.clear,
                             tuple(r >= PANORAMA_RATIO for r in window))
@@ -396,7 +405,10 @@ def plan_photo_units(
                         else:
                             score = (found.coverage - PAGE_COST
                                      - DENSITY_PENALTY.get(unit.size, 0.4))
-                            if unit.size == 1:
+                            if unit.size == 1 and solo is not None and solo[pos]:
+                                score = found.coverage - PAGE_COST   # asked for: no accent penalties
+                                next_state = 0
+                            elif unit.size == 1:
                                 if found.coverage < SINGLE_FILL_TARGET:
                                     score -= SINGLE_FILL_TARGET - found.coverage
                                 run = state if 1 <= state <= 3 else 0

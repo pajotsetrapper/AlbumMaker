@@ -47,7 +47,7 @@ from . import __version__
 
 from .cli import (port_number, add_content_arg, add_date_check_args, add_location_args, add_offline_args, add_template_arg, add_timezone_arg,
                   large_thumb_size_arg, positive_thumb_size, resolve_date_range)
-from .content import (CAPTION_MAX, ContentFileError, day_text, default_content, hidden_rels, is_hidden,
+from .content import (CAPTION_MAX, LAYOUTS, ContentFileError, day_text, default_content, hidden_rels, is_hidden,
                       load_or_init_content, photo_entry, parse_content_file, report_unknown_photo_keys,
                       resolve_content_path, set_cover, set_day_text, set_photo_fields, set_trip_cover, set_trip_text,
                       trip_subtitle, trip_title, write_content, DAY_DESCRIPTION_MAX, DAY_TITLE_MAX,
@@ -1294,6 +1294,11 @@ class RequestHandler(BaseHTTPRequestHandler):
                 if not isinstance(body[key], bool):
                     raise ValueError(f"{key} must be true or false")
                 fields[key] = body[key]
+        if "layout" in body:
+            # "full" / "spread" / null (= no hint); one value, so both can't be on
+            if body["layout"] not in (None, *LAYOUTS):
+                raise ValueError("layout must be \"full\", \"spread\" or null")
+            fields["layout"] = body["layout"] or ""
         if not fields:
             raise ValueError("Nothing to change")
         out = {}
@@ -1301,6 +1306,12 @@ class RequestHandler(BaseHTTPRequestHandler):
         def mutate(c):
             if original is not None and "caption" in fields:
                 _check_unchanged(photo_entry(c, item)["caption"], original, "This photo's caption")
+            if fields.get("layout"):
+                now = photo_entry(c, item)
+                if not fields.get("favorite", now["favorite"]):
+                    raise ValueError("Favorite the photo first: print layout hints are for favorites")
+                if fields.get("hidden", now["hidden"]):
+                    raise ValueError("A hidden photo is left out of the album, so it can't have a layout hint")
             out.update(photo=set_photo_fields(c, item.rel, aliases=item.aliases, **fields))
         self.app.content.update(mutate)
         return out

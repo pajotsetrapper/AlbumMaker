@@ -96,7 +96,11 @@ def day_text(content: dict, date_key: str) -> tuple:
 # Per-photo and per-day edits, stored in trip_content.json:
 #
 #   "photos": { "<path relative to the photos folder>":
-#                 {"caption": "...", "favorite": true, "hidden": true} }
+#                 {"caption": "...", "favorite": true, "hidden": true,
+#                  "layout": "full" | "spread"} }
+#     "layout" is a print-album hint for a favorite: "full" = this photo alone
+#     on a page, "spread" = across a double page. One value, so a photo can never
+#     have both. It only counts while the photo is a visible favorite.
 #   "days":   { "<date>": {"title": "...", "description": "...",
 #                          "cover": "<same kind of relative path>"} }
 #   "title", "subtitle": the trip's own, also editable from the trip's main page
@@ -106,6 +110,10 @@ def day_text(content: dict, date_key: str) -> tuple:
 # --------------------------------------------------------------------------
 
 CAPTION_MAX = 2000
+
+# Print-album layout hints (see the comment above). Anything else stored in a
+# hand-edited file is treated as "no hint".
+LAYOUTS = ("full", "spread")
 
 
 
@@ -120,9 +128,13 @@ def photo_entry(content: dict, rel, aliases=()) -> dict:
     photos = photos if isinstance(photos, dict) else {}
     entries = [e for e in (photos.get(k) for k in [rel, *aliases]) if isinstance(e, dict)]
     caption = next((_text(e.get("caption")).strip() for e in entries if _text(e.get("caption")).strip()), "")
-    return {"caption": caption,
-            "favorite": any(e.get("favorite") is True for e in entries),
-            "hidden": any(e.get("hidden") is True for e in entries)}
+    favorite = any(e.get("favorite") is True for e in entries)
+    hidden = any(e.get("hidden") is True for e in entries)
+    # the photo's own entry wins over its duplicates' (entries[0] is `rel` when it has one)
+    layout = next((e["layout"] for e in entries if e.get("layout") in LAYOUTS), "")
+    return {"caption": caption, "favorite": favorite, "hidden": hidden,
+            # kept in the file when the photo is unfavorited or hidden, but not in effect
+            "layout": layout if favorite and not hidden else ""}
 
 
 def hidden_rels(content: dict) -> set:
@@ -149,11 +161,13 @@ def _day_entry(content: dict, date_key: str) -> dict:
 
 
 def set_photo_fields(content: dict, rel: str, caption=None, favorite=None, hidden=None,
-                     aliases=()) -> dict:
+                     layout=None, aliases=()) -> dict:
     """Change a photo's fields in `content` (in place). Returns its new entry.
     Values are stored on `rel`. Clearing a field also clears it on `aliases`
     (the photo's byte-identical duplicates), since photo_entry merges them:
-    otherwise "unhide" could leave the photo hidden through a copy."""
+    otherwise "unhide" could leave the photo hidden through a copy.
+    `layout`: "full" or "spread" sets the hint, "" clears it, None leaves it.
+    Setting it also removes it from the duplicates, so they can never disagree."""
     photos = content.get("photos")
     if not isinstance(photos, dict):
         photos = content["photos"] = {}
@@ -164,15 +178,21 @@ def set_photo_fields(content: dict, rel: str, caption=None, favorite=None, hidde
         changes["favorite"] = bool(favorite)
     if hidden is not None:
         changes["hidden"] = bool(hidden)
+    if layout is not None:
+        if layout not in ("", *LAYOUTS):
+            raise ValueError(f"layout must be one of {', '.join(LAYOUTS)}, or empty")
+        changes["layout"] = layout
     for key in [rel, *[a for a in aliases if a != rel]]:
         entry = photos.get(key)
         if key != rel and not isinstance(entry, dict):
             continue
         entry = dict(entry) if isinstance(entry, dict) else {}
         for field, value in changes.items():
-            if key == rel or not value:
+            if field == "layout" and key != rel:
+                entry.pop("layout", None)    # the hint lives on `rel` only
+            elif key == rel or not value:
                 entry[field] = value
-        for field in ("caption", "favorite", "hidden"):   # store only non-default values
+        for field in ("caption", "favorite", "hidden", "layout"):   # store only non-default values
             if not entry.get(field):
                 entry.pop(field, None)
         if entry:

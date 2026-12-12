@@ -166,6 +166,7 @@ body.tpl-scrapbook h1, body.tpl-scrapbook h2{font-family:var(--sb-serif);}
 .sb-photos .thumb .play{bottom:38px;}
 .sb-photos .thumb .live-badge{top:18px; left:18px; background:rgba(59,47,37,.72);}
 .sb-photos .thumb .fav-badge{top:16px; right:18px; color:#ffc53d; font-size:1.2rem;}
+.sb-photos .thumb .layout-tools{top:3.1rem; right:18px;}
 .sb-photos .thumb .hidden-badge{bottom:.7rem; left:auto; right:3.2rem; background:var(--sb-ink); color:#fff;}
 /* thumbnail size (S / M / L / XL): M is the default grid above */
 .sb-grid-tools{display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:.5rem 1rem;}

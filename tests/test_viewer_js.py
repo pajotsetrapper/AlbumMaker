@@ -126,6 +126,9 @@ class ViewerJsTests(TempDirMixin, unittest.TestCase):
     def test_editing_controls(self):
         self.run_js("editing.test.js")
 
+    def test_print_layout_hints(self):
+        self.run_js("layout_hints.test.js")
+
     def test_links_and_the_back_button(self):
         self.run_js("history.test.js")
 
