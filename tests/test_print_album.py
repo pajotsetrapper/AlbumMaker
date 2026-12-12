@@ -824,6 +824,75 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             [74, 154, 178, 178, 178, 178, 178, 74, 154, 154, 130],
         )
 
+    def test_online_editor_formats_have_verified_page_sizes_and_page_limits(self):
+        albelli = formats_for_provider("albelli")
+        self.assertEqual(
+            [(profile.key, profile.page_mm) for profile in albelli],
+            [
+                ("large-landscape", (280, 210)),
+                ("small-square", (100, 100)),
+                ("small-landscape", (130, 100)),
+                ("medium-landscape", (200, 150)),
+                ("medium-portrait", (150, 200)),
+                ("medium-square", (150, 150)),
+                ("large-portrait", (210, 280)),
+                ("large-square", (210, 210)),
+                ("xl-landscape", (390, 290)),
+                ("xl-portrait", (270, 360)),
+                ("xl-square", (300, 300)),
+            ],
+        )
+        smartphoto = formats_for_provider("smartphoto")
+        self.assertEqual(
+            [(profile.key, profile.page_mm) for profile in smartphoto],
+            [
+                ("l-hardcover-landscape", (292, 210)),
+                ("l-softcover-landscape", (283, 203)),
+                ("l-spiral-landscape", (283, 203)),
+                ("m-hardcover-landscape", (190, 136)),
+                ("m-softcover-landscape", (180, 130)),
+                ("m-spiral-landscape", (180, 130)),
+                ("xl-hardcover-landscape", (389.5, 281)),
+            ],
+        )
+        for profile in (*albelli, *smartphoto):
+            self.assertFalse(profile.pdf_output)
+        self.assertEqual(
+            [(profile.min_pages, profile.max_pages) for profile in albelli],
+            [(24, 120)] * len(albelli),
+        )
+        self.assertEqual(
+            [(profile.min_pages, profile.max_pages) for profile in smartphoto],
+            [(20, 100)] * len(smartphoto),
+        )
+
+    def test_smartphoto_export_writes_sized_jpg_pages_without_a_provider_pdf(self):
+        root = self.make_tmp()
+        photos = root / "trip"
+        make_jpeg(photos / "first.jpg", "2024:05:01 09:00:00")
+        write_json(photos / "trip_content.json", {
+            "photos": {"first.jpg": {"favorite": True}},
+        })
+        output = root / "smartphoto"
+        args = build_parser().parse_args([
+            "-i", str(photos), "-o", str(output), "--provider", "smartphoto",
+            "--album-format", "l-hardcover-landscape", "--no-date-check", "--no-gpx",
+            "--no-places", "--dpi", "72",
+        ])
+
+        with patch("albummaker.print_album.VersaTilesRenderer"):
+            self.assertEqual(export_album(args), (1, 20))
+
+        with Image.open(output / "pages" / "page-001.jpg") as page:
+            self.assertAlmostEqual(page.width / page.height, 292 / 210, delta=0.01)
+        with Image.open(output / "covers" / "front.jpg") as cover:
+            self.assertAlmostEqual(cover.width / cover.height, 292 / 210, delta=0.01)
+        self.assertFalse((output / "smartphoto-interior.pdf").exists())
+        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        self.assertIn("Upload the numbered JPGs in pages/", export_info)
+        self.assertIn("292 × 210 mm", export_info)
+        self.assertIn("No provider-ready PDF or wrap-cover file is generated", export_info)
+
     def test_print_themes_render_distinct_page_palettes(self):
         signatures = set()
         for style in STYLES.values():

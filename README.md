@@ -227,10 +227,21 @@ sized for the page count of the full export, which suits a cover redo (for examp
 once the Blurb spine width is known). Images are written as plain RGB, as the
 supported uploaders expect.
 
-The supported workflows are Smartphoto and Albelli's online editors (JPG/PNG
-pages), Blurb's print-ready PDF service, Fotofabriek's PDF uploader, and
+The supported workflows are the Albelli and smartphoto online editors (sized
+JPG pages), Blurb's print-ready PDF service, Fotofabriek's PDF uploader, and
 CEWE-dimensioned PDFs. In the desktop app, choose the print provider and then a
 format offered by that provider.
+
+Albelli's dropdown includes small (10×10 and 13×10 cm), medium (20×15,
+15×20 and 15×15 cm), large (28×21, 21×28 and 21×21 cm), and XL (39×29,
+27×36 and 30×30 cm) books. smartphoto's landscape choices include M hardcover
+(19×13.6 cm), softcover or spiral (18×13 cm); L hardcover (29.2×21 cm),
+softcover or spiral (28.3×20.3 cm); and XL hardcover (38.95×28.1 cm). These
+JPG workflows match the selected format's page dimensions, but do not make a
+provider-ready PDF or wrap-cover file. Upload the numbered JPGs from `pages/`
+to the provider's online editor in order, choose the same book format there,
+and select the cover and binding in that editor. Always check its preview before
+ordering; available options and page limits can vary by product.
 
 Fotofabriek offers hardcover and softcover formats. Hardcover sizes include A4,
 A5 and A6 landscape, 29×35 cm portrait and 35×29 cm landscape, plus 15×15,
@@ -254,10 +265,9 @@ options; choosing one of those variants may require a different spine width.
 
 The output contains:
 
-* `pages/`: high-resolution JPG page previews at 300 DPI. For the Smartphoto
-  and Albelli workflows, these are generic 10×8-inch landscape pages for their
-  online editors, not a claim that every product has that exact trim size.
-  Fotofabriek and CEWE pages instead match the selected template's page size.
+* `pages/`: high-resolution JPG page images at 300 DPI. Albelli and smartphoto
+  pages match the selected book size; Fotofabriek and CEWE pages match the
+  selected template's page size.
 * `blurb-interior.pdf`: single-page PDF interior pages for Blurb Standard
   Landscape 10×8-inch softcover, with the verified 693×594 pt page size
   including bleed. If needed, lined notes pages bring the interior to Blurb's
@@ -281,6 +291,10 @@ The output contains:
   page-specific spine widths come from CEWE's 2020 photobook template
   generator; the export does not claim that CEWE accepts PDFs directly. Confirm
   the current import workflow and product page limit before ordering.
+* For Albelli and smartphoto, `pages/` contains the numbered JPGs to upload
+  individually in the provider's online editor. The selected format determines
+  their page dimensions. No provider-ready PDF or wrap-cover file is generated;
+  choose the book cover and binding in the provider's editor.
 * `covers/front.jpg`, `covers/back.jpg` and `EXPORT-INFO.txt`.
 
 For example:
@@ -292,8 +306,8 @@ python -m albummaker album -i "/path/to/your/photos" -o print-album-blurb \
 
 The width above is only an example: enter the exact point value returned by
 Blurb's cover calculator for the exported page count. The official vendor
-guidance is available from [Smartphoto support](https://www.smartphoto.be/en/faq),
-[Albelli Belgium](https://www.albelli.be/) and
+guidance is available from [smartphoto photobooks](https://www.smartphoto.be/nl/fotoboeken),
+[Albelli book sizes](https://www.albelli.nl/fotoboek-formaten) and
 [Blurb PDF help](https://support.blurb.com/). To export a Fotofabriek hardcover
 in A4 portrait, for example, use:
 
@@ -319,6 +333,11 @@ Other CEWE format keys are `compact-landscape-hardcover`,
 `medium-square-hardcover`, `large-landscape-hardcover`, `xl-square-hardcover`,
 `xxl-portrait-hardcover`, `xxl-landscape-hardcover`, and the corresponding
 `-softcover` keys where offered.
+
+To select one of the online-editor providers from the command line, use
+`--provider albelli --album-format large-landscape` or
+`--provider smartphoto --album-format l-hardcover-landscape`. Their other
+format keys match the names shown in the desktop app's **Album format** list.
 
 <details>
 <summary><b>Desktop App Instructions & Download Guide</b></summary>

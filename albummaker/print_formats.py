@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Copyright (c) 2026 Pieter Remi Coppens
-"""Print-service album formats and their verified PDF dimensions."""
+"""Print-service album formats and their verified page dimensions."""
 
 from __future__ import annotations
 
@@ -25,12 +25,15 @@ class AlbumFormat:
     max_pages: Optional[int] = None
     page_increment: int = 2
     spine_widths_mm: tuple[tuple[int, float], ...] = ()
+    pdf_output: bool = True
 
 
 PROVIDERS = (
     ("blurb", "Blurb"),
     ("fotofabriek", "Fotofabriek"),
     ("cewe", "CEWE"),
+    ("albelli", "Albelli"),
+    ("smartphoto", "smartphoto"),
 )
 
 _BLURB_FORMATS = (
@@ -238,10 +241,58 @@ _CEWE_FORMATS = (
     ),
 )
 
+_ALBELLI_FORMATS = (
+    AlbumFormat("large-landscape", "Large liggend (28 × 21 cm)",
+                page_mm=(280, 210), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("small-square", "Small vierkant (10 × 10 cm)",
+                page_mm=(100, 100), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("small-landscape", "Small liggend (13 × 10 cm)",
+                page_mm=(130, 100), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("medium-landscape", "Medium liggend (20 × 15 cm)",
+                page_mm=(200, 150), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("medium-portrait", "Medium staand (15 × 20 cm)",
+                page_mm=(150, 200), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("medium-square", "Medium vierkant (15 × 15 cm)",
+                page_mm=(150, 150), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("large-portrait", "Large staand (21 × 28 cm)",
+                page_mm=(210, 280), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("large-square", "Large vierkant (21 × 21 cm)",
+                page_mm=(210, 210), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("xl-landscape", "XL liggend (39 × 29 cm)",
+                page_mm=(390, 290), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("xl-portrait", "XL staand (27 × 36 cm)",
+                page_mm=(270, 360), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("xl-square", "XL vierkant (30 × 30 cm)",
+                page_mm=(300, 300), min_pages=24, max_pages=120, pdf_output=False),
+)
+
+_SMARTPHOTO_FORMATS = (
+    AlbumFormat("l-hardcover-landscape", "L liggend harde fotokaft (29.2 × 21 cm)",
+                page_mm=(292, 210), min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("l-softcover-landscape", "L liggend zachte fotokaft (28.3 × 20.3 cm)",
+                cover_type="softcover", page_mm=(283, 203),
+                min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("l-spiral-landscape", "L liggend spiraalbinding (28.3 × 20.3 cm)",
+                cover_type="spiral", page_mm=(283, 203),
+                min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("m-hardcover-landscape", "M liggend harde fotokaft (19 × 13.6 cm)",
+                page_mm=(190, 136), min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("m-softcover-landscape", "M liggend zachte fotokaft (18 × 13 cm)",
+                cover_type="softcover", page_mm=(180, 130),
+                min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("m-spiral-landscape", "M liggend spiraalbinding (18 × 13 cm)",
+                cover_type="spiral", page_mm=(180, 130),
+                min_pages=20, max_pages=100, pdf_output=False),
+    AlbumFormat("xl-hardcover-landscape", "XL liggend hardcover (38.95 × 28.1 cm)",
+                page_mm=(389.5, 281), min_pages=20, max_pages=100, pdf_output=False),
+)
+
 _FORMATS = {
     "blurb": _BLURB_FORMATS,
     "fotofabriek": _FOTOFABRIEK_FORMATS,
     "cewe": _CEWE_FORMATS,
+    "albelli": _ALBELLI_FORMATS,
+    "smartphoto": _SMARTPHOTO_FORMATS,
 }
 
 

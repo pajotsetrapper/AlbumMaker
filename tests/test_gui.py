@@ -1028,6 +1028,23 @@ class MainWindowTests(unittest.TestCase):
                 window.album_format_combo.currentData(), "compact-landscape-hardcover"
             )
             self.assertEqual(window._settings_from_ui()["library"]["album_provider"], "cewe")
+            window.album_provider_combo.setCurrentIndex(
+                window.album_provider_combo.findData("albelli")
+            )
+            self.assertEqual(
+                window.album_format_combo.count(), len(formats_for_provider("albelli"))
+            )
+            self.assertEqual(window.album_format_combo.currentData(), "large-landscape")
+            window.album_provider_combo.setCurrentIndex(
+                window.album_provider_combo.findData("smartphoto")
+            )
+            self.assertEqual(
+                window.album_format_combo.count(), len(formats_for_provider("smartphoto"))
+            )
+            self.assertEqual(
+                window.album_format_combo.currentData(), "l-hardcover-landscape"
+            )
+            self.assertEqual(window._settings_from_ui()["library"]["album_provider"], "smartphoto")
 
             self.assertFalse(window.album_spreads_row.isHidden())
             self.assertEqual(window.album_spreads_combo.currentData(), "some")

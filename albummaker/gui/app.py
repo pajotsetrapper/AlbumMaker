@@ -433,7 +433,8 @@ selected <b>Site template</b> as its print theme. Choose a <b>Print service</b> 
 softcover formats and calculates the standard spine width from the page count. Blurb creates its
 10×8-inch interior PDF; its wrap-cover PDF needs the exact spine width from Blurb's cover calculator
 after the first export. Enter that value under <b>Blurb spine width (pt)</b>. JPG pages remain
-generic landscape pages for the Smartphoto/Albelli editors.
+matched to the selected Albelli or smartphoto page size for uploading in that provider's online
+editor. Choose the cover and binding in the provider's editor.
 <b>Panoramas across two pages</b> sets how readily a wide panorama is printed over both pages of
 a double page: <i>Never</i>, <i>Few</i>, <i>Some</i> or <i>Many</i>. The choice also limits how many
 such double pages the album gets.
@@ -2760,6 +2761,18 @@ class MainWindow(QMainWindow):
                 "The CEWE-sized interior and cover PDFs are saved in this folder. Their dimensions "
                 "and spine width use archived CEWE template data; direct PDF upload/import is not verified. "
                 "Confirm the current CEWE workflow before ordering."
+            )
+        elif provider == "smartphoto":
+            message = (
+                "The smartphoto page JPGs are saved in the pages folder at the selected book size. "
+                "Upload them in order to the smartphoto online editor, choose the same size and "
+                "cover type, and review the editor preview before ordering."
+            )
+        elif provider == "albelli":
+            message = (
+                "The Albelli page JPGs are saved in the pages folder at the selected book size. "
+                "Upload them in order to the Albelli online editor, choose the same size, select "
+                "your cover and binding, and review the editor preview before ordering."
             )
         elif self.blurb_spine_width.text().strip():
             message = (

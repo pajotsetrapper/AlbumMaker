@@ -1714,6 +1714,8 @@ def export_album(args) -> tuple[int, int]:
         "blurb": "10x8-landscape",
         "fotofabriek": "a4-portrait",
         "cewe": "large-portrait-hardcover",
+        "albelli": "large-landscape",
+        "smartphoto": "l-hardcover-landscape",
     }
     format_key = args.album_format or default_formats[args.provider]
     profile = album_format(args.provider, format_key)
@@ -1793,9 +1795,12 @@ def export_album(args) -> tuple[int, int]:
             )
         else:
             bleed_mm = max(profile.interior_bleed_mm)
+            safe_mm = TEXT_SAFE_MM
+            if not profile.pdf_output:
+                safe_mm = min(safe_mm, min(profile.page_mm) * 0.08)
             image_geometry = pdf_geometry = _page_geometry(
                 pdf_size, args.dpi, _mm_to_px(bleed_mm, args.dpi),
-                _mm_to_px(TEXT_SAFE_MM + bleed_mm, args.dpi),
+                _mm_to_px(safe_mm + bleed_mm, args.dpi),
             )
 
         # Decide every page first (cheap, no drawing), so limits are checked before
@@ -1839,7 +1844,10 @@ def export_album(args) -> tuple[int, int]:
         if trip_cover is None or photo_entry(content, trip_cover)["hidden"]:
             trip_cover = ordered_favourites[0]
         back_cover = ordered_favourites[-1]
-        cover_size = _page_dimensions(args.dpi, (PAGE_IMAGE_INCHES[0] * 72, PAGE_IMAGE_INCHES[1] * 72))
+        cover_size = (
+            pdf_size if not profile.pdf_output else
+            _page_dimensions(args.dpi, (PAGE_IMAGE_INCHES[0] * 72, PAGE_IMAGE_INCHES[1] * 72))
+        )
         front_path, back_path = covers_dir / "front.jpg", covers_dir / "back.jpg"
         year = _trip_year(days)
         with VersaTilesRenderer() as cover_renderer:
@@ -1858,7 +1866,7 @@ def export_album(args) -> tuple[int, int]:
         interior_pdf = output_dir / f"{service_prefix}-interior.pdf"
         bleed_pt = (BLURB_BLEED_POINTS if profile.page_mm is None
                     else max(profile.interior_bleed_mm) * 72 / 25.4)
-        if not cover_only:
+        if not cover_only and profile.pdf_output:
             _write_image_pdf(interior_pdf, interior_pdf_pages, title, bleed_pt)
         spine_text_mm = None
         if args.provider == "blurb" and args.blurb_spine_width_pt is not None:
@@ -1911,14 +1919,36 @@ def export_album(args) -> tuple[int, int]:
                 "Map tile rendering requires internet access; the rendered maps are included in these print pages.",
                 "VersaTiles terms: https://versatiles.org/terms/ (public service; no uptime guarantee).",
                 "pages/: high-resolution JPG interior pages.",
-                f"{service_prefix}-interior.pdf: single-page PDF interior; "
-                f"{pdf_points[0]:g} x {pdf_points[1]:g} pt per page"
-                + (f", with trim and bleed boxes ({bleed_pt:.1f} pt bleed)." if bleed_pt > 0 else "."),
                 "covers/front.jpg and covers/back.jpg: standalone cover artwork.",
-                (f"Page images match the {profile.page_mm[0]} × {profile.page_mm[1]} mm CEWE/Fotofabriek page size."
-                 if profile.page_mm is not None else
-                 "Page images are generic 10 x 8 inch landscape pages for the vendor's editor."),
             ]
+            if profile.pdf_output:
+                notes.append(
+                    f"{service_prefix}-interior.pdf: single-page PDF interior; "
+                    f"{pdf_points[0]:g} x {pdf_points[1]:g} pt per page"
+                    + (f", with trim and bleed boxes ({bleed_pt:.1f} pt bleed)." if bleed_pt > 0 else ".")
+                )
+            elif args.provider in ("albelli", "smartphoto"):
+                notes.append(
+                    f"Page JPGs are sized for {profile.label}; the selected page size is "
+                    f"{profile.page_mm[0]:g} × {profile.page_mm[1]:g} mm."
+                )
+                format_instruction = (
+                    "and select the same book format and cover type there."
+                    if args.provider == "smartphoto" else
+                    "and select the same book size there."
+                )
+                notes.extend([
+                    f"Upload the numbered JPGs in pages/ to the {provider_label} online editor "
+                    + format_instruction,
+                    "Text and caption safe margins are scaled down for the smaller book sizes.",
+                    "No provider-ready PDF or wrap-cover file is generated. Choose the cover and "
+                    "binding in the provider's editor, then review its preview before ordering.",
+                ])
+            else:
+                notes.append(
+                    f"Page images match the {profile.page_mm[0]} × {profile.page_mm[1]} mm "
+                    "CEWE/Fotofabriek page size."
+                )
             notes.extend(_resolution_notes(resolution, min_dpi))
         if args.provider == "blurb" and args.blurb_spine_width_pt is None:
             notes.extend([
@@ -1946,7 +1976,7 @@ def export_album(args) -> tuple[int, int]:
                 f"{PHOTO_MARGIN_MM} mm inside it.",
                 "Confirm the same product, paper type, and page count in the uploader before ordering.",
             ])
-        else:
+        elif args.provider == "cewe":
             spine_mm = cewe_spine_width_mm(profile, page_count)
             notes.extend([
                 "CEWE dimensions and spine widths come from CEWE Photobook Template Generator v0.1.24 (2020).",
@@ -1971,8 +2001,8 @@ def export_album(args) -> tuple[int, int]:
                     f"(minimum {SPINE_TEXT_MIN_MM:g} mm). A thicker book (more pages) gets one.")
         notes.extend([
             "",
-            "Smartphoto JPG/PNG editor guidance: https://www.smartphoto.be/en/faq",
-            "Albelli photo book guidance: https://www.albelli.be/",
+            "smartphoto photobooks: https://www.smartphoto.be/nl/fotoboeken",
+            "Albelli photo book sizes: https://www.albelli.nl/fotoboek-formaten",
             "Blurb PDF guidance: https://support.blurb.com/",
             "Fotofabriek PDF uploader: https://www.fotofabriek.nl/faq/bestellen-via-pdf-uploader/",
             "CEWE photobook formats: https://www.cewe.be/nl/cewe-fotoboeken/",
@@ -2003,7 +2033,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--provider", choices=tuple(key for key, _ in PROVIDERS), default="blurb",
                         help="Print provider (default: blurb).")
     parser.add_argument("--album-format", default=None,
-                        help="Service-specific book size (default: Blurb 10x8 landscape, Fotofabriek A4 portrait, or CEWE Large portrait hardcover).")
+                        help="Service-specific book size (defaults to that provider's recommended format).")
     parser.add_argument("--blurb-spine-width-pt", type=float, default=None,
                         help="Exact spine width from Blurb's cover calculator for this exported page count.")
     parser.add_argument("--dpi", type=int, default=DPI, help="Raster output resolution (default: 300 DPI).")
