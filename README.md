@@ -232,9 +232,11 @@ JPG pages), Blurb's print-ready PDF service, Fotofabriek's PDF uploader, and
 CEWE-dimensioned PDFs. In the desktop app, choose the print provider and then a
 format offered by that provider.
 
-Albelli's dropdown includes small (10×10 and 13×10 cm), medium (20×15,
-15×20 and 15×15 cm), large (28×21, 21×28 and 21×21 cm), and XL (39×29,
-27×36 and 30×30 cm) books. smartphoto's landscape choices include M hardcover
+Albelli's dropdown includes small (10×10 softcover and 13×10 cm hardcover),
+medium (20×15, 15×20 and 14×14 cm), large (28×21, 21×28 and 21×21 cm), and XL
+(39×29, 27×36 and 30×30 cm) books. Hardcover is offered for every size except
+small square, and softcover (up to 60 pages instead of 160) for small square
+and the medium and large sizes except medium portrait. smartphoto's landscape choices include M hardcover
 (19×13.6 cm), softcover or spiral (18×13 cm); L hardcover (29.2×21 cm),
 softcover or spiral (28.3×20.3 cm); and XL hardcover (38.95×28.1 cm). These
 JPG workflows match the selected format's page dimensions, but do not make a
@@ -243,10 +245,15 @@ to the provider's online editor in order, choose the same book format there,
 and select the cover and binding in that editor. Always check its preview before
 ordering; available options and page limits can vary by product.
 
-Fotofabriek offers hardcover and softcover formats. Hardcover sizes include A4,
+Fotofabriek offers hardcover, softcover and layflat (vlakliggend) formats. Hardcover sizes include A4,
 A5 and A6 landscape, 29×35 cm portrait and 35×29 cm landscape, plus 15×15,
 21×21 and 30×30 cm square. Softcover sizes include A4/A5 portrait and landscape,
-A6 landscape, and 15×15, 21×21 and 30×30 cm square.
+A6 landscape, and 15×15, 21×21 and 30×30 cm square. Layflat sizes are A4 and A5
+portrait and landscape, 35×29 cm landscape, and 15×15, 21×21 and 30×30 cm square
+(24–140 pages). Layflat books start on a left page, so the interior PDF gets a
+blank first and last page. The A4 landscape and A5 portrait layflat sizes are
+confirmed against the uploader; the other layflat cover sizes are derived from
+them, so check the cover size shown in the uploader before ordering.
 
 The dropdown includes CEWE base templates from its 2020 v0.1.24 generator with
 complete size, cover and spine data: Compact landscape (hardcover and
@@ -318,7 +325,7 @@ python -m albummaker album -i "/path/to/your/photos" -o print-album-fotofabriek 
 
 Other Fotofabriek format keys include `a4-landscape`, `a5-portrait`,
 `a5-landscape`, `a6-landscape`, `15x15-square`, `21x21-square` and
-`30x30-square`. Softcover keys end in `-softcover`. See
+`30x30-square`. Softcover keys end in `-softcover` and layflat keys in `-layflat`. See
 [Fotofabriek's PDF-uploader guidance](https://www.fotofabriek.nl/faq/bestellen-via-pdf-uploader/)
 for its current requirements.
 

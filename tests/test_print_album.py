@@ -34,6 +34,7 @@ from albummaker.print_formats import (
     album_format,
     cewe_spine_width_mm,
     formats_for_provider,
+    fotofabriek_profile_spine_width_mm,
     fotofabriek_spine_width_mm,
 )
 from albummaker.versatiles import _map_view
@@ -783,7 +784,68 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             "Softcover 30 × 30 cm vierkant",
             "Softcover 21 × 21 cm vierkant",
             "Softcover 15 × 15 cm vierkant",
+            "Vlakliggend A4 staand",
+            "Vlakliggend A4 liggend",
+            "Vlakliggend 35 × 29 cm liggend",
+            "Vlakliggend A5 staand",
+            "Vlakliggend A5 liggend",
+            "Vlakliggend 30 × 30 cm vierkant",
+            "Vlakliggend 21 × 21 cm vierkant",
+            "Vlakliggend 15 × 15 cm vierkant",
         ])
+
+    def test_fotofabriek_layflat_formats_and_spine_widths(self):
+        landscape = album_format("fotofabriek", "a4-landscape-layflat")
+        self.assertEqual(landscape.page_mm, (303, 216))      # uploader: interior incl. bleed
+        self.assertEqual(landscape.cover_mm, (653, 253))     # uploader: cover incl. bleed
+        self.assertEqual((landscape.min_pages, landscape.max_pages), (24, 140))
+        self.assertTrue(landscape.first_page_left)
+        self.assertEqual(landscape.cover_type, "layflat")
+        for pages, spine in ((24, 10), (28, 10), (30, 12), (52, 14), (54, 17),
+                             (66, 17), (68, 20), (100, 24), (102, 27), (140, 33)):
+            self.assertEqual(fotofabriek_profile_spine_width_mm(landscape, pages), spine)
+        for pages in (22, 25, 142):
+            with self.assertRaises(ValueError):
+                fotofabriek_profile_spine_width_mm(landscape, pages)
+        # the other formats keep the standard / softcover spine rules
+        self.assertEqual(
+            fotofabriek_profile_spine_width_mm(album_format("fotofabriek", "a4-portrait"), 36), 7)
+        self.assertEqual(fotofabriek_profile_spine_width_mm(
+            album_format("fotofabriek", "a4-portrait-softcover"), 24), 3)
+
+    def test_fotofabriek_layflat_export_adds_blank_first_and_last_pages(self):
+        root = self.make_tmp()
+        photos = root / "trip"
+        make_jpeg(photos / "first.jpg", "2024:05:01 09:00:00")
+        write_json(photos / "trip_content.json", {
+            "photos": {"first.jpg": {"favorite": True}},
+        })
+        output = root / "layflat"
+        args = build_parser().parse_args([
+            "-i", str(photos), "-o", str(output), "--provider", "fotofabriek",
+            "--album-format", "a4-landscape-layflat", "--no-date-check", "--no-gpx",
+            "--no-places", "--dpi", "72",
+        ])
+
+        with patch("albummaker.print_album.VersaTilesRenderer"):
+            favourite_count, page_count = export_album(args)
+
+        self.assertEqual((favourite_count, page_count), (1, 24))
+        interior = (output / "fotofabriek-interior.pdf").read_bytes()
+        self.assertEqual(interior.count(b"/Type /Page "), 24)
+        self.assertEqual(len(list((output / "pages").glob("page-*.jpg"))), 22)
+        self.assertFalse(list((output / "pages").glob(".*")))
+        cover = (output / "fotofabriek-cover.pdf").read_bytes()
+        cover_box = re.search(rb"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]", cover)
+        self.assertAlmostEqual(float(cover_box.group(1)), 653 * 72 / 25.4, places=2)
+        self.assertAlmostEqual(float(cover_box.group(2)), 253 * 72 / 25.4, places=2)
+        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        self.assertIn("Selected layflat format: Vlakliggend A4 liggend; 24 pages; "
+                      "layflat spine width 10 mm", export_info)
+        self.assertIn("blank first page and a blank last page", export_info)
+        self.assertIn("Lined notes pages added to meet Fotofabriek's page-count rules: "
+                      "20", export_info)
+        self.assertIn("first.jpg: 31 DPI on page 3", export_info)   # plan page 2 + blank front
 
     def test_cewe_spines_and_page_counts_match_available_templates(self):
         profile = album_format("cewe", "large-portrait-hardcover")
@@ -830,13 +892,18 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             [(profile.key, profile.page_mm) for profile in albelli],
             [
                 ("large-landscape", (280, 210)),
+                ("large-landscape-softcover", (280, 210)),
                 ("small-square", (100, 100)),
                 ("small-landscape", (130, 100)),
                 ("medium-landscape", (200, 150)),
+                ("medium-landscape-softcover", (200, 150)),
                 ("medium-portrait", (150, 200)),
-                ("medium-square", (150, 150)),
+                ("medium-square", (140, 140)),
+                ("medium-square-softcover", (140, 140)),
                 ("large-portrait", (210, 280)),
+                ("large-portrait-softcover", (210, 280)),
                 ("large-square", (210, 210)),
+                ("large-square-softcover", (210, 210)),
                 ("xl-landscape", (390, 290)),
                 ("xl-portrait", (270, 360)),
                 ("xl-square", (300, 300)),
@@ -859,7 +926,8 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             self.assertFalse(profile.pdf_output)
         self.assertEqual(
             [(profile.min_pages, profile.max_pages) for profile in albelli],
-            [(24, 120)] * len(albelli),
+            [(24, 60 if profile.cover_type == "softcover" else 160)
+             for profile in albelli],
         )
         self.assertEqual(
             [(profile.min_pages, profile.max_pages) for profile in smartphoto],

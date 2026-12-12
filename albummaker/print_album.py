@@ -12,7 +12,7 @@ import os
 import shutil
 import sys
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from types import SimpleNamespace
 from pathlib import Path
@@ -37,7 +37,7 @@ from .print_formats import (
     PROVIDERS,
     album_format,
     cewe_spine_width_mm,
-    fotofabriek_spine_width_mm,
+    fotofabriek_profile_spine_width_mm,
 )
 from .render import trip_cover_item
 from .scan import apply_date_check, group_by_day
@@ -1503,7 +1503,8 @@ FULL_PAGE_LOW_FILL = 0.5   # a full-page photo filling less of the page than thi
 SPREAD_LOW_FILL = 0.5      # the same for a photo on a double page of its own
 
 
-def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry) -> list[str]:
+def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry,
+                page_offset: int = 0) -> list[str]:
     """What became of the photos' layout hints, for the console and EXPORT-INFO.txt."""
     full = {rel for rel, layout in hints.items() if layout == "full"}
     spread = [rel for rel, layout in hints.items() if layout == "spread"]
@@ -1550,7 +1551,8 @@ def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry) -> l
                 "(photos are never cropped, so a photo that is not wide leaves wide margins), and the "
                 "fold runs through the middle of it: " + ", ".join(f"{rel} ({fill:.0%})" for fill, rel in sorted(thin)[:10])
                 + (" ..." if len(thin) > 10 else ""))
-        fillers = [number for number, plan in enumerate(plans, 1) if plan.kind == "lined" and plan.filler]
+        fillers = [number + page_offset for number, plan in enumerate(plans, 1)
+                   if plan.kind == "lined" and plan.filler]
         if fillers:
             notes.append(
                 f"{len(fillers)} blank lined page(s) were added so that a requested double page starts on a "
@@ -1810,18 +1812,25 @@ def export_album(args) -> tuple[int, int]:
         # visible favourite, and `favourites` holds nothing else
         hints = {rel: layout for rel, item in favourites.items()
                  if (layout := photo_entry(content, item)["layout"])}
-        image_plan = _plan_album(image_geometry, profile, selected_days, favourites,
+        # A layflat book starts on a left page. The album is laid out for a right-hand
+        # first page (like a hardcover), so one blank page goes in front of it and one
+        # at the end to keep the page count even; both count towards the book.
+        extra_pages = 2 if profile.first_page_left else 0
+        plan_profile = (replace(profile, min_pages=profile.min_pages - extra_pages)
+                        if extra_pages else profile)
+        image_plan = _plan_album(image_geometry, plan_profile, selected_days, favourites,
                                  content, style, args.template, spreads, hints)
         pdf_plan = (image_plan if pdf_geometry == image_geometry
-                    else _plan_album(pdf_geometry, profile, selected_days, favourites,
+                    else _plan_album(pdf_geometry, plan_profile, selected_days, favourites,
                                      content, style, args.template, spreads, hints))
-        hint_notes = _hint_notes(hints, pdf_plan, pdf_geometry)
+        hint_notes = _hint_notes(hints, pdf_plan, pdf_geometry, 1 if extra_pages else 0)
         for line in hint_notes:
             print(line)
-        if profile.max_pages is not None and len(pdf_plan) > profile.max_pages:
+        book_pages = len(pdf_plan) + extra_pages
+        if profile.max_pages is not None and book_pages > profile.max_pages:
             raise ValueError(
                 f"{profile.label} supports at most {profile.max_pages} pages; "
-                f"this album needs {len(pdf_plan)}."
+                f"this album needs {book_pages}."
             )
 
         if cover_only:
@@ -1830,7 +1839,16 @@ def export_album(args) -> tuple[int, int]:
             pdf_pages, temporary_pdf_images = _render_album_pages(
                 image_plan, pdf_plan, image_geometry, pdf_geometry, pages_dir, pdf_points,
                 style, args.template, args.dpi, title, subtitle, selected_days)
-        resolution = _resolution_report(pdf_plan, args.dpi)
+        if extra_pages and not cover_only:
+            blank_path = pages_dir / ".pdf-blank.jpg"
+            blank = Image.new("RGB", pdf_size, style.paper)
+            _save_jpeg(blank, blank_path, args.dpi)
+            blank.close()
+            temporary_pdf_images.append(blank_path)
+            pdf_pages = [(blank_path, pdf_points), *pdf_pages, (blank_path, pdf_points)]
+        # page numbers in the report are book pages, so they count a leading blank page
+        resolution = [(dpi_value, name, number + (1 if extra_pages else 0))
+                      for dpi_value, name, number in _resolution_report(pdf_plan, args.dpi)]
         min_dpi = getattr(args, "min_dpi", 200)
         soft_photos = [entry for entry in resolution if entry[0] < min_dpi] if min_dpi > 0 else []
         if soft_photos:
@@ -1880,7 +1898,7 @@ def export_album(args) -> tuple[int, int]:
                                  wrap_renderer)
         elif args.provider in ("fotofabriek", "cewe"):
             spine_mm = (
-                fotofabriek_spine_width_mm(len(pdf_plan)) + profile.spine_adjustment_mm
+                fotofabriek_profile_spine_width_mm(profile, book_pages)
                 if args.provider == "fotofabriek"
                 else cewe_spine_width_mm(profile, len(pdf_plan))
             )
@@ -1894,7 +1912,7 @@ def export_album(args) -> tuple[int, int]:
 
         for path in temporary_pdf_images:
             path.unlink()
-        page_count = len(pdf_plan)
+        page_count = book_pages
         if cover_only:
             notes = [
                 "AlbumMaker print album export (covers only)",
@@ -1913,7 +1931,7 @@ def export_album(args) -> tuple[int, int]:
                 *hint_notes,
                 f"Pages: {page_count}",
                 f"Lined notes pages added to meet {provider_label}'s page-count rules: "
-                f"{page_count - designed_page_count}",
+                f"{page_count - designed_page_count - extra_pages}",
                 f"Page image resolution: {args.dpi} DPI.",
                 "Map tiles: VersaTiles colorful vector style; map data © OpenStreetMap contributors.",
                 "Map tile rendering requires internet access; the rendered maps are included in these print pages.",
@@ -1964,13 +1982,17 @@ def export_album(args) -> tuple[int, int]:
                 "Confirm this exact value matches the Blurb cover calculator for the page count above.",
             ])
         elif args.provider == "fotofabriek":
-            spine_mm = fotofabriek_spine_width_mm(page_count) + profile.spine_adjustment_mm
+            spine_mm = fotofabriek_profile_spine_width_mm(profile, page_count)
             notes.extend([
                 ("Fotofabriek PDF uploader: upload fotofabriek-cover.pdf with the interior you "
                  "already created." if cover_only else
                  "Fotofabriek PDF uploader: upload fotofabriek-interior.pdf and fotofabriek-cover.pdf."),
                 f"Selected {profile.cover_type} format: {profile.label}; {page_count} pages; "
-                f"standard spine width {spine_mm} mm.",
+                f"{'layflat' if profile.first_page_left else 'standard'} spine width {spine_mm} mm.",
+                *(["Layflat books start on a left page: the interior PDF has a blank first "
+                   "page and a blank last page around the album pages, so its page count is "
+                   f"{extra_pages} higher than the numbered JPGs in pages/."]
+                  if extra_pages else []),
                 "The PDF page sizes, bleed, and base cover dimensions match the Fotofabriek PDF uploader.",
                 "Interior text is inset at least 20 mm from the trim edge; photos stay at least "
                 f"{PHOTO_MARGIN_MM} mm inside it.",

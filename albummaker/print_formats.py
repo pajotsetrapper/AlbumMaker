@@ -26,6 +26,9 @@ class AlbumFormat:
     page_increment: int = 2
     spine_widths_mm: tuple[tuple[int, float], ...] = ()
     pdf_output: bool = True
+    # Layflat books start on a left page; the album is laid out for a right-hand
+    # first page, so the export adds a blank page in front and one at the end.
+    first_page_left: bool = False
 
 
 PROVIDERS = (
@@ -127,14 +130,52 @@ _FOTOFABRIEK_FORMATS = (
 )
 
 
-def _cewe_spine_table(
-    ranges: tuple[tuple[int, int, float], ...]
+def _spine_table(
+    ranges: tuple[tuple[int, int, float], ...], step: int = 4
 ) -> tuple[tuple[int, float], ...]:
     return tuple(
         (page_count, width_mm)
         for first, last, width_mm in ranges
-        for page_count in range(first, last + 1, 4)
+        for page_count in range(first, last + 1, step)
     )
+
+
+_cewe_spine_table = _spine_table
+
+
+# Spine widths of Fotofabriek's "Vlakliggend" (layflat) books on standard paper,
+# from https://www.fotofabriek.nl/faq/rugdiktes/ (24-140 pages, even counts).
+_FOTOFABRIEK_LAYFLAT_SPINES = (
+    (24, 28, 10), (30, 42, 12), (44, 52, 14), (54, 66, 17), (68, 82, 20),
+    (84, 90, 22), (92, 100, 24), (102, 114, 27), (116, 128, 30), (130, 140, 33),
+)
+
+# Interior pages are the hardcover page sizes. The A4 liggend (cover 653 x 253 mm,
+# interior 303 x 216 mm) and A5 staand (cover 361 x 255 mm, interior 154 x 216 mm)
+# sizes are confirmed against the Fotofabriek uploader (covers incl. 19 mm bleed,
+# 24 pages, 10 mm spine). The other covers are the hardcover cover width + 7 mm,
+# the difference both confirmed sizes show, and are NOT yet confirmed.
+def _fotofabriek_layflat(key: str, label: str, page_mm: tuple[float, float],
+                         cover_mm: tuple[float, float]) -> AlbumFormat:
+    return AlbumFormat(
+        key, f"Vlakliggend {label}", cover_type="layflat", page_mm=page_mm,
+        interior_bleed_mm=(3, 3), cover_mm=cover_mm, cover_bleed_mm=(19, 19),
+        cover_hinge_mm=10, reference_spine_mm=10, min_pages=24, max_pages=140,
+        spine_widths_mm=_spine_table(_FOTOFABRIEK_LAYFLAT_SPINES, 2),
+        first_page_left=True,
+    )
+
+
+_FOTOFABRIEK_FORMATS += (
+    _fotofabriek_layflat("a4-portrait-layflat", "A4 staand", (216, 303), (484, 342)),
+    _fotofabriek_layflat("a4-landscape-layflat", "A4 liggend", (303, 216), (653, 253)),
+    _fotofabriek_layflat("35x29-landscape-layflat", "35 × 29 cm liggend", (356, 296), (765, 335)),
+    _fotofabriek_layflat("a5-portrait-layflat", "A5 staand", (154, 216), (361, 255)),
+    _fotofabriek_layflat("a5-landscape-layflat", "A5 liggend", (216, 154), (485, 193)),
+    _fotofabriek_layflat("30x30-square-layflat", "30 × 30 cm vierkant", (306, 306), (661, 343)),
+    _fotofabriek_layflat("21x21-square-layflat", "21 × 21 cm vierkant", (216, 216), (485, 254)),
+    _fotofabriek_layflat("15x15-square-layflat", "15 × 15 cm vierkant", (154, 154), (361, 193)),
+)
 
 
 _CEWE_HARDCOVER_SPINES = _cewe_spine_table((
@@ -241,29 +282,48 @@ _CEWE_FORMATS = (
     ),
 )
 
+# Sizes and page limits are from albelli.be's photo book overview: hardcover
+# books take 24-160 pages and softcover books 24-60. Layflat is chosen in the
+# online editor and does not change the page size.
 _ALBELLI_FORMATS = (
-    AlbumFormat("large-landscape", "Large liggend (28 × 21 cm)",
-                page_mm=(280, 210), min_pages=24, max_pages=120, pdf_output=False),
-    AlbumFormat("small-square", "Small vierkant (10 × 10 cm)",
-                page_mm=(100, 100), min_pages=24, max_pages=120, pdf_output=False),
-    AlbumFormat("small-landscape", "Small liggend (13 × 10 cm)",
-                page_mm=(130, 100), min_pages=24, max_pages=120, pdf_output=False),
-    AlbumFormat("medium-landscape", "Medium liggend (20 × 15 cm)",
-                page_mm=(200, 150), min_pages=24, max_pages=120, pdf_output=False),
-    AlbumFormat("medium-portrait", "Medium staand (15 × 20 cm)",
-                page_mm=(150, 200), min_pages=24, max_pages=120, pdf_output=False),
-    AlbumFormat("medium-square", "Medium vierkant (15 × 15 cm)",
-                page_mm=(150, 150), min_pages=24, max_pages=120, pdf_output=False),
-    AlbumFormat("large-portrait", "Large staand (21 × 28 cm)",
-                page_mm=(210, 280), min_pages=24, max_pages=120, pdf_output=False),
-    AlbumFormat("large-square", "Large vierkant (21 × 21 cm)",
-                page_mm=(210, 210), min_pages=24, max_pages=120, pdf_output=False),
-    AlbumFormat("xl-landscape", "XL liggend (39 × 29 cm)",
-                page_mm=(390, 290), min_pages=24, max_pages=120, pdf_output=False),
-    AlbumFormat("xl-portrait", "XL staand (27 × 36 cm)",
-                page_mm=(270, 360), min_pages=24, max_pages=120, pdf_output=False),
-    AlbumFormat("xl-square", "XL vierkant (30 × 30 cm)",
-                page_mm=(300, 300), min_pages=24, max_pages=120, pdf_output=False),
+    AlbumFormat("large-landscape", "Large liggend (28 × 21 cm) hardcover",
+                page_mm=(280, 210), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("large-landscape-softcover", "Large liggend (28 × 21 cm) softcover",
+                cover_type="softcover", page_mm=(280, 210), min_pages=24,
+                max_pages=60, pdf_output=False),
+    AlbumFormat("small-square", "Small vierkant (10 × 10 cm) softcover",
+                cover_type="softcover", page_mm=(100, 100), min_pages=24,
+                max_pages=60, pdf_output=False),
+    AlbumFormat("small-landscape", "Small liggend (13 × 10 cm) hardcover",
+                page_mm=(130, 100), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("medium-landscape", "Medium liggend (20 × 15 cm) hardcover",
+                page_mm=(200, 150), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("medium-landscape-softcover", "Medium liggend (20 × 15 cm) softcover",
+                cover_type="softcover", page_mm=(200, 150), min_pages=24,
+                max_pages=60, pdf_output=False),
+    AlbumFormat("medium-portrait", "Medium staand (15 × 20 cm) hardcover",
+                page_mm=(150, 200), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("medium-square", "Medium vierkant (14 × 14 cm) hardcover",
+                page_mm=(140, 140), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("medium-square-softcover", "Medium vierkant (14 × 14 cm) softcover",
+                cover_type="softcover", page_mm=(140, 140), min_pages=24,
+                max_pages=60, pdf_output=False),
+    AlbumFormat("large-portrait", "Large staand (21 × 28 cm) hardcover",
+                page_mm=(210, 280), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("large-portrait-softcover", "Large staand (21 × 28 cm) softcover",
+                cover_type="softcover", page_mm=(210, 280), min_pages=24,
+                max_pages=60, pdf_output=False),
+    AlbumFormat("large-square", "Large vierkant (21 × 21 cm) hardcover",
+                page_mm=(210, 210), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("large-square-softcover", "Large vierkant (21 × 21 cm) softcover",
+                cover_type="softcover", page_mm=(210, 210), min_pages=24,
+                max_pages=60, pdf_output=False),
+    AlbumFormat("xl-landscape", "XL liggend (39 × 29 cm) hardcover",
+                page_mm=(390, 290), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("xl-portrait", "XL staand (27 × 36 cm) hardcover",
+                page_mm=(270, 360), min_pages=24, max_pages=160, pdf_output=False),
+    AlbumFormat("xl-square", "XL vierkant (30 × 30 cm) hardcover",
+                page_mm=(300, 300), min_pages=24, max_pages=160, pdf_output=False),
 )
 
 _SMARTPHOTO_FORMATS = (
@@ -324,6 +384,20 @@ def fotofabriek_spine_width_mm(page_count: int) -> int:
         if first <= page_count <= last:
             return width
     raise ValueError(f"Fotofabriek does not list a hardcover spine for {page_count} pages.")
+
+
+def fotofabriek_profile_spine_width_mm(profile: AlbumFormat, page_count: int) -> float:
+    """Spine width for a Fotofabriek format: its own table (layflat) or the
+    standard hardcover table plus the format's softcover adjustment."""
+    if profile.spine_widths_mm:
+        for supported_pages, width_mm in profile.spine_widths_mm:
+            if supported_pages == page_count:
+                return width_mm
+        raise ValueError(
+            f"Fotofabriek does not list a spine width for {profile.label} at "
+            f"{page_count} pages (24-140, even counts)."
+        )
+    return fotofabriek_spine_width_mm(page_count) + profile.spine_adjustment_mm
 
 
 def cewe_spine_width_mm(profile: AlbumFormat, page_count: int) -> float:
