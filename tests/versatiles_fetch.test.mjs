@@ -98,3 +98,21 @@ test("defers retries when the server requests a long wait", async () => {
 
   assert.equal(fetchCount, 1);
 });
+
+test("returns a missing tile (404) so the renderer can draw it empty", async () => {
+  const response = await fetchWithRetry("https://tiles.example/osm/5/10/12", () => ({}), {
+    fetchImpl: async () => new Response("", { status: 404 }),
+    sleep: async () => assert.fail("unexpected retry"),
+  });
+  assert.equal(response.status, 404);
+});
+
+test("still fails for a missing style or other non-tile resource", async () => {
+  await assert.rejects(
+    fetchWithRetry("https://tiles.example/style.json", () => ({}), {
+      fetchImpl: async () => new Response("", { status: 404 }),
+      sleep: async () => assert.fail("unexpected retry"),
+    }),
+    /HTTP 404/,
+  );
+});

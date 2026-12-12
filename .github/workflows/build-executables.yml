@@ -53,6 +53,8 @@ jobs:
       - name: Install the browser-test packages
         working-directory: tests/js
         run: npm install --no-audit --no-fund
+      - name: Test the print-map download retries
+        run: node --test tests/versatiles_fetch.test.mjs
       # The video tests are skipped without FFmpeg; one leg is enough to run them.
       - name: Install FFmpeg
         if: matrix.ffmpeg

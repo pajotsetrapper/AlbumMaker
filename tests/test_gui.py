@@ -34,7 +34,7 @@ from albummaker.gui.settings import (
 )
 from albummaker.app_paths import config_dir, offline_assets_dir
 from albummaker.library import read_trip_list, trip_args
-from albummaker.print_formats import formats_for_provider
+from albummaker.print_formats import DEFAULT_FORMATS, formats_for_provider
 from albummaker import timezones
 from albummaker.timezones import (
     clean_recent_zones,
@@ -245,14 +245,31 @@ class GuiSettingsTests(unittest.TestCase):
 
     def test_album_format_must_be_available_for_its_print_service(self):
         settings = default_settings()
-        settings["library"].update({
-            "album_provider": "fotofabriek",
-            "album_format": "10x8-landscape",
-        })
-        with self.assertRaisesRegex(SettingsError, "library.album_format"):
+        settings["library"].update({"album_provider": "fotofabriek", "album_format": "a5-landscape"})
+        self.assertEqual(validate_settings(settings)["library"]["album_format"], "a5-landscape")
+        settings["library"]["album_format"] = 5
+        with self.assertRaisesRegex(SettingsError, "must be text"):
             validate_settings(settings)
-        settings["library"]["album_format"] = "a4-portrait"
-        self.assertEqual(validate_settings(settings)["library"]["album_provider"], "fotofabriek")
+
+    def test_an_unknown_print_service_or_format_falls_back_and_keeps_the_trips(self):
+        for provider, album_format, expect in (
+            ("fotofabriek", "10x8-landscape", ("fotofabriek", "a4-portrait")),
+            ("smartphoto", "gone-format", ("smartphoto", "l-hardcover-landscape")),
+            ("cewe", "a4-portrait", ("cewe", "large-portrait-hardcover")),
+            ("Fotofabriek", "a5-landscape", ("fotofabriek", "a5-landscape")),
+            ("nobody", "whatever", ("fotofabriek", "a4-portrait")),
+        ):
+            settings = default_settings()
+            settings["library"].update({"album_provider": provider, "album_format": album_format})
+            settings["trips"] = [{"path": tempfile.gettempdir(), "timezone": ""}]
+            checked = validate_settings(settings)
+            self.assertEqual((checked["library"]["album_provider"],
+                              checked["library"]["album_format"]), expect, (provider, album_format))
+            self.assertEqual(len(checked["trips"]), 1)
+        settings = default_settings()
+        settings["library"].pop("album_format")
+        settings["library"]["album_provider"] = "albelli"
+        self.assertEqual(validate_settings(settings)["library"]["album_format"], "large-landscape")
 
     def test_settings_saved_with_the_removed_blurb_service_fall_back_to_the_default(self):
         settings = default_settings()
@@ -1007,6 +1024,44 @@ class MainWindowTests(unittest.TestCase):
         self.assertIn("PDF", combo.itemData(0, Qt.ItemDataRole.ToolTipRole))
         self.assertIn("no PDF", combo.itemData(2, Qt.ItemDataRole.ToolTipRole))
         self.assertIn("(PDF)", combo.toolTip())
+
+    def test_each_print_service_remembers_the_format_chosen_for_it(self):
+        window = self.make_window()
+        combo, formats = window.album_provider_combo, window.album_format_combo
+        formats.setCurrentIndex(formats.findData("30x30-square"))
+        combo.setCurrentIndex(combo.findData("cewe"))
+        self.assertEqual(formats.currentData(), DEFAULT_FORMATS["cewe"])
+        combo.setCurrentIndex(combo.findData("fotofabriek"))
+        self.assertEqual(formats.currentData(), "30x30-square")
+
+    def test_the_result_window_uses_what_the_export_started_with(self):
+        from PySide6.QtWidgets import QLabel
+        window = self.make_window()
+        shown = []
+        window._present_result = lambda dialog: shown.append(dialog)
+        window.album_format_combo.setCurrentIndex(window.album_format_combo.findData("30x30-square-layflat"))
+        window.output_dir.setText("started-here")
+        window._album_run = {"folder": str(Path("started-here").resolve()), "provider": "fotofabriek",
+                             "format": "30x30-square-layflat"}
+        # the user changes the screen while the export runs
+        window.album_provider_combo.setCurrentIndex(window.album_provider_combo.findData("albelli"))
+        window.output_dir.setText("somewhere-else")
+        window._show_print_album_done()
+        text = " ".join(label.text() for label in shown[0].findChildren(QLabel))
+        self.assertIn("Fotofabriek", text)
+        self.assertIn("blank first", text)       # layflat: two more PDF pages than page images
+        self.assertNotIn("hardcover", text)
+        self.assertIn("started-here", " ".join(label.text() for label in shown[0].findChildren(QLabel)))
+
+    def test_the_folder_cannot_change_while_a_print_album_is_exported(self):
+        from types import SimpleNamespace
+        from PySide6.QtCore import QProcess
+        window = self.make_window()
+        window._process_kind = "print album"
+        window._process = SimpleNamespace(state=lambda: QProcess.ProcessState.Running)
+        window._update_workflow()
+        self.assertFalse(window.output_dir.isEnabled())
+        self.assertFalse(window.browse_output_button.isEnabled())
 
     def test_print_album_workflow_requires_one_trip(self):
         window = self.make_window()

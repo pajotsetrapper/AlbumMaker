@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { PNGMapRenderer } from "@versatiles/png-renderer";
 import { fetchWithRetry } from "./versatiles_fetch.mjs";
 
-const styleUrl = "https://tiles.versatiles.org/assets/styles/colorful/style.json";
+const styleUrl = "https://tiles.versatiles.org/assets/styles/colorful/style.json"; // keep in step with STYLE_URL in versatiles.py
 const userAgent = process.env.ALBUMMAKER_USER_AGENT ?? "AlbumMaker";
 
 async function serviceFetch(url) {

@@ -21,6 +21,12 @@ function isTransientFetchError(error) {
   return error instanceof TypeError || error?.name === "AbortError" || error?.name === "TimeoutError";
 }
 
+// A tile (.../z/x/y) that does not exist is normal at the edge of the data (open sea, poles):
+// it is handed back so the renderer draws an empty tile. A missing style or sprite is an error.
+function isTileUrl(url) {
+  return /\/\d+\/\d+\/\d+(\.[A-Za-z0-9]+)?(\?.*)?$/.test(String(url));
+}
+
 function backoffMilliseconds(attempt, random) {
   const exponentialDelay = Math.min(8_000, 500 * 2 ** (attempt - 1));
   return exponentialDelay + Math.floor(random() * 250);
@@ -55,6 +61,7 @@ export async function fetchWithRetry(url, optionsForAttempt, {
     }
 
     if (response.ok) return response;
+    if (response.status === 404 && isTileUrl(url)) return response;
 
     const retryAfter = retryAfterMilliseconds(response);
     const error = httpError(response, retryAfter);

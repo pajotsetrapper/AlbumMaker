@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from importlib import resources
 from pathlib import Path
 from typing import Optional
@@ -258,7 +259,26 @@ def map_aspect(tracks: list[list[tuple[float, float]]],
     return span_x / span_y
 
 
+STYLE_URL = "https://tiles.versatiles.org/assets/styles/colorful/style.json"
+
+
 class VersaTilesRenderer:
+    @staticmethod
+    def preflight(timeout: float = 15) -> None:
+        """Fail early, with a clear message, when maps cannot be drawn: the bundled
+        Node.js renderer must start and the map service must be reachable."""
+        check_renderer_runtime()
+        request = urllib.request.Request(
+            STYLE_URL, headers={"User-Agent": f"AlbumMaker/{__version__}"})
+        try:
+            with urllib.request.urlopen(request, timeout=timeout):
+                pass
+        except (OSError, ValueError) as exc:
+            raise ValueError(
+                "The print maps need internet access, but the VersaTiles map service could not "
+                f"be reached ({exc}). Check your connection and try again."
+            ) from exc
+
     def __init__(self) -> None:
         self._process: Optional[subprocess.Popen] = None
         self._stderr = tempfile.TemporaryFile()

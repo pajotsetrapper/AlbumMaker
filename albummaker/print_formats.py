@@ -421,7 +421,10 @@ def album_format(provider: str, format_key: str) -> AlbumFormat:
     for profile in formats_for_provider(provider):
         if profile.key == format_key:
             return profile
-    raise ValueError(f"Format {format_key!r} is not available for {provider}.")
+    available = ", ".join(profile.key for profile in formats_for_provider(provider))
+    raise ValueError(
+        f"Format {format_key!r} is not available for {provider}. Available formats: {available}."
+    )
 
 
 def fotofabriek_spine_width_mm(page_count: int) -> int:

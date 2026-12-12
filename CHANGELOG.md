@@ -27,6 +27,9 @@ Printed photo books. AlbumMaker can now turn a trip's favourite photos, captions
 
 ### Good to know
 - Print albums use VersaTiles map data. The packaged desktop app includes everything it needs. When running from source, install the print dependencies with `python -m pip install -r requirements.txt` and `npm ci`.
+- The route maps are drawn from online map data, so a print album with GPS data needs internet. The export checks this first and stops with a clear message if Node.js or the map service is not available. Maps credit OpenStreetMap contributors and ESA WorldCover (CC BY 4.0), as the map service requires.
+- Layflat books start on a left page, so their interior PDF has a blank first and last page: it has two more pages than the page images in the `pages` folder.
+- Very long words and web addresses in captions are broken to fit their cell, and caption text that does not fit under a photo moves to a notes page with its paragraphs intact.
 - Only **favourite** photos are printed. If you have no visible favourites, the export stops and tells you.
 - Always check the print service's own preview (crop, bleed, page count and spine) before you order.
 

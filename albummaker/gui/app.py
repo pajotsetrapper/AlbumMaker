@@ -131,7 +131,8 @@ from .settings import (LoadedSettings, expand_user, SettingsError, default_setti
                        prepare_metadata_cache, prepare_tile_cache, save_settings, settings_path,
                        validate_settings, write_library_file)
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES
-from ..print_formats import DEFAULT_FORMATS, PROVIDERS, formats_for_provider, provider_makes_pdf
+from ..print_formats import (DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
+                             provider_makes_pdf)
 from ..timezones import (known_timezones, remember_recent_zone, timezone_dropdown_groups,
                          timezone_label)
 from ..offline import VENDOR_DIR, vendor_ready
@@ -452,7 +453,7 @@ such double pages the album gets. A photo you marked <b>Spread</b> in the browse
 <b>Save album to</b> is the new or empty output folder; <b>Browse&hellip;</b> chooses it.
 Besides the pages, covers and PDFs, the folder has <code>EXPORT-INFO.txt</code>: the page count, the
 spine width, what was added to meet the service's page rules, and a list of photos that would print
-soft (below 200 DPI), which the app also warns about when the export finishes. The route maps are
+soft (below 200 DPI); the same warning appears in the Activity log. The route maps are
 drawn from map data fetched while exporting, so an internet connection is needed for days with GPS
 data (your photos are not uploaded). Albums can take
 several minutes; if an export fails, its partly written folder is removed so you can use the same
@@ -1337,16 +1338,18 @@ class MainWindow(QMainWindow):
         self.output_label = _label("Save site to")
         output_layout.addWidget(self.output_label)
         output_layout.addWidget(self.output_dir, 1)
-        browse_output = QPushButton("Browse…")
-        browse_output.setToolTip("Choose the new or empty folder for this export.")
-        browse_output.clicked.connect(self._browse_output)
-        output_layout.addWidget(browse_output)
+        self.browse_output_button = QPushButton("Browse…")
+        self.browse_output_button.setToolTip("Choose the new or empty folder for this export.")
+        self.browse_output_button.clicked.connect(self._browse_output)
+        output_layout.addWidget(self.browse_output_button)
         layout.addWidget(self.output_row)
         self.output_row.setVisible(False)
 
         self.album_format_row = QWidget()
         album_format_layout = QHBoxLayout(self.album_format_row)
         album_format_layout.setContentsMargins(0, 0, 0, 0)
+        self._album_format_by_provider: dict[str, str] = {}   # last format chosen per service
+        self._album_run: Optional[dict] = None                # what the running export was started with
         self.album_provider_combo = QComboBox()
         for provider, label in PROVIDERS:
             makes_pdf = provider_makes_pdf(provider)
@@ -1395,7 +1398,7 @@ class MainWindow(QMainWindow):
         self.album_spreads_row.setVisible(False)
         self.album_spreads_combo.currentIndexChanged.connect(self._schedule_save)
         self.album_provider_combo.currentIndexChanged.connect(self._album_provider_changed)
-        self.album_format_combo.currentIndexChanged.connect(self._schedule_save)
+        self.album_format_combo.currentIndexChanged.connect(self._album_format_changed)
 
         self._update_album_formats()
 
@@ -1743,6 +1746,9 @@ class MainWindow(QMainWindow):
                 self.settings["library"].get("album_provider", "fotofabriek")
             ))
         )
+        self._album_format_by_provider = {
+            self.settings["library"].get("album_provider", "fotofabriek"):
+                self.settings["library"].get("album_format", "a4-portrait")}
         self._update_album_formats(self.settings["library"].get("album_format", "a4-portrait"))
         self.album_spreads_combo.setCurrentIndex(
             max(0, self.album_spreads_combo.findData(
@@ -2004,6 +2010,9 @@ class MainWindow(QMainWindow):
         self.album_format_row.setVisible(is_album)
         self.album_spreads_row.setVisible(is_album)
         album_settings_enabled = is_album and not running
+        # the folder of a running export or build must not change under it: the result window opens it
+        self.output_dir.setEnabled(not (running and self._process_kind in ("build", "print album")))
+        self.browse_output_button.setEnabled(self.output_dir.isEnabled())
         self.album_provider_combo.setEnabled(album_settings_enabled)
         self.album_format_combo.setEnabled(album_settings_enabled)
         self.album_spreads_combo.setEnabled(album_settings_enabled)
@@ -2108,7 +2117,9 @@ class MainWindow(QMainWindow):
             "library": {"title": self.library_title.text().strip() or "Trips",
                         "template": self.template_combo.currentData() or DEFAULT_TEMPLATE,
                         "album_provider": self.album_provider_combo.currentData() or "fotofabriek",
-                        "album_format": self.album_format_combo.currentData() or "10x8-landscape",
+                        "album_format": (self.album_format_combo.currentData()
+                                         or DEFAULT_FORMATS[self.album_provider_combo.currentData()
+                                                            or "fotofabriek"]),
                         "album_spreads": self.album_spreads_combo.currentData() or "some"},
             "trips": [
                 {
@@ -2372,8 +2383,16 @@ class MainWindow(QMainWindow):
                 index = self.album_format_combo.findData(DEFAULT_FORMATS.get(provider))
             self.album_format_combo.setCurrentIndex(max(0, index))
 
+    def _album_format_changed(self, *_args) -> None:
+        provider = self.album_provider_combo.currentData()
+        key = self.album_format_combo.currentData()
+        if provider and key:
+            self._album_format_by_provider[provider] = key
+        self._schedule_save()
+
     def _album_provider_changed(self, *_args) -> None:
-        self._update_album_formats()
+        provider = self.album_provider_combo.currentData() or "fotofabriek"
+        self._update_album_formats(self._album_format_by_provider.get(provider, ""))
         self._update_workflow()
         self._schedule_save()
 
@@ -2542,6 +2561,11 @@ class MainWindow(QMainWindow):
         except (OSError, SettingsError, ValueError, KeyError) as exc:
             QMessageBox.warning(self, "Cannot export print album", str(exc))
             return
+        self._album_run = {
+            "folder": output,
+            "provider": self.album_provider_combo.currentData() or "fotofabriek",
+            "format": self.album_format_combo.currentData() or "",
+        }
         self._launch("print album", arguments)
 
     def _run_selected_workflow(self) -> None:
@@ -2770,14 +2794,25 @@ class MainWindow(QMainWindow):
             address=folder))
 
     def _show_print_album_done(self) -> None:
-        folder = self.output_dir.text().strip()
-        provider = self.album_provider_combo.currentData() or "fotofabriek"
+        run = self._album_run or {}
+        folder = (run.get("folder") or self.output_dir.text()).strip()
+        provider = run.get("provider") or self.album_provider_combo.currentData() or "fotofabriek"
+        try:
+            profile = album_format(provider, run.get("format") or "")
+        except ValueError:
+            profile = None
         if provider == "fotofabriek":
+            product = f" ({profile.label})" if profile else ""
             message = (
-                "The Fotofabriek interior and cover PDFs are saved in this folder. "
-                "Upload both files for the same hardcover format and page count, and review "
+                f"The Fotofabriek interior and cover PDFs{product} are saved in this folder. "
+                "Upload both files for the same product and page count, and review "
                 "the uploader preview before ordering."
             )
+            if profile is not None and profile.first_page_left:
+                message += (
+                    " A layflat book starts on a left page, so the interior PDF has a blank first "
+                    "and last page: it has two more pages than the page images in the pages folder."
+                )
         elif provider == "cewe":
             message = (
                 "The CEWE-sized interior and cover PDFs are saved in this folder. Their dimensions "

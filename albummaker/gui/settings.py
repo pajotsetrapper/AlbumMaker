@@ -14,7 +14,7 @@ from typing import NamedTuple, Optional
 from ..app_paths import config_dir, settings_path
 from ..site_templates import DEFAULT_TEMPLATE, template_info
 from ..timezones import clean_recent_zones, get_timezone
-from ..print_formats import album_format
+from ..print_formats import DEFAULT_FORMATS, PROVIDERS, album_format
 
 SETTINGS_VERSION = 1
 
@@ -136,21 +136,26 @@ def _merge_defaults(saved: object) -> dict:
         merged["library"]["template"] = template_info(merged["library"].get("template")).name
     except ValueError as exc:
         raise SettingsError(f"'library.template': {exc}") from exc
-    if merged["library"].get("album_provider") == "blurb":
-        # Blurb is no longer offered: settings saved with it fall back to the default
-        merged["library"]["album_provider"] = "fotofabriek"
-        merged["library"]["album_format"] = "a4-portrait"
     album_provider = merged["library"].get("album_provider", "fotofabriek")
-    selected_album_format = merged["library"].get("album_format", "a4-portrait")
+    selected_album_format = merged["library"].get("album_format", "")
     if not isinstance(album_provider, str) or not isinstance(selected_album_format, str):
         raise SettingsError("'library.album_provider' and 'library.album_format' must be text.")
+    # A print service or format that is no longer offered (Blurb was removed) or was
+    # mistyped falls back to a valid choice, instead of making the whole settings file
+    # (trip list included) unusable.
+    album_provider = album_provider.strip().lower()
+    if album_provider not in dict(PROVIDERS):
+        album_provider = "fotofabriek"
+        selected_album_format = ""
+    try:
+        album_format(album_provider, selected_album_format)
+    except ValueError:
+        selected_album_format = DEFAULT_FORMATS[album_provider]
+    merged["library"]["album_provider"] = album_provider
+    merged["library"]["album_format"] = selected_album_format
     if merged["library"].get("album_spreads", "some") not in ("off", "few", "some", "many"):
         raise SettingsError("'library.album_spreads' must be 'off', 'few', 'some' or 'many'.")
     merged["library"].setdefault("album_spreads", "some")
-    try:
-        album_format(album_provider, selected_album_format)
-    except ValueError as exc:
-        raise SettingsError(f"'library.album_format': {exc}") from exc
     for key in ("port", "large_thumb_size", "memory_cache_mb"):
         value = merged["server"][key]
         if not isinstance(value, int) or isinstance(value, bool):

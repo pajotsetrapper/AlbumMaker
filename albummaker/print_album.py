@@ -50,6 +50,8 @@ from .versatiles import VersaTilesRenderer, map_aspect
 DPI = 300
 PAGE_IMAGE_INCHES = (10, 8)
 ALBUMMAKER_URL = "https://pajotsetrapper.github.io/AlbumMaker/"
+MAP_CREDIT = ("Map data © OpenStreetMap contributors · land cover ESA WorldCover 2021 "
+              "(CC BY 4.0) · VersaTiles")
 SPINE_TEXT_MIN_MM = 4.0    # narrower spines get no text: it would be too small to read
 BACK_VEIL_EDGE = 165       # back cover: paper-coloured veil strength (0-255) at top/bottom ...
 BACK_VEIL_MIDDLE = 75      # ... and in the middle, where the photo and the map show through
@@ -235,23 +237,54 @@ def _draw_text(draw: ImageDraw.ImageDraw, xy: tuple, text: str,
         x += draw.textlength(run, font=run_font)
 
 
-def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, width: int) -> list:
+def _split_long_word(draw: ImageDraw.ImageDraw, word: str, font: ImageFont.ImageFont,
+                     width: int) -> list:
+    """Break a word that is wider than the cell (a URL, say) into pieces that fit.
+    Emoji and accented letters are never cut in half."""
+    pieces, piece = [], ""
+    for cluster in _grapheme_clusters(word):
+        if piece and _measure(draw, piece + cluster, font) > width:
+            pieces.append(piece)
+            piece = cluster
+        else:
+            piece += cluster
+    if piece:
+        pieces.append(piece)
+    return pieces
+
+
+def _wrap_marked(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont,
+                 width: int) -> list:
+    """Wrapped lines as (line, ends_paragraph) pairs."""
     lines = []
     for paragraph in text.splitlines() or [""]:
         if not paragraph.strip():
-            lines.append("")
+            lines.append(("", True))
             continue
+        paragraph_lines = []
         line = ""
         for word in paragraph.split():
             candidate = f"{line} {word}".strip()
             if line and _measure(draw, candidate, font) > width:
-                lines.append(line)
+                paragraph_lines.append(line)
                 line = word
             else:
                 line = candidate
+            while _measure(draw, line, font) > width:
+                pieces = _split_long_word(draw, line, font, width)
+                if len(pieces) < 2:
+                    break
+                paragraph_lines.extend(pieces[:-1])
+                line = pieces[-1]
         if line:
-            lines.append(line)
+            paragraph_lines.append(line)
+        lines.extend((text_line, False) for text_line in paragraph_lines)
+        lines[-1] = (lines[-1][0], True)
     return lines
+
+
+def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, width: int) -> list:
+    return [line for line, _end in _wrap_marked(draw, text, font, width)]
 
 
 def _fit_contain(source: Image.Image, size: tuple[int, int], background: str) -> Image.Image:
@@ -326,7 +359,7 @@ def _draw_map(canvas: Image.Image, box: tuple, days: list[DayGroup], style: Prin
         mask.close()
 
     draw = ImageDraw.Draw(canvas, "RGBA")
-    credit = "Map data © OpenStreetMap contributors · VersaTiles"
+    credit = MAP_CREDIT
     credit_font = _font(max(15, canvas.width // 150))
     pad = max(7, canvas.width // 300)
     credit_lines = _wrap(draw, credit, credit_font, max(40, inner_w - pad * 6))
@@ -535,17 +568,39 @@ def _split_cell(box: tuple[int, int, int, int], ratio: float):
             (box[0], box[1] + image_height, box[2], box[3]))
 
 
+_CAPTION_CACHE: dict = {}
+_CAPTION_CACHE_LIMIT = 20000
+
+
 def _caption_text(draw: ImageDraw.ImageDraw, caption: str, width: int, strip_height: int,
                   canvas_width: int, theme: str):
-    """Caption lines that fit the strip, and the text that does not."""
+    """Caption lines that fit the strip, and the text that does not. The planner asks about
+    the same caption at the same size many times, so the answer is remembered."""
+    key = (caption, width, strip_height, canvas_width, theme)
+    found = _CAPTION_CACHE.get(key)
+    if found is None:
+        if len(_CAPTION_CACHE) >= _CAPTION_CACHE_LIMIT:
+            _CAPTION_CACHE.clear()
+        found = _CAPTION_CACHE[key] = _caption_text_uncached(
+            draw, caption, width, strip_height, canvas_width, theme)
+    font, line_height, padding, visible, remainder = found
+    return font, line_height, padding, list(visible), remainder
+
+
+def _caption_text_uncached(draw: ImageDraw.ImageDraw, caption: str, width: int, strip_height: int,
+                           canvas_width: int, theme: str):
     font, line_height, padding = _caption_format(canvas_width, theme)
     # A few pixels of tolerance: cell boxes are rounded to whole pixels.
     max_lines = max(0, (strip_height - padding + 3) // line_height)
     if max_lines == 0:
         return font, line_height, padding, [], caption
-    lines = _wrap(draw, caption, font, max(1, width))
-    visible = lines[:max_lines]
-    remainder = "\n".join(lines[max_lines:])
+    marked = _wrap_marked(draw, caption, font, max(1, width))
+    visible = [line for line, _end in marked[:max_lines]]
+    # the rest keeps its own paragraphs; lines that were only wrapped are joined again
+    remainder = ""
+    for line, ends_paragraph in marked[max_lines:]:
+        remainder += line + ("\n" if ends_paragraph else " ")
+    remainder = remainder.strip()
     if remainder and visible:
         visible[-1] = visible[-1].rstrip() + " …"
     return font, line_height, padding, visible, remainder
@@ -1153,11 +1208,12 @@ def _write_image_pdf(path: Path, pages: list[tuple[Path, tuple[float, float]]],
 
 
 def _draw_spine(cover: Image.Image, x: int, y: int, spine_px: int, length_px: int,
-                title: str, year: str, style: PrintStyle, dpi: int) -> bool:
+                title: str, year: str, style: PrintStyle, dpi: int) -> str:
     """Write "year · title" down the spine (reading top to bottom, as on a book
-    lying face up). Returns False when the spine is too narrow for readable text."""
+    lying face up). Returns the text drawn (shortened if needed), or "" when the
+    spine is too narrow for readable text."""
     if spine_px < _mm_to_px(SPINE_TEXT_MIN_MM, dpi):
-        return False
+        return ""
     layer = Image.new("RGBA", (length_px, spine_px), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
     available = length_px - 2 * _mm_to_px(12, dpi)    # keep clear of the head and tail
@@ -1190,14 +1246,15 @@ def _draw_spine(cover: Image.Image, x: int, y: int, spine_px: int, length_px: in
     cover.paste(rotated, (x, y), rotated)
     layer.close()
     rotated.close()
-    return True
+    return (f"{year} · " if year else "") + shown
 
 
 def _draw_cover_wrap(path: Path, profile: AlbumFormat, spine_mm: float,
                      front_item: Optional[MediaItem], back_item: Optional[MediaItem],
                      title: str, subtitle: str, style: PrintStyle, dpi: int,
                      year: str = "", map_days: Optional[list[DayGroup]] = None,
-                     renderer: Optional[VersaTilesRenderer] = None) -> None:
+                     renderer: Optional[VersaTilesRenderer] = None) -> str:
+    """Draw the wrap-around cover. Returns the text written on the spine ("" if none)."""
     if profile.cover_mm is None:
         raise ValueError(f"{profile.label} has no cover dimensions.")
     cover_width_mm = profile.cover_mm[0] + spine_mm - profile.reference_spine_mm
@@ -1230,14 +1287,15 @@ def _draw_cover_wrap(path: Path, profile: AlbumFormat, spine_mm: float,
     cover.paste(back, (bleed_px[0], bleed_px[1]))
     front_x = bleed_px[0] + panel_px_w + hinge_px * 2 + spine_px
     cover.paste(front, (front_x, bleed_px[1]))
-    _draw_spine(cover, bleed_px[0] + panel_px_w + hinge_px, bleed_px[1], spine_px,
-                panel_size[1], title, year, style, dpi)
+    spine_text = _draw_spine(cover, bleed_px[0] + panel_px_w + hinge_px, bleed_px[1], spine_px,
+                             panel_size[1], title, year, style, dpi)
     cover_path = path.with_suffix(".jpg")
     _save_jpeg(cover, cover_path, dpi)
     _write_image_pdf(path, [(cover_path, wrap_points)], title)
     back.close()
     front.close()
     cover.close()
+    return spine_text
 
 
 def _minimum_supported_page_count(profile: AlbumFormat, page_count: int) -> int:
@@ -1312,13 +1370,20 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
         return [(item, caption, box)
                 for (item, caption), box in zip(entries[position:position + size], boxes)]
 
+    extra_pages_cache: dict = {}
+
     def extra_pages(position, size, is_spread, layout):
         if not any(caption for _item, caption in entries[position:position + size]):
             return 0
-        texts = _caption_overflows(
-            placements_for(position, size, layout.boxes), geometry.size[0], theme,
-            fold_edge if is_spread else None)
-        return sum(len(_plan_note_pages(text, geometry.content_size)) for text in texts)
+        # the planner asks about the same photos in the same boxes again and again
+        key = (position, size, is_spread, tuple(tuple(box) for box in layout.boxes))
+        if key not in extra_pages_cache:
+            texts = _caption_overflows(
+                placements_for(position, size, layout.boxes), geometry.size[0], theme,
+                fold_edge if is_spread else None)
+            extra_pages_cache[key] = sum(
+                len(_plan_note_pages(text, geometry.content_size)) for text in texts)
+        return extra_pages_cache[key]
 
     units = plan_photo_units(
         ratios, width, height, geometry.gap, min_area, _MAX_PHOTOS_PER_PAGE, spec,
@@ -1442,6 +1507,8 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
                 break
             remaining = "\n".join(story.remaining)
         pages.extend(_note_pages(overflows, geometry))
+        # photos placed on the story page count towards the budget of double pages too
+        photos_seen += sum(1 for item, _caption_text in day_entries[:used] if not hints.get(item.rel))
         pending.extend(day_entries[used:])
     pages.extend(plan_run(pending, False))
     if not _spreads_aligned(pages):
@@ -1625,7 +1692,7 @@ def _resolution_notes(report: list[tuple[float, str, int]], minimum: int) -> lis
     return notes
 
 
-def _clear_output(output_dir: Path, remove_dir: bool) -> None:
+def _clear_output(output_dir: Path, remove_dir: bool, first_new_folder: Optional[Path] = None) -> None:
     """Undo a failed export. The folder was empty (or new) when it began."""
     try:
         for child in output_dir.iterdir():
@@ -1635,6 +1702,14 @@ def _clear_output(output_dir: Path, remove_dir: bool) -> None:
                 child.unlink()
         if remove_dir:
             output_dir.rmdir()
+            # parent folders this export had to create go too (rmdir only removes empty ones)
+            if first_new_folder is not None and first_new_folder != output_dir:
+                parent = output_dir.parent
+                while True:
+                    parent.rmdir()
+                    if parent == first_new_folder:
+                        break
+                    parent = parent.parent
     except OSError:
         pass
 
@@ -1680,9 +1755,14 @@ def export_album(args) -> tuple[int, int]:
         raise ValueError(f"Input folder not found: {input_dir}")
     if output_dir == input_dir or input_dir in output_dir.parents:
         raise ValueError("The output folder cannot be inside the photos folder.")
+    if output_dir.exists() and not output_dir.is_dir():
+        raise ValueError(f"Output path exists and is not a folder: {output_dir}")
     if output_dir.exists() and any(output_dir.iterdir()):
         raise ValueError(f"Output folder is not empty: {output_dir}")
     created_output = not output_dir.exists()
+    first_new_folder = output_dir
+    while not first_new_folder.parent.exists():
+        first_new_folder = first_new_folder.parent
     output_dir.mkdir(parents=True, exist_ok=True)
     try:
 
@@ -1719,6 +1799,8 @@ def export_album(args) -> tuple[int, int]:
         if not selected_days:
             raise ValueError("No days contain visible favourites or day descriptions.")
 
+        if _has_map_data(selected_days):
+            VersaTilesRenderer.preflight()   # before any slow work: no Node.js or no internet
         style = STYLES[args.template]
         pages_dir = output_dir / "pages"
         covers_dir = output_dir / "covers"
@@ -1820,6 +1902,7 @@ def export_album(args) -> tuple[int, int]:
         if not cover_only and profile.pdf_output:
             _write_image_pdf(interior_pdf, interior_pdf_pages, title, bleed_pt)
         spine_text_mm = None
+        spine_text = ""
         if args.provider in ("fotofabriek", "cewe"):
             spine_mm = (
                 fotofabriek_profile_spine_width_mm(profile, book_pages)
@@ -1828,7 +1911,7 @@ def export_album(args) -> tuple[int, int]:
             )
             spine_text_mm = spine_mm
             with VersaTilesRenderer() as wrap_renderer:
-                _draw_cover_wrap(
+                spine_text = _draw_cover_wrap(
                     output_dir / f"{args.provider}-cover.pdf", profile, spine_mm,
                     trip_cover, back_cover, title, subtitle, style, args.dpi, year,
                     selected_days, wrap_renderer,
@@ -1842,8 +1925,11 @@ def export_album(args) -> tuple[int, int]:
                 "AlbumMaker print album export (covers only)",
                 f"Trip: {title}",
                 f"Theme: {args.template}",
-                f"The cover is sized for {page_count} interior pages. Generate it from the same "
-                "photos, content file and settings as the full export so the page count matches.",
+                *([f"The cover is sized for {page_count} interior pages. Generate it from the same "
+                   "photos, content file and settings as the full export so the page count matches."]
+                  if args.provider in ("fotofabriek", "cewe") else
+                  [f"{provider_label} has no wrap-around cover file: only the standalone front and "
+                   "back artwork is made. Choose the cover and binding in the provider's editor."]),
                 "covers/front.jpg and covers/back.jpg: standalone cover artwork.",
             ]
         else:
@@ -1857,7 +1943,7 @@ def export_album(args) -> tuple[int, int]:
                 f"Lined notes pages added to meet {provider_label}'s page-count rules: "
                 f"{page_count - designed_page_count - extra_pages}",
                 f"Page image resolution: {args.dpi} DPI.",
-                "Map tiles: VersaTiles colorful vector style; map data © OpenStreetMap contributors.",
+                f"Map tiles: VersaTiles colorful vector style. {MAP_CREDIT}.",
                 "Map tile rendering requires internet access; the rendered maps are included in these print pages.",
                 "VersaTiles terms: https://versatiles.org/terms/ (public service; no uptime guarantee).",
                 "pages/: high-resolution JPG interior pages.",
@@ -1892,6 +1978,9 @@ def export_album(args) -> tuple[int, int]:
                     "CEWE/Fotofabriek page size."
                 )
             notes.extend(_resolution_notes(resolution, min_dpi))
+            if extra_pages:
+                notes.append("Page numbers in the resolution report are book pages "
+                             "(the leading blank page of a layflat book counts as page 1).")
         if args.provider == "fotofabriek":
             spine_mm = fotofabriek_profile_spine_width_mm(profile, page_count)
             notes.extend([
@@ -1920,12 +2009,15 @@ def export_album(args) -> tuple[int, int]:
                 "Paper and finish variants with different CEWE template profiles are not represented by this export.",
                 "Direct PDF upload/import acceptance by CEWE has not been verified; confirm the current CEWE workflow before ordering.",
             ])
+        if args.provider in ("fotofabriek", "cewe"):
+            notes.append(f"{args.provider}-cover.pdf (and {args.provider}-cover.jpg): the wrap-around "
+                         "cover with spine, sized for this page count.")
         notes.append("")
         notes.append(f"The back cover carries a QR code to AlbumMaker ({ALBUMMAKER_URL}).")
         if spine_text_mm is not None:
-            if spine_text_mm >= SPINE_TEXT_MIN_MM:
+            if spine_text:
                 notes.append(
-                    f"The spine reads \"{year + ' · ' if year else ''}{title}\" "
+                    f"The spine reads \"{spine_text}\" "
                     f"({spine_text_mm:.1f} mm wide). Spines shift by 1-2 mm when the book is "
                     "bound, so check how close the text sits to the spine edges.")
             else:
@@ -1942,7 +2034,7 @@ def export_album(args) -> tuple[int, int]:
         (output_dir / "EXPORT-INFO.txt").write_text("\n".join(notes) + "\n", encoding="utf-8")
         return len(favourites), page_count
     except BaseException:
-        _clear_output(output_dir, created_output)
+        _clear_output(output_dir, created_output, first_new_folder)
         raise
 
 

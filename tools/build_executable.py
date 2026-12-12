@@ -123,11 +123,14 @@ def _renderer_package_notices(node_runtime: Path) -> str:
             f"\n--- {package['name']} {package['version']} ({package['license']}) ---\n"
             f"{license_file.read_text(encoding='utf-8').strip()}"
         )
-    node_license = _read_license_text(LICENSES_DIR / "NODEJS-MIT.txt", "Node.js MIT")
+    bundled_js = _read_license_text(LICENSES_DIR / "JS-BUNDLED-LICENSES.txt", "bundled JavaScript libraries")
+    node_license = _read_license_text(LICENSES_DIR / "NODEJS-LICENSE.txt", "Node.js")
     node_version = subprocess.run(
         [str(node_runtime), "--version"], check=True, capture_output=True, text=True
     ).stdout.strip()
-    sections.append(f"\n--- Node.js {node_version} (MIT) ---\n{node_license.strip()}")
+    sections.append("\n--- Libraries bundled inside the print-map renderer ---\n" + bundled_js.strip())
+    sections.append(f"\n--- Node.js {node_version} (MIT, with the licenses of the components it includes) ---\n"
+                    f"{node_license.strip()}")
     return "\n".join(sections) + "\n"
 
 

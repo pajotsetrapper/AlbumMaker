@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -1120,6 +1122,84 @@ class CoverTests(unittest.TestCase):
         self.assertEqual(narrow.getextrema(), Image.new("RGB", (100, 2000), style.paper).getextrema())
         self.assertNotEqual(wide.crop((0, 0, 71, 2000)).getextrema(),
                             Image.new("RGB", (71, 2000), style.paper).getextrema())
+
+    def test_spine_text_reports_what_was_drawn_even_when_the_title_is_shortened(self):
+        from albummaker.print_album import _draw_spine
+        style = STYLES["journal"]
+        canvas = Image.new("RGB", (100, 700), style.paper)
+        drawn = _draw_spine(canvas, 0, 0, 71, 700, "A very long trip title " * 6, "2024", style, 300)
+        self.assertTrue(drawn.startswith("2024 · A very"))
+        self.assertTrue(drawn.endswith("…"))
+        self.assertLess(len(drawn), len("2024 · " + "A very long trip title " * 6))
+
+    def test_a_word_wider_than_the_cell_is_broken_instead_of_overflowing(self):
+        from albummaker.print_album import _font, _measure, _scratch_draw, _wrap
+        draw, font = _scratch_draw(4), _font(30)
+        word = "https://example.com/" + "a-very-long-path/" * 8 + "😀🎉"
+        lines = _wrap(draw, f"See {word} now", font, 300)
+        self.assertGreater(len(lines), 3)
+        self.assertTrue(all(_measure(draw, line, font) <= 300 for line in lines))
+        self.assertEqual("".join(lines).replace(" ", ""), f"See{word}now")
+        self.assertIn("😀🎉", "".join(lines))
+
+    def test_a_caption_remainder_keeps_its_paragraphs_and_joins_wrapped_lines(self):
+        from albummaker.print_album import _caption_text, _scratch_draw
+        draw = _scratch_draw(4)
+        caption = "First paragraph " + "word " * 60 + "\n\nSecond paragraph ends here"
+        _font, _lh, _pad, visible, remainder = _caption_text(draw, caption, 300, 80, 2000, "journal")
+        self.assertTrue(visible)
+        self.assertTrue(remainder.endswith("Second paragraph ends here"))
+        self.assertIn("\n\n", remainder)
+        # wrapped lines are joined with spaces again, not split into a line per wrapped line
+        self.assertGreater(len(remainder.split("\n")[0].split()), 5)
+
+    def test_map_credit_names_the_land_cover_source(self):
+        from albummaker.print_album import MAP_CREDIT
+        self.assertIn("OpenStreetMap", MAP_CREDIT)
+        self.assertIn("ESA WorldCover", MAP_CREDIT)
+        self.assertIn("CC BY 4.0", MAP_CREDIT)
+
+    def test_an_existing_file_as_output_path_gets_a_clear_error(self):
+        from albummaker.print_album import export_album
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "photos").mkdir()
+            target = root / "a-file"
+            target.write_text("x", encoding="utf-8")
+            args = SimpleNamespace(input=root / "photos", output=target, provider="albelli",
+                                   album_format=None, cover_only=False)
+            with self.assertRaisesRegex(ValueError, "not a folder"):
+                export_album(args)
+
+    def test_clearing_a_failed_export_also_removes_the_folders_it_created(self):
+        from albummaker.print_album import _clear_output
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = root / "new-parent"
+            output = first / "deeper" / "album"
+            output.mkdir(parents=True)
+            (output / "partial.jpg").write_bytes(b"x")
+            _clear_output(output, True, first)
+            self.assertFalse(first.exists())
+            self.assertTrue(root.exists())
+
+    def test_an_unknown_format_error_lists_the_valid_ones(self):
+        from albummaker.print_formats import album_format
+        with self.assertRaisesRegex(ValueError, "Available formats: .*a4-portrait"):
+            album_format("fotofabriek", "nope")
+
+    def test_map_preflight_stops_with_a_clear_message_when_offline(self):
+        from albummaker.versatiles import VersaTilesRenderer
+        with patch("albummaker.versatiles.check_renderer_runtime"), \
+                patch("albummaker.versatiles.urllib.request.urlopen", side_effect=OSError("offline")):
+            with self.assertRaisesRegex(ValueError, "need internet access"):
+                VersaTilesRenderer.preflight()
+
+    def test_map_preflight_passes_the_runtime_error_on(self):
+        from albummaker.versatiles import VersaTilesRenderer
+        with patch("albummaker.versatiles.check_renderer_runtime", side_effect=ValueError("no node")):
+            with self.assertRaisesRegex(ValueError, "no node"):
+                VersaTilesRenderer.preflight()
 
     def test_back_cover_keeps_the_photo_visible_and_draws_the_map_and_qr(self):
         from albummaker.print_album import _cover_canvas
