@@ -288,7 +288,7 @@ GUIDES = [
                 ("Move from trip to day",
                  """<p>The trip list shows a card per trip and a map of all trips. Click a card or a point on the map to open a trip. A trip's homepage has an overview map and a card per day; click a card to open the day. Files without a usable date are on the <b>Unsorted</b> page.</p>"""),
                 ("Read a day page",
-                 """<p>A day page has the story, a route map and the photos. Press <kbd>←</kbd> or <kbd>→</kbd> to go to the previous or next day, and <kbd>Esc</kbd> to go back to the trip homepage.</p>"""),
+                 """<p>A day page has the story, a route map and the photos. Press <kbd>←</kbd> or <kbd>→</kbd> to go to the previous or next day, and <kbd>Esc</kbd> to go back to the trip homepage.</p><p>The map can also show the distance, the metres climbed and the metres descended. That is off by default; turn on <b>Show distance on maps</b>, <b>Show climbing on maps</b> or <b>Show descent on maps</b> in the desktop app's options. Climbing and descent need a GPX track with elevations.</p>"""),
                 ("Change the size of cards and thumbnails",
                  """<p>The <b>Card size</b> and <b>Thumbnail size</b> buttons (<b>S</b>, <b>M</b>, <b>L</b>, <b>XL</b>) make them smaller or bigger. Your browser remembers the choice.</p>"""),
                 ("Open the slideshow",
@@ -339,7 +339,7 @@ GUIDES = [
                 ("Ga van reis naar dag",
                  """<p>De reislijst toont een kaart per reis en een kaart van alle reizen. Klik op een kaart of een punt op de kaart om een reis te openen. De startpagina van een reis heeft een overzichtskaart en een kaart per dag; klik op een kaart om de dag te openen. Bestanden zonder bruikbare datum staan op de pagina <b>Unsorted</b>.</p>"""),
                 ("Lees een dagpagina",
-                 """<p>Een dagpagina heeft het verhaal, een routekaart en de foto's. Druk op <kbd>←</kbd> of <kbd>→</kbd> voor de vorige of volgende dag en op <kbd>Esc</kbd> om terug te gaan naar de startpagina van de reis.</p>"""),
+                 """<p>Een dagpagina heeft het verhaal, een routekaart en de foto's. Druk op <kbd>←</kbd> of <kbd>→</kbd> voor de vorige of volgende dag en op <kbd>Esc</kbd> om terug te gaan naar de startpagina van de reis.</p><p>De kaart kan ook de afstand, de gestegen meters en de gedaalde meters tonen. Dat staat standaard uit; zet <b>Show distance on maps</b>, <b>Show climbing on maps</b> of <b>Show descent on maps</b> aan in de opties van de desktop-app. Stijgen en dalen hebben een GPX-track met hoogtegegevens nodig.</p>"""),
                 ("Wijzig de grootte van kaarten en miniaturen",
                  """<p>De knoppen <b>Card size</b> en <b>Thumbnail size</b> (<b>S</b>, <b>M</b>, <b>L</b>, <b>XL</b>) maken ze kleiner of groter. Je browser onthoudt de keuze.</p>"""),
                 ("Open de slideshow",
@@ -512,7 +512,7 @@ GUIDES = [
 <li><b>CEWE (PDF):</b> upload the interior and cover PDFs. The sizes come from an archived 2020 CEWE template and CEWE has not confirmed that it accepts the PDFs directly, so check its current workflow first.</li>
 <li><b>Albelli and smartphoto:</b> upload the numbered JPGs from <code>pages/</code>, in order, to the online editor, choose the same book size there (and for smartphoto the same cover type), and pick the cover and binding in the editor.</li></ul>"""),
                 ("Check the preview",
-                 """<p>Always check the print service's own preview (crop, bleed, page count and spine) before you order.</p>"""),
+                 """<p>Always check the print service's own preview (crop, bleed, page count and spine) before you order. You are expected to verify the result yourself: AlbumMaker prepares the files but cannot guarantee how the book prints, and accepts no liability for printing, ordering or delivery.</p>"""),
             ],
             "see": "<p>A window saying <b>Your print album is ready!</b> and a folder with <code>pages</code>, <code>covers</code>, <code>EXPORT-INFO.txt</code> and, for Fotofabriek and CEWE, two PDF files.</p>",
             "more": """<h3>Good to know</h3>
@@ -563,7 +563,7 @@ GUIDES = [
 <li><b>CEWE (PDF):</b> upload de pdf's voor binnenwerk en omslag. De maten komen uit een gearchiveerd CEWE-sjabloon van 2020 en CEWE heeft niet bevestigd dat het de pdf's rechtstreeks aanvaardt, dus controleer eerst hun huidige werkwijze.</li>
 <li><b>Albelli en smartphoto:</b> upload de genummerde jpg's uit <code>pages/</code> in volgorde naar de online editor, kies daar hetzelfde boekformaat (en bij smartphoto hetzelfde kafttype) en kies kaft en binding in de editor.</li></ul>"""),
                 ("Controleer het voorbeeld",
-                 """<p>Controleer altijd het eigen voorbeeld van de drukdienst (uitsnede, afloop, paginaaantal en rug) voor je bestelt.</p>"""),
+                 """<p>Controleer altijd het eigen voorbeeld van de drukdienst (uitsnede, afloop, paginaaantal en rug) voor je bestelt. Je moet het resultaat zelf controleren: AlbumMaker bereidt de bestanden voor maar kan niet garanderen hoe het boek afdrukt, en aanvaardt geen aansprakelijkheid voor het drukken, bestellen of leveren.</p>"""),
             ],
             "see": "<p>Een venster met <b>Your print album is ready!</b> en een map met <code>pages</code>, <code>covers</code>, <code>EXPORT-INFO.txt</code> en, voor Fotofabriek en CEWE, twee pdf-bestanden.</p>",
             "more": """<h3>Goed om te weten</h3>

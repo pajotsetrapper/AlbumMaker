@@ -25,7 +25,7 @@ UI = {
         "lang": "en", "home": "Home", "guides": "Guides", "all_guides": "All guides",
         "time": "Time", "need": "What you need", "do": "What you will do", "steps": "Steps",
         "see": "What you should see", "trouble": "If something looks different", "more": "Good to know",
-        "next": "Next", "other_lang": "Nederlands", "other_lang_code": "nl", "get": "Get the app",
+        "next": "Next", "support": "Support", "other_lang": "Nederlands", "other_lang_code": "nl", "get": "Get the app",
         "hub_title": "AlbumMaker guides", "hub_lead": "Step-by-step guides for the things most people do with AlbumMaker, from the first install to an ordered photo book.",
         "hub_note": "The AlbumMaker app is in English, so button and menu names are written in English, in bold.",
         "page_suffix": "AlbumMaker guides", "source": "Source code", "license": "License",
@@ -36,7 +36,7 @@ UI = {
         "lang": "nl", "home": "Home", "guides": "Handleidingen", "all_guides": "Alle handleidingen",
         "time": "Duur", "need": "Wat je nodig hebt", "do": "Wat je gaat doen", "steps": "Stappen",
         "see": "Wat je zou moeten zien", "trouble": "Als het er anders uitziet", "more": "Goed om te weten",
-        "next": "Volgende", "other_lang": "English", "other_lang_code": "en", "get": "Download de app",
+        "next": "Volgende", "support": "Steun", "other_lang": "English", "other_lang_code": "en", "get": "Download de app",
         "hub_title": "AlbumMaker-handleidingen", "hub_lead": "Stap-voor-stap handleidingen voor wat de meeste mensen met AlbumMaker doen, van de eerste installatie tot een besteld fotoboek.",
         "hub_note": "De AlbumMaker-app is Engelstalig, daarom staan knop- en menunamen in het Engels, in vet.",
         "page_suffix": "AlbumMaker-handleidingen", "source": "Broncode", "license": "Licentie",
@@ -81,6 +81,21 @@ def head(lang: str, title: str, description: str, slug: str) -> str:
 </head>"""
 
 
+HEART = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 '
+         '2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>')
+
+
+def lang_switch(lang: str, other_home: str) -> str:
+    """The EN | NL pill: the current language is a filled label, the other one a link."""
+    if lang == "en":
+        inner = (f'<span aria-current="true" lang="en" title="English">EN</span>'
+                 f'<a href="{other_home}" hreflang="nl" lang="nl" title="Nederlands">NL</a>')
+    else:
+        inner = (f'<a href="{other_home}" hreflang="en" lang="en" title="English">EN</a>'
+                 f'<span aria-current="true" lang="nl" title="Nederlands">NL</span>')
+    return f'<span class="lang" role="group" aria-label="Language">{inner}</span>'
+
+
 def top(lang: str, slug: str) -> str:
     ui = UI[lang]
     up = prefix(lang)
@@ -95,7 +110,8 @@ def top(lang: str, slug: str) -> str:
         <a href="{home}">{esc(ui['home'])}</a>
         <a href="index.html" aria-current="page">{esc(ui['guides'])}</a>
         <a href="{home}#get">{esc(ui['get'])}</a>
-        <a href="{other_home}" hreflang="{ui['other_lang_code']}" lang="{ui['other_lang_code']}">{esc(ui['other_lang'])}</a>
+        <a class="sponsor-link" href="{home}#support">{HEART}{esc(ui['support'])}</a>
+        {lang_switch(lang, other_home)}
       </nav>
     </div>
   </header>"""
