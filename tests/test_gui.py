@@ -847,6 +847,99 @@ class MainWindowTests(unittest.TestCase):
         self.assertIn("154 pages", buttons[0][0])
         self.assertEqual([b[0] for b in buttons[-2:]], ["Show activity", "Close"])
 
+    def test_the_app_asks_before_searching_for_a_book_that_fits(self):
+        window = self.make_window()
+        script = ("print('@search'); print('AlbumMaker print album: too long'); "
+                  "import sys; sys.exit(1)")
+        with mock.patch.object(window, "_show_problem") as problem:
+            window._launch("print album", [sys.executable, "-c", script])
+            self.assertTrue(window._process.waitForFinished(10000))
+            from PySide6.QtWidgets import QApplication
+            for _ in range(20):
+                QApplication.processEvents()
+        self.assertTrue(window._search_offered)
+        self.assertNotIn("@search", window.log_view.toPlainText().replace(script, ""))
+        # "Search for a book" exports again with the search switched on; "Not now" shows the problem
+        from PySide6.QtWidgets import QMessageBox
+        with mock.patch.object(QMessageBox, "exec"), \
+                mock.patch.object(QMessageBox, "clickedButton", lambda box: box.buttons()[1]), \
+                mock.patch.object(window, "_show_problem") as problem:
+            window._offer_book_search("too long")
+        problem.assert_called_once()
+        self.assertFalse(window._search_offered)
+
+    def test_the_app_asks_whether_to_keep_searching_and_answers_the_search(self):
+        window = self.make_window()
+        script = ("import sys; print('@more 12|45|1', flush=True); "
+                  "print('reply:' + sys.stdin.readline().strip(), flush=True)")
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        with mock.patch.object(QMessageBox, "exec"), \
+                mock.patch.object(QMessageBox, "clickedButton", lambda box: box.buttons()[0]):
+            window._launch("print album", [sys.executable, "-c", script])
+            import time
+            end = time.monotonic() + 15
+            while "reply:y" not in window.log_view.toPlainText() and time.monotonic() < end:
+                QApplication.processEvents()      # the question is asked from the event loop
+                time.sleep(0.02)
+        self.assertIn("reply:y", window.log_view.toPlainText())
+        self.assertNotIn("@more", window.log_view.toPlainText().replace(script, ""))
+
+    def test_a_running_server_can_be_stopped_and_the_album_exported_in_one_click(self):
+        from PySide6.QtCore import QProcess
+        window = self.make_window()
+        window.album_radio.setChecked(True)
+        window.output_dir.setText("C:/albums/out")
+        process = mock.Mock()
+        process.state.return_value = QProcess.ProcessState.Running
+        window._process, window._process_kind, window._server_ready = process, "server", True
+        with mock.patch.object(window, "_can_export_album_after_server", return_value=True):
+            window._update_workflow()
+            self.assertEqual(window.run_button.text(), "Stop server and export album")
+            with mock.patch.object(window, "_stop_process") as stop:
+                window._handle_run_button()
+            stop.assert_called_once()
+            self.assertTrue(window._album_after_stop)
+        # without a usable album choice the button just stops the server, as before
+        window._album_after_stop = False
+        with mock.patch.object(window, "_can_export_album_after_server", return_value=False):
+            window._update_workflow()
+            self.assertEqual(window.run_button.text(), "Stop server")
+            with mock.patch.object(window, "_stop_process"):
+                window._handle_run_button()
+            self.assertFalse(window._album_after_stop)
+        window._process = None
+
+    def test_the_album_is_exported_once_the_server_has_stopped(self):
+        from PySide6.QtCore import QProcess
+        window = self.make_window()
+        window._process_kind, window._server_ready, window._stopping = "server", True, True
+        window._album_after_stop = True
+        with mock.patch.object(window, "_export_print_album") as export, \
+                mock.patch.object(window, "_cleanup_process"), mock.patch.object(window, "_update_actions"):
+            window._on_finished(0, QProcess.ExitStatus.NormalExit)
+        export.assert_called_once()
+        self.assertFalse(window._album_after_stop)
+
+    def test_the_book_being_checked_is_shown_while_searching(self):
+        window = self.make_window()
+        script = "print('@check 2|9|Fotofabriek A4, hardcover')"
+        shown = []
+        with mock.patch.object(window.status_label, "setText", side_effect=shown.append):
+            window._launch("print album", [sys.executable, "-c", script])
+            self.assertTrue(window._process.waitForFinished(10000))
+            from PySide6.QtWidgets import QApplication
+            for _ in range(20):
+                QApplication.processEvents()
+        self.assertTrue(any("Fotofabriek A4, hardcover (2 of 9)" in text for text in shown), shown)
+
+    def test_the_search_flag_is_only_sent_after_the_user_agreed(self):
+        from albummaker.gui.commands import print_album_command
+        from albummaker.gui.settings import default_settings
+        args = print_album_command(sys.executable, Path("trip"), "out", default_settings())
+        self.assertNotIn("--find-books", args)
+        args = print_album_command(sys.executable, Path("trip"), "out", default_settings(), find_books=True)
+        self.assertIn("--find-books", args)
+
     def test_the_print_design_is_chosen_for_the_album_and_remembered(self):
         from albummaker.gui.commands import print_album_command
         from albummaker.gui.settings import default_settings, validate_settings, SettingsError

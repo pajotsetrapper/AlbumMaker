@@ -773,13 +773,41 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         found, checked, timed_out = _suggest_books(current, 182, plan_for, "some", True, 300)
         self.assertTrue(found)
         self.assertFalse(timed_out)
-        self.assertLessEqual(len(found), 4)
+        self.assertLessEqual(len(found), 5)
         for item in found:
             self.assertLessEqual(item.pages, item.profile.max_pages)
             self.assertIsNot(item.profile, current)
         self.assertGreaterEqual(checked, len(found))
         # a bigger page that needs fewer pages is found even where the limit is below 182
         self.assertTrue(any(item.profile.max_pages < 182 for item in found))
+
+    def test_the_search_reports_each_book_it_checks(self):
+        from albummaker.print_album import _suggest_books, PagePlan
+        current = album_format("cewe", "large-landscape-hardcover")
+        seen = []
+        _suggest_books(current, 182, lambda *_a: [PagePlan("lined")] * 999, "some", False, 300,
+                       progress=lambda number, total, book: seen.append((number, total, book)))
+        self.assertTrue(seen)
+        self.assertEqual([number for number, _t, _b in seen], list(range(1, len(seen) + 1)))
+        self.assertTrue(all(total >= number and book for number, total, book in seen))
+
+    def test_the_search_can_go_on_when_the_time_is_up_if_the_user_agrees(self):
+        from albummaker.print_album import _suggest_books, PagePlan
+        current = album_format("cewe", "large-landscape-hardcover")
+        asked = []
+
+        def more(checked, total, found):
+            asked.append((checked, total, found))
+            return len(asked) == 1           # yes the first time, no the second time
+
+        found, checked, timed_out = _suggest_books(
+            current, 182, lambda *_a: [PagePlan("lined")] * 999, "some", False, 300,
+            seconds=-1, more=more)
+        self.assertEqual(len(asked), 2)
+        self.assertEqual((checked, timed_out), (1, True))     # one book more, then stopped
+        self.assertEqual(asked[0][0], 0)
+        self.assertEqual(asked[1][0], 1)
+        self.assertGreater(asked[0][1], 1)
 
     def test_suggestions_stop_when_time_is_up(self):
         from albummaker.print_album import _suggest_books, PagePlan

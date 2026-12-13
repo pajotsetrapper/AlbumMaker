@@ -199,9 +199,14 @@ off and fails instead). If it still does not fit, the message says how many page
 are too many, about how many favourites to remove, and which other books take the
 album. Those books are checked by planning your album for the likeliest formats
 (the same service, the same cover type and a similar size first, bigger pages
-included), so the page counts are real; at most four are listed, and the search
-stops after about 90 seconds. In the desktop app the problem pop-up has a **Use ...**
-button for each of the first three: it selects that book and exports again.
+included), so the page counts are real; at most five are listed, and the search
+stops after about three minutes and then asks whether to keep going for another three. On the
+command line the search starts by itself and prints which book it is checking (in a
+terminal it asks, elsewhere it stops). The desktop app first asks whether to search; if you
+agree, its status line shows the book being checked (and the Activity log lists them
+all), and you can stop it at any time. If you stop, the problem pop-up lists what was
+found together with the ways to reduce the page count. The problem pop-up then has a **Use ...** button
+for each of the first three: it selects that book and exports again.
 
 **Layout hints.** In the live editor every favorite has three more toggles, "Full
 page", "Spread" and "Keep ordinary" (under its star; keys `P`, `D` and `N` in the

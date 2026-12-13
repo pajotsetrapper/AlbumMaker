@@ -406,6 +406,13 @@ DEFAULT_FORMATS = {
 
 # --suggest-lines output, one line per book the album fits: service|format|pages|panoramas
 BOOK_LINE = "@book "
+# --suggest-lines: the album does not fit and nothing was searched yet (the app may ask the user)
+SEARCH_LINE = "@search"
+# --suggest-lines, while searching: which book is being checked: number|total|name
+CHECK_LINE = "@check "
+# --suggest-lines, when the search time is up: checked|total|found. The answer comes on stdin:
+# "y" searches another round, anything else stops.
+MORE_LINE = "@more "
 SPREAD_CHOICES = ("off", "few", "some", "many")
 SPREAD_LABELS = (("off", "Never"), ("few", "Few"), ("some", "Some"), ("many", "Many"))
 COVER_LABELS = {"hardcover": "Hardcover", "softcover": "Softcover",

@@ -197,7 +197,8 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
                         album_format: str = "a4-portrait",
                         library_file: Optional[Path] = None,
                         spreads: str = "some", album_template: str = "",
-                        shared_highlights: bool = True) -> list[str]:
+                        shared_highlights: bool = True,
+                        find_books: bool = False) -> list[str]:
     build = settings["build"]
     _validate_common(build)
     if timezone and str(build.get("tz_offset", "")).strip():
@@ -215,6 +216,8 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
         "--spreads", spreads, "--suggest-lines",
         "--shared-highlights" if shared_highlights else "--no-shared-highlights",
     ]
+    if find_books:
+        args.append("--find-books")     # the user agreed to the long search for another book
     options = dict(build)
     if timezone:
         options["tz_offset"] = ""

@@ -133,7 +133,7 @@ from .settings import (LoadedSettings, expand_user, SettingsError, default_setti
 from ..routeinfo import parse_route_info
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES
 from ..content import CONTENT_FILENAME, ContentFileError, parse_content_file, print_choices
-from ..print_formats import (BOOK_LINE, DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
+from ..print_formats import (BOOK_LINE, CHECK_LINE, MORE_LINE, SEARCH_LINE, DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
                              provider_makes_pdf)
 from ..timezones import (known_timezones, remember_recent_zone, timezone_dropdown_groups,
                          timezone_label)
@@ -466,8 +466,11 @@ A photo marked <b>Keep ordinary</b> never gets a page or a double page of its ow
 with it.
 If the album has more pages than the book takes, AlbumMaker first tries again with fewer panorama
 double pages. If that is not enough, the problem window says how many pages are too many and
-offers a <b>Use &hellip;</b> button for each other book your album really fits in: it selects that
-book and exports again.
+offers to look for another book your album really fits in. This can take a few minutes: the status
+line shows which book is being checked, and you can stop it at any time. After three minutes it asks
+whether to keep searching; if you stop, the window still lists the ways to reduce the page count.
+Each book found gets a
+<b>Use &hellip;</b> button, which selects that book and exports again.
 <b>Save album to</b> is the new or empty output folder; <b>Browse&hellip;</b> chooses it.
 Besides the pages, covers and PDFs, the folder has <code>EXPORT-INFO.txt</code>: the page count, the
 spine width, what was added to meet the service's page rules, and a list of photos that would print
@@ -500,7 +503,10 @@ the AlbumMaker icon in your taskbar or Dock flashes if the app is behind other w
 went wrong you get a window saying so, and the Activity log has the details.</li>
 <li>While a task runs, the button becomes <b>Cancel</b> (live server, while it is preparing),
 <b>Stop server</b> (live server, once it is ready) or <b>Stop task</b> (anything
-else, such as creating a site or downloading offline assets). Only one task runs at a time.</li>
+else, such as creating a site or downloading offline assets). Only one task runs at a time. With
+<b>Export a print album</b> chosen, the button of a running live server reads <b>Stop server and export
+album</b>: one click stops the server (your edits are already saved) and exports the album, and the
+finished window offers <b>Start live server again</b>.</li>
 <li>When the live server is ready, <b>Open trip site</b> opens it in your browser. When editing is
 enabled and the link is needed (see above), <b>Open editing link (private)</b> opens the private editor
 link, which lets any browser edit, for example on another computer. Do not share that link: it grants
@@ -1109,6 +1115,10 @@ class MainWindow(QMainWindow):
         self._server_port = ""              # ... and the port it was started on
         self._server_editor_link_only = False   # ... and only editor-link browsers can edit (--editor-link-only)
         self._stopping = False
+        self._album_after_stop = False           # stop the server, then export the print album
+        self._album_after_server = False         # this export followed a server: offer to start it again
+        self._search_offered = False             # the album did not fit and no other book was searched
+        self._searched_books = False             # this export already searched other books
         self._suggested_books: list[tuple] = []   # (service, format, pages, panoramas) that fit
         self._trip_print_seen: dict[str, dict] = {}   # the saved print choice last read, per trip file
         self._collecting_problem = False   # inside the print album's multi-line error
@@ -2139,6 +2149,12 @@ class MainWindow(QMainWindow):
             if self._stopping:
                 self._set_run_button("Stopping…", "stop", "The running process is stopping.")
                 self.run_button.setEnabled(False)
+            elif self._can_export_album_after_server():
+                self._set_run_button(
+                    "Stop server and export album", "primary",
+                    "Stops the live server, then exports the selected trip's print album. "
+                    "Your edits are already saved. You can start the server again afterwards.")
+                self.run_button.setEnabled(True)
             else:
                 self._set_run_button(
                     action, "stop",
@@ -2146,7 +2162,10 @@ class MainWindow(QMainWindow):
                     if self._process_kind == "server" else "Stop the running task."
                 )
                 self.run_button.setEnabled(True)
-            if self._process_kind == "server":
+            if self._process_kind == "server" and self._can_export_album_after_server():
+                status = ("The live server is running. Exporting the print album stops it first; "
+                          "your edits are already saved.")
+            elif self._process_kind == "server":
                 status = (
                     "The live server is running."
                     if self._server_ready
@@ -2573,7 +2592,10 @@ class MainWindow(QMainWindow):
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         # Nothing is ever typed into a task: a question it (or a package manager it runs)
         # asks gets "no input" at once, instead of waiting for an answer that never comes.
-        process.setStandardInputFile(QProcess.nullDevice())
+        # The print album is the one exception: its search for a book that fits asks whether
+        # to keep going (see _ask_keep_searching), and the answer arrives on its input.
+        if kind != "print album":
+            process.setStandardInputFile(QProcess.nullDevice())
         self._process_group = _start_in_own_session(process)
         process.readyReadStandardOutput.connect(self._read_process_output)
         process.started.connect(lambda: self._on_started(kind))
@@ -2651,7 +2673,7 @@ class MainWindow(QMainWindow):
             return
         self._launch("build", arguments)
 
-    def _export_print_album(self) -> None:
+    def _export_print_album(self, _checked: bool = False, *, find_books: bool = False) -> None:
         selected = self.trip_table.selectionModel().selectedRows()
         if len(selected) != 1:
             QMessageBox.warning(self, "Choose one trip", "Select exactly one trip row to export as a print album.")
@@ -2678,6 +2700,7 @@ class MainWindow(QMainWindow):
                 spreads=self.album_spreads_combo.currentData() or "some",
                 album_template=self.album_template_combo.currentData() or "",
                 shared_highlights=self.album_shared_check.isChecked(),
+                find_books=find_books,
             )
         except (OSError, SettingsError, ValueError, KeyError) as exc:
             QMessageBox.warning(self, "Cannot export print album", str(exc))
@@ -2685,6 +2708,8 @@ class MainWindow(QMainWindow):
         self._last_problem = ""
         self._collecting_problem = False
         self._suggested_books = []
+        self._search_offered = False
+        self._searched_books = find_books
         self._album_run = {
             "folder": output,
             "provider": self.album_provider_combo.currentData() or "fotofabriek",
@@ -2700,8 +2725,17 @@ class MainWindow(QMainWindow):
         else:
             self._start_server()
 
+    def _can_export_album_after_server(self) -> bool:
+        """The server is running and a print album is what the user wants: one click can do both."""
+        return bool(
+            self.album_radio.isChecked() and self._process_kind == "server" and self._server_ready
+            and len(self.trip_table.selectionModel().selectedRows()) == 1
+            and self.output_dir.text().strip())
+
     def _handle_run_button(self) -> None:
         if self._process and self._process.state() != QProcess.ProcessState.NotRunning:
+            if self._can_export_album_after_server() and not self._stopping:
+                self._album_after_stop = True       # _on_finished starts the export
             self._stop_process()
         else:
             self._run_selected_workflow()
@@ -2723,6 +2757,20 @@ class MainWindow(QMainWindow):
                     parts = message[len(BOOK_LINE):].split("|")
                     if len(parts) == 4:
                         self._suggested_books.append(tuple(parts))
+                    continue
+                if message.startswith(SEARCH_LINE):     # the album does not fit: ask before searching
+                    self._search_offered = True
+                    continue
+                if message.startswith(MORE_LINE):       # three minutes are up: ask whether to go on
+                    parts = message[len(MORE_LINE):].split("|")
+                    if len(parts) == 3:
+                        QTimer.singleShot(0, lambda p=tuple(parts): self._ask_keep_searching(*p))
+                    continue
+                if message.startswith(CHECK_LINE):      # which book is being checked right now
+                    parts = message[len(CHECK_LINE):].split("|", 2)
+                    if len(parts) == 3:
+                        self.status_label.setText(
+                            f"Looking for a book that fits: checking {parts[2]} ({parts[0]} of {parts[1]})\u2026")
                     continue
                 self._append_log(message)
                 if message.startswith("!"):
@@ -2832,6 +2880,13 @@ class MainWindow(QMainWindow):
         self._append_log(f"{_task_name(kind)} finished with exit code {exit_code}.")
         self._cleanup_process()
         self._update_actions()
+        if kind == "server" and self._album_after_stop:
+            self._album_after_stop = False
+            if exit_code == 0 or user_stopped:
+                self._append_log("The server is stopped; exporting the print album.")
+                self._export_print_album()
+                self._album_after_server = self._process is not None and self._process_kind == "print album"
+                return
         starting_server = resume_server and exit_code == 0 and self._offline_assets_ready()
         if not starting_server:
             self._hide_preparing()      # done, failed or cancelled; when the server is about to start it stays up
@@ -2842,6 +2897,8 @@ class MainWindow(QMainWindow):
                     self._show_build_done()
                 elif kind == "print album":
                     self._show_print_album_done()
+        if kind == "print album" and not self._search_offered:
+            self._album_after_server = False
         if resume_server:
             if exit_code == 0 and self._offline_assets_ready():
                 self._append_log("Offline assets are ready; starting the live server.")
@@ -2973,8 +3030,10 @@ class MainWindow(QMainWindow):
             self, True, "Your print album is ready!",
             message,
             [("Show album folder", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(folder)),
-              "serverLink", True),
-             ("Close", None, None, True)],
+              "serverLink", True)]
+            + ([("Start live server again", lambda: QTimer.singleShot(0, self._start_server),
+                 None, True)] if self._album_after_server else [])
+            + [("Close", None, None, True)],
             address=folder))
 
     def _show_problem(self, kind: str, was_ready: bool, detail: str = "") -> None:
@@ -2995,6 +3054,9 @@ class MainWindow(QMainWindow):
                 detail += f"\n\n{self._last_problem}"
         buttons = [("Show activity", lambda: self.activity_toggle.setChecked(True), None, True),
                    ("Close", None, None, True)]
+        if kind == "print album" and self._search_offered and not self._searched_books:
+            self._offer_book_search(detail)
+            return
         if kind == "print album":
             use = []
             for provider, key, pages, spreads in self._suggested_books[:3]:
@@ -3009,6 +3071,44 @@ class MainWindow(QMainWindow):
             buttons = use + buttons
         self._present_result(ResultDialog(
             self, False, title, f"{detail}\n\nThe Activity log has the details.", buttons))
+
+    def _ask_keep_searching(self, checked: str, total: str, found: str) -> None:
+        """The search for a book has run for a while: let the user decide whether to go on."""
+        process = self._process
+        if process is None or process.state() == QProcess.ProcessState.NotRunning:
+            return
+        text = (f"AlbumMaker has checked {checked} of {total} books and found {found} that fit "
+                f"your album so far.\n\nKeep searching for another 3 minutes?")
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Still looking for a book that fits")
+        box.setText(text)
+        box.setInformativeText("If you stop, the problem window lists what was found and the "
+                               "ways to reduce the page count.")
+        keep = box.addButton("Keep searching", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Stop searching", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if process.state() == QProcess.ProcessState.NotRunning:
+            return                       # stopped meanwhile
+        process.write(b"y\n" if box.clickedButton() is keep else b"n\n")
+
+    def _offer_book_search(self, detail: str) -> None:
+        """The album does not fit the chosen book: ask before searching the other books."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("The album does not fit this book")
+        box.setText(f"{detail}\n\nShould AlbumMaker look for a book your album does fit in?")
+        box.setInformativeText(
+            "It plans your album for the other books one by one. This can take a few minutes, "
+            "and the window shows which book it is checking. You can stop it at any time.")
+        search = box.addButton("Search for a book", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is search:
+            QTimer.singleShot(0, lambda: self._export_print_album(find_books=True))
+        else:
+            self._search_offered = False
+            self._show_problem("print album", False, detail)
 
     def _use_suggested_book(self, provider: str, format_key: str, spreads: str) -> None:
         """Pick a book the album fits in (from the problem pop-up) and export again."""

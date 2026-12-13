@@ -41,6 +41,9 @@ from .print_formats import (
     SPREAD_CHOICES,
     album_format,
     BOOK_LINE,
+    CHECK_LINE,
+    MORE_LINE,
+    SEARCH_LINE,
     COVER_LABELS,
     formats_for_provider,
     cewe_spine_width_mm,
@@ -1848,11 +1851,13 @@ class BookSuggestion:
 
 
 def _suggest_books(profile: AlbumFormat, designed_pages: int, plan_for, level: str,
-                   auto_fit: bool, dpi: int, seconds: float = 90.0,
-                   wanted: int = 4) -> tuple[list[BookSuggestion], int, bool]:
+                   auto_fit: bool, dpi: int, seconds: float = 180.0,
+                   wanted: int = 5, progress=None, more=None) -> tuple[list[BookSuggestion], int, bool]:
     """Find books this album really fits: plan the album for the likeliest other formats and
     keep those whose limit holds. Returns (suggestions, books checked, ran out of time).
-    ``plan_for(profile, geometry, level)`` gives the page plan of the album for a format."""
+    ``plan_for(profile, geometry, level)`` gives the page plan of the album for a format.
+    ``progress(number, total, book)`` is called before each book is planned. When the time is
+    up and books are left, ``more(checked, total, found)`` says whether to search another round."""
     def area(p: AlbumFormat) -> float:
         return p.page_mm[0] * p.page_mm[1]
 
@@ -1866,8 +1871,8 @@ def _suggest_books(profile: AlbumFormat, designed_pages: int, plan_for, level: s
             room = option.max_pages - (2 if option.first_page_left else 0)
             # holds as many pages as the album has, or has bigger pages (so needs fewer) and
             # holds most of them
-            if room >= designed_pages or (area(option) >= 1.2 * area(profile)
-                                          and room >= 0.6 * designed_pages):
+            if room >= designed_pages or (area(option) >= 0.9 * area(profile)
+                                          and room >= 0.5 * designed_pages):
                 pool.append((key, option))
     # likeliest first: the same service, the same cover, a page size close to the current one
     pool.sort(key=lambda pair: (pair[0] != current_provider,
@@ -1880,8 +1885,13 @@ def _suggest_books(profile: AlbumFormat, designed_pages: int, plan_for, level: s
         if len(found) >= wanted:
             break
         if time.monotonic() > deadline:
-            return found, checked, True
+            if more is not None and more(checked, len(pool), len(found)):
+                deadline = time.monotonic() + seconds
+            else:
+                return found, checked, True
         checked += 1
+        if progress is not None:
+            progress(checked, len(pool), option.label)
         extra = 2 if option.first_page_left else 0
         _points, _size, geometry = _format_geometry(option, dpi)
         for tried in ([level] + (["off"] if auto_fit and level != "off" else [])):
@@ -1895,7 +1905,7 @@ def _suggest_books(profile: AlbumFormat, designed_pages: int, plan_for, level: s
 def _too_many_pages_message(profile: AlbumFormat, designed_pages: int, extra_pages: int,
                             photos: int, reduced_spreads: bool = False,
                             suggestions: Optional[list] = None, checked: int = 0,
-                            timed_out: bool = False) -> str:
+                            timed_out: bool = False, search_offered: bool = False) -> str:
     """Why the album does not fit the chosen book, and what to do about it."""
     needed = designed_pages + extra_pages
     excess = needed - profile.max_pages
@@ -1920,8 +1930,11 @@ def _too_many_pages_message(profile: AlbumFormat, designed_pages: int, extra_pag
                 + ("" if item.spreads == "some" else f", panorama double pages '{item.spreads}'"))
     elif checked:
         lines.append(f"  - No other book fits all {photos} photos ({checked} checked"
-                     + (", out of time for the rest" if timed_out else "")
+                     + (", the search was stopped before the rest" if timed_out else "")
                      + "), so some photos have to go.")
+    elif search_offered:
+        lines.append("  - Search the other books for one your album fits in (this takes a few "
+                     "minutes; the desktop app asks and shows which book it is checking).")
     lines.append(f"  - Choose fewer favourites: about {fewer} fewer of the {photos} should do "
                  "(fewer photos marked Full page or Spread help most).")
     lines.append("In the editor's Print album panel the page counter shows the book you need "
@@ -2044,8 +2057,22 @@ def export_album(args) -> tuple[int, int]:
             print(line)
         book_pages = len(pdf_plan) + extra_pages
         if too_long(pdf_plan):
-            print("The album does not fit this book. Looking for books that do, which can take "
-                  "a minute\u2026")
+            gui_mode = getattr(args, "suggest_lines", False)
+            search = getattr(args, "find_books", False) or not gui_mode
+            if not search:
+                # the desktop app asks the user before this long search
+                print(SEARCH_LINE)
+                raise ValueError(_too_many_pages_message(
+                    profile, len(pdf_plan), extra_pages, len(favourites),
+                    reduced_spreads=getattr(args, "auto_fit", True) and spreads_requested != "off",
+                    search_offered=True))
+            print("The album does not fit this book. Checking other books to find one that does; "
+                  "this can take a few minutes\u2026")
+
+            def report(number, total, book):
+                if gui_mode:
+                    print(f"{CHECK_LINE}{number}|{total}|{book}")
+                print(f"Checking {book} ({number} of {total})\u2026")
 
             def plan_for(option, geometry, level):
                 option_extra = 2 if option.first_page_left else 0
@@ -2054,10 +2081,21 @@ def export_album(args) -> tuple[int, int]:
                 return _plan_album(geometry, option_profile, selected_days, favourites, content,
                                    style, args.template, level, hints, shared)
 
+            def more(checked, total, found):
+                """The time is up: ask whether to search another round (the app asks the user)."""
+                if gui_mode:
+                    print(f"{MORE_LINE}{checked}|{total}|{found}", flush=True)
+                    return sys.stdin.readline().strip().lower() == "y"
+                if not sys.stdin.isatty():
+                    return False
+                answer = input(f"Checked {checked} of {total} books and found {found} that fit. "
+                               "Keep searching for another 3 minutes? [y/N] ")
+                return answer.strip().lower().startswith("y")
+
             suggestions, checked, timed_out = _suggest_books(
                 profile, len(pdf_plan), plan_for, spreads_requested,
-                getattr(args, "auto_fit", True), args.dpi)
-            if getattr(args, "suggest_lines", False):
+                getattr(args, "auto_fit", True), args.dpi, progress=report, more=more)
+            if gui_mode:
                 for item in suggestions:       # for the desktop app's "Use this book" buttons
                     print(f"{BOOK_LINE}{item.provider}|{item.profile.key}|{item.pages}|{item.spreads}")
             raise ValueError(_too_many_pages_message(
@@ -2303,6 +2341,7 @@ def build_parser() -> argparse.ArgumentParser:
                              "(default: the choice saved for the trip, else on). "
                              "--no-shared-highlights prints every such photo alone.")
     parser.add_argument("--suggest-lines", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--find-books", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--no-auto-fit", dest="auto_fit", action="store_false",
                         help="Do not reduce panorama double pages to make the album fit the book's "
                              "page limit; fail instead.")
