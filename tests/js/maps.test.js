@@ -235,3 +235,17 @@ test('the library map draws one line per stretch of a trip, not one across the w
   assert.equal(paths.length, 3);
   assert.deepEqual(realErrors(errors), []);
 });
+
+test('addRouteInfo puts the route facts on the map as text, and nothing when not asked for', { skip }, async () => {
+  const { w } = await load(fixture.server, '/day/2026-05-01?preview=1');
+  const host = w.document.createElement('div');
+  w.document.body.appendChild(host);
+  const map = w.L.map(host);
+  map.setView([0, 0], 2);
+  assert.equal(w.addRouteInfo(map, ''), null);
+  assert.equal(host.querySelector('.route-info'), null);
+  w.addRouteInfo(map, '12.4 km · 450 m up <b>x</b>');
+  const box = host.querySelector('.route-info');
+  assert.equal(box.textContent, '12.4 km · 450 m up <b>x</b>');
+  assert.equal(box.children.length, 0, 'text, never markup');
+});

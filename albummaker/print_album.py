@@ -47,6 +47,7 @@ from .print_formats import (
     fotofabriek_profile_spine_width_mm,
 )
 from .render import trip_cover_item
+from .routeinfo import format_route_info, sum_route_info
 from .scan import apply_date_check, group_by_day
 from .server import build_index
 from .site_templates import template_arg, template_names
@@ -380,6 +381,17 @@ def _draw_map(canvas: Image.Image, box: tuple, days: list[DayGroup], style: Prin
     for index, line in enumerate(credit_lines):
         draw.text((credit_box[0] + pad, credit_box[1] + pad + index * line_h), line,
                   font=credit_font, fill=style.ink)
+
+    info = format_route_info(sum_route_info(d.route_info for d in days))
+    if info:        # --route-info: distance and climbing, top left (the credit is bottom left)
+        info_font = _font(max(18, canvas.width // 110))
+        text_w = _measure(draw, info, info_font)
+        text_h = info_font.size if hasattr(info_font, "size") else 18
+        info_box = (inner[0] + pad, inner[1] + pad,
+                    inner[0] + text_w + pad * 4, inner[1] + text_h + pad * 3)
+        draw.rounded_rectangle(info_box, radius=max(4, pad), fill=style.panel)
+        draw.text((info_box[0] + pad * 1.5, info_box[1] + pad), info, font=info_font,
+                  fill=style.ink)
 
 
 def _photo_aspect_ratio(item: MediaItem) -> float:

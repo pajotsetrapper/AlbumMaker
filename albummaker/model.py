@@ -97,6 +97,12 @@ class DayGroup:
     track: list = field(default_factory=list)
     track_overview: list = field(default_factory=list)
     track_km: float = 0.0
+    # climbing and descent in metres along the GPX track, when the file has elevations
+    ascent_m: Optional[float] = None
+    descent_m: Optional[float] = None
+    # the route facts chosen with --route-info that are known for this day, for the maps:
+    # {"distance": km, "ascent": m, "descent": m} (empty unless asked for)
+    route_info: dict = field(default_factory=dict)
 
     @property
     def route(self):

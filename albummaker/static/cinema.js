@@ -136,9 +136,10 @@ function cnScenes(days, onReading){
 }
 
 // ---------- a day ----------
-function initCinemaDayMap(elId, route, thumbs, slideIndices, track){
+function initCinemaDayMap(elId, route, thumbs, slideIndices, track, routeInfo){
   const map = L.map(elId, {scrollWheelZoom: false});
   addBaseMap(map);
+  addRouteInfo(map, routeInfo);
   const all = [];
   (track || []).filter(s => s.length > 1).forEach(s => {
     L.polyline(s, {color: CN_ACCENT, weight: 8, opacity: .18, interactive: false}).addTo(map);

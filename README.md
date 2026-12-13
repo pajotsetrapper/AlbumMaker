@@ -499,7 +499,7 @@ The desktop app's settings, the downloaded offline assets (`offline-assets`) and
 ```bash
 python generate_site.py -i /path/to/photos -o /path/to/output
 ```
-* Key flags: `-i`, `-o`, `-c` (content json), `--library`, `--library-title`, `--template`, `--thumb-size`, `--large-thumb-size`, `--force`, `--tz-offset`, `--timezone`, `--date-range`, `--no-date-check`, `--workers`, `--no-dedupe`, `--no-live-photos`, `--gpx`, `--no-gpx`, `--no-places`, `--fetch-offline-assets`, `--version`. `python generate_site.py --help` explains each one.
+* Key flags: `-i`, `-o`, `-c` (content json), `--library`, `--library-title`, `--template`, `--thumb-size`, `--large-thumb-size`, `--force`, `--tz-offset`, `--timezone`, `--date-range`, `--no-date-check`, `--workers`, `--no-dedupe`, `--no-live-photos`, `--gpx`, `--no-gpx`, `--no-places`, `--route-info`, `--fetch-offline-assets`, `--version`. `python generate_site.py --help` explains each one.
 * Only new or changed files are processed on a re-run; `--force` redoes everything.
 * `--large-thumb-size` (off by default for static sites) adds a larger thumbnail that the pages use only where the screen can show more pixels (the L and XL sizes, high-resolution screens).
 
@@ -508,7 +508,7 @@ python generate_site.py -i /path/to/photos -o /path/to/output
 python album_server.py -i /path/to/photos
 ```
 * Server-only flags: `--port`, `--lan`, `--read-only`, `--editor-link-only`, `--allow-host`, `--tile-cache`, `--tile-url`, `--tile-attribution`, `--memory-cache-mb`, `--index-cache`, `--verbose`.
-* Flags shared with `generate_site.py`: `-i`, `-c`, `--library`, `--library-title`, `--template`, `--thumb-size`, `--tz-offset`, `--timezone`, `--date-range`, `--no-date-check`, `--no-dedupe`, `--no-live-photos`, `--gpx`, `--no-gpx`, `--no-places`, `--fetch-offline-assets`, `--large-thumb-size` (on by default here, 1600; thumbnails are made on demand and kept in memory).
+* Flags shared with `generate_site.py`: `-i`, `-c`, `--library`, `--library-title`, `--template`, `--thumb-size`, `--tz-offset`, `--timezone`, `--date-range`, `--no-date-check`, `--no-dedupe`, `--no-live-photos`, `--gpx`, `--no-gpx`, `--no-places`, `--route-info`, `--fetch-offline-assets`, `--large-thumb-size` (on by default here, 1600; thumbnails are made on demand and kept in memory).
 * `--template` on the server defaults to the template last picked on the library page, else `cinema` (see [Templates](#3b-templates---template-name)).
 * **Link previews.** When a trip or day link is pasted into WhatsApp, iMessage, Telegram, Slack and the like, the chat shows the cover photo, the trip title and the date range (a day link shows the day's title, date and cover). The pages carry Open Graph and Twitter tags for this, in every template. The picture is a 1200 px version of the cover, kept small because chat apps drop preview pictures that are too big. These apps need absolute links, so the server builds them from the address the visitor used (the `Host` header, with `https` when a proxy or tunnel sends `X-Forwarded-Proto: https`). Reaching the server under a public name therefore needs `--allow-host your.name` and a tunnel or proxy that passes the `Host` header on (most do). Apps remember a link's preview, so a link that was pasted before shows the old one for a while. A static site (`generate_site.py`) does not know where it will be published, so its pages carry the title and dates but no picture.
 * The server only listens on this computer unless you add `--lan`; there is no password, so use `--lan` on a trusted network only. Other devices can look but not edit, unless they open the editor link, which the server prints at startup only when it is needed: with `--lan` (for other devices) or `--editor-link-only` (when even this computer must use it).
@@ -589,6 +589,7 @@ With `--library`, one template applies to the whole library.
 
 ### 5. GPS Tracks & Place Names
 * Drop `.gpx` files into the photos folder (or give `--gpx FILE-OR-FOLDER`, repeatable) to place photos that have no location and to draw your route on the maps. `--no-gpx` ignores tracks. `--timezone` and `--tz-offset` matter here and for video times (see [Time zones](#time-zones-do-you-need-to-set-one)).
+* **Route info on the maps (optional, off by default):** `--route-info distance,ascent,descent` (or `all`) adds a small label such as "12.4 km · 450 m up · 380 m down" to each day's map, in the site, the live server and the printed album (the back cover map shows the total of the days on it). The distance comes from the GPX track, or from photo to photo without one. Climbing and descent need elevations (`<ele>`) in the GPX file; they are smoothed and rises under 3 m are ignored, so GPS noise does not add up to a mountain. Without elevations only the distance is shown and the log says so. In the desktop app, the options **Show distance on maps**, **Show climbing on maps** and **Show descent on maps** do the same.
 * Place names come from a built-in list of about 160,000 towns (GeoNames, CC BY 4.0), looked up offline. `--no-places` leaves them out.
 
 ### 6. Dates, duplicates and Live Photos

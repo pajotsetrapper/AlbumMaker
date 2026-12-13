@@ -17,6 +17,7 @@ from .content import _text, day_text, photo_entry, print_choices, trip_title
 from .model import DAY_COLORS, UNKNOWN_DAY_COLOR, DayGroup, MediaItem
 from .offline import DEFAULT_TILE_URL
 from .places import ATTRIBUTION as PLACES_ATTRIBUTION
+from .routeinfo import format_route_info
 from .print_formats import editor_print_options, page_count_limits
 from .scan import format_long_date
 from .site_templates import DEFAULT_TEMPLATE, template_info
@@ -421,6 +422,7 @@ def build_day_context(days: list, i: int, content: dict, urls: SiteUrls,
         route_json=script_json(d.route),
         track=d.track,
         track_json=script_json(d.track),
+        route_info_json=script_json(format_route_info(d.route_info) if d.route_info else ""),
         places=d.places,
         # offered to the editor for a day that has no title yet
         title_suggestion="" if day_text(content, d.date_key)[0] else " \u00b7 ".join(d.places),

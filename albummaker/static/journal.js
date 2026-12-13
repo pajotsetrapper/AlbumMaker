@@ -126,10 +126,11 @@ function initJournalOverviewMap(elId, days){
 }
 
 // ---------- a day ----------
-function initJournalDayMap(elId, route, thumbs, slideIndices, track){
+function initJournalDayMap(elId, route, thumbs, slideIndices, track, routeInfo){
   const map = L.map(elId, {scrollWheelZoom: false, zoomControl: false});
   jrControls(map);
   addBaseMap(map, {className: 'jr-tiles'});
+  addRouteInfo(map, routeInfo);
   const accent = jrAccent();
 
   const all = [];

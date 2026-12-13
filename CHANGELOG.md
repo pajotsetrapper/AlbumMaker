@@ -2,20 +2,14 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
-## [3.4.0] - Unreleased
-
-A photo you highlight in the print album no longer has to be alone. Other photos can fill the space it leaves, and you can mark photos that should always stay ordinary.
+## [3.3.2] - Unreleased
 
 ### Added
-- **Highlights can share their page:** A photo marked **Full page** or **Spread** stays the highlight of its page or double page, but when it leaves room one or two smaller photos can sit beside, above or below it. The highlight keeps its shape and most of its size, stays clearly the biggest photo, and need not be centred on the page or in the middle of a double page. On a double page it still crosses the fold, and the other photos keep clear of the fold. A highlight that fills its page stays alone. The new setting **Let other photos share the page of a highlighted photo** is on by default; it is in the editor's **Print album** panel (saved per trip), in the desktop app, and as `--shared-highlights` / `--no-shared-highlights` on the command line. `EXPORT-INFO.txt` says how many highlights share a page.
-- **Keep ordinary:** A third button next to **Full page** and **Spread** (key `N` in the viewer, and a filter button next to **Favorites**) marks a photo that must never get a page or a double page of its own, and never runs across the fold. It goes in the ordinary layout with its neighbours. It is only alone on a page when nothing else can go with it, and the export note lists such photos.
-
-### Changed
-- **Full page and Spread tooltips and Help** now explain that other photos may share the page, and describe the new button and setting. The guides, in English and Dutch, and the README cover both.
+- **Route info on the maps (optional):** The day maps can show the distance covered (km), the metres climbed and the metres descended, for example "12.4 km · 450 m up · 380 m down". It is off by default and you choose the items: `--route-info distance,ascent,descent` (or `all`) on the command line, or **Show distance on maps**, **Show climbing on maps** and **Show descent on maps** in the desktop app's options. It works in the site, the live server and the printed album, where the back cover map shows the total of its days. Climbing and descent come from the elevations in the GPX track (smoothed, ignoring changes under 3 m); without elevations only the distance is shown.
 
 ## [3.3.1] - 2026-12-13
 
-Choosing and ordering a photo book is easier. You pick the book while you pick the photos, AlbumMaker tells you early whether the album will fit, and when it does not, it finds a book that does. There are also step-by-step guides, in English and Dutch.
+Choosing and ordering a photo book is easier. You pick the book while you pick the photos, AlbumMaker tells you early whether the album will fit, and when it does not, it finds a book that does. You also decide which photos are the stars of the book and which stay ordinary: a highlighted photo no longer has to be alone on its page. There are also step-by-step guides, in English and Dutch.
 
 ### Added
 - **Choose the book while you pick the photos:** While you edit, a **Print album** panel next to the page counter lets you choose the print service, the book (size and cover) and how readily panoramas run across two pages. Every trip remembers its own choice in `trip_content.json`. The desktop app starts from it when you select the trip, and `python -m albummaker album` uses it when you leave out `--provider`, `--album-format` or `--spreads`. What you type or choose when exporting still wins.
@@ -26,13 +20,18 @@ Choosing and ordering a photo book is easier. You pick the book while you pick t
 - **Step-by-step guides, in English and Dutch:** Ten guides on the product site: installing the app, adding your photo folders, starting the live server and writing your story, exploring a trip, choosing photos for a book, making a print-ready book, sharing a trip, backing up and moving trips, troubleshooting and a command-line cheat sheet. The whole product site is now also available in Dutch (Nederlands), and the Help window links to the guides.
 - **Clearer print buttons and a cover hint:** The **Full page** and **Spread** buttons explain what they do when you hover over them. **Set trip cover** says that the trip cover is also the front cover of the print album, and until you choose one a hint next to the page counter says the first photo is used.
 - **Spiral (ring) books:** The export note, the Help window and the finished dialog now say that a ring-bound smartphoto book has no spine, and that the rings cover part of the bound edge.
+- **Highlights can share their page:** A photo marked **Full page** or **Spread** stays the highlight of its page or double page, but when it leaves room, one or two smaller photos can sit beside, above or below it. The highlight keeps its shape and most of its size, stays clearly the biggest photo, and does not have to be centred on the page or in the middle of a double page. On a double page it still crosses the fold, and the other photos keep clear of the fold. A highlight that fills its page stays alone. The setting **Let other photos share the page of a highlighted photo** is on by default. It is in the editor's **Print album** panel (saved with the trip), in the desktop app, and as `--shared-highlights` / `--no-shared-highlights` on the command line. `EXPORT-INFO.txt` says how many highlights share a page.
+- **Keep ordinary:** A third button next to **Full page** and **Spread** (key `N` in the viewer, with its own filter button next to **★ Favorites**) marks a photo that must never get a page or a double page of its own, and never runs across the fold. It goes in the ordinary layout with its neighbours. It is only alone on a page when nothing else can go with it, and the export note lists those photos.
 
 ### Changed
 - **Plainer front cover:** The thin coloured line at the bottom of the front cover is gone.
+- **Clearer help for the print buttons:** The tooltips of **Full page** and **Spread**, the Help window, the README and the step-by-step guides (English and Dutch) now describe the highlight idea, the new button and the new setting.
+- **Existing trips may lay out differently:** Because sharing is on by default, a trip with photos marked **Full page** or **Spread** can get a different page layout. Turn off **Let other photos share the page of a highlighted photo** to print those photos alone, as before.
 
 ### Fixed
 - **Print albums with very tall or very wide photos:** An export could stop with the error "Width and height must be >= 0" when the album held an extreme panorama or a very narrow strip photo. Such photos now print as a thin strip and the export completes.
 - **Clear errors in the desktop app:** When a print album export fails, the problem window now shows the actual reason instead of "Something went wrong".
+- **The desktop app now uses the book you chose in the browser:** After you picked a print service and book in the editor's **Print album** panel, **Export a print album** could still use the choices that were in the window before. The app now reads the trip's saved choice (service, book, panorama setting and sharing) when you export, unless you changed it in the app after the browser did.
 
 ## [3.3.0] - 2026-12-12 
 

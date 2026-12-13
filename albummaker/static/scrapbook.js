@@ -77,10 +77,11 @@ function initScrapbookOverviewMap(elId, days){
   else map.setView([20, 0], 2);
 }
 
-function initScrapbookDayMap(elId, route, thumbs, slideIndices, track){
+function initScrapbookDayMap(elId, route, thumbs, slideIndices, track, routeInfo){
   const map = L.map(elId, {scrollWheelZoom: false, zoomControl: false});
   sbZoom(map);
   addBaseMap(map, {className: 'sb-tiles'});
+  addRouteInfo(map, routeInfo);
   const all = [];
   (track || []).filter(s => s.length > 1).forEach(s => {
     L.polyline(s, {color: SB_RED, weight: 4, opacity: .9, lineCap: 'round', interactive: false}).addTo(map);

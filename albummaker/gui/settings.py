@@ -14,6 +14,7 @@ from typing import NamedTuple, Optional
 from ..app_paths import config_dir, settings_path
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES, template_info
 from ..timezones import clean_recent_zones, get_timezone
+from ..routeinfo import parse_route_info
 from ..print_formats import DEFAULT_FORMATS, PROVIDERS, album_format
 
 SETTINGS_VERSION = 1
@@ -60,6 +61,7 @@ def default_settings() -> dict:
             "date_range_end": "",
             "no_gpx": False,
             "no_places": False,
+            "route_info": "",
             "force": False,
             "gpx_files": [],
         },
@@ -193,6 +195,10 @@ def _merge_defaults(saved: object) -> dict:
     for key in ("tz_offset", "date_range_start", "date_range_end"):
         if not isinstance(merged["build"][key], str):
             raise SettingsError(f"'build.{key}' must be text.")
+    try:
+        parse_route_info(merged["build"]["route_info"])
+    except ValueError as exc:
+        raise SettingsError(f"'build.route_info' is not valid: {exc}.") from exc
     for key in ("no_dedupe", "no_live_photos", "no_date_check", "no_gpx", "no_places", "force"):
         if not isinstance(merged["build"][key], bool):
             raise SettingsError(f"'build.{key}' must be true or false.")

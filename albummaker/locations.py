@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from .gpx import apply_gpx, attach_day_tracks, localize_utc_videos
 from .places import apply_places
+from .routeinfo import day_route_info
 
 
 def localize_items(items: list, args) -> None:
@@ -33,5 +34,12 @@ def describe_days(days: list, items: list, located: tuple, args, place_cache=Non
     track, zones = located
     if track is not None:
         attach_day_tracks(days, track, zones)
+    selection = getattr(args, "route_info", ()) or ()
+    if selection:
+        for d in days:
+            d.route_info = day_route_info(d, selection)
+        if "ascent" in selection or "descent" in selection:
+            if not any(d.ascent_m is not None for d in days):
+                print("Route info: the GPX track has no elevations, so only the distance is shown.")
     if not args.no_places:
         apply_places(items, cache=place_cache)

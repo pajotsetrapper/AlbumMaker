@@ -477,6 +477,17 @@ class GuiCommandTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "map tile cache folder"):
             server_command("python", self.library, self.settings)
 
+    def test_route_info_is_off_by_default_and_passed_when_chosen(self):
+        from albummaker.build import build_parser
+        output = str(self.root / "Generated Site")
+        command = build_command("python", self.library, output, self.settings)
+        self.assertNotIn("--route-info", command)
+        self.settings["build"]["route_info"] = "distance,ascent"
+        command = build_command("python", self.library, output, self.settings)
+        self.assertEqual(command[command.index("--route-info") + 1], "distance,ascent")
+        args = build_parser().parse_args(command[command.index("build") + 1:])
+        self.assertEqual(args.route_info, ("distance", "ascent"))
+
     def test_build_command_maps_media_options_and_output(self):
         self.settings["library"]["title"] = "Summer Trips"
         self.settings["build"].update({
@@ -1173,6 +1184,39 @@ class MainWindowTests(unittest.TestCase):
             (Path(tmp) / "trip_content.json").write_text("{not json", encoding="utf-8")
             window.trip_table.clearSelection()
             window.trip_table.selectRow(0)
+
+    def test_a_choice_made_in_the_browser_after_selecting_the_trip_is_used_when_exporting(self):
+        window = self.make_window()
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as out:
+            content = Path(tmp) / "trip_content.json"
+            content.write_text(json.dumps({"print": {"provider": "fotofabriek", "format": "a4-landscape"}}),
+                               encoding="utf-8")
+            window._add_trip_item(tmp)
+            window._update_trip_count()
+            window.album_radio.setChecked(True)
+            window.trip_table.selectRow(0)
+            window.output_dir.setText(str(Path(out) / "print"))
+            self.assertEqual(window.album_format_combo.currentData(), "a4-landscape")
+
+            def export():
+                with mock.patch.object(window, "_save_from_ui", return_value=True), \
+                        mock.patch.object(window, "_prepare_library", return_value=None), \
+                        mock.patch.object(window, "_launch") as launch:
+                    window._export_print_album()
+                return launch.call_args[0][1]
+
+            # the editor in the browser saves another book while this window stays open
+            content.write_text(json.dumps({"print": {"provider": "smartphoto", "format": "l-spiral-square",
+                                                     "spreads": "few", "shared": False}}), encoding="utf-8")
+            arguments = export()
+            self.assertEqual(arguments[arguments.index("--provider") + 1], "smartphoto")
+            self.assertEqual(arguments[arguments.index("--album-format") + 1], "l-spiral-square")
+            self.assertEqual(arguments[arguments.index("--spreads") + 1], "few")
+            self.assertIn("--no-shared-highlights", arguments)
+            # a choice made in this window afterwards wins: the file has not changed since
+            window.album_format_combo.setCurrentIndex(window.album_format_combo.findData("l-spiral-portrait"))
+            arguments = export()
+            self.assertEqual(arguments[arguments.index("--album-format") + 1], "l-spiral-portrait")
 
     def test_print_album_workflow_requires_one_trip(self):
         window = self.make_window()

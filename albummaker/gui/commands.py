@@ -10,6 +10,7 @@ import sys
 from typing import Optional
 
 from ..site_templates import DEFAULT_TEMPLATE, effective_library_template
+from ..routeinfo import parse_route_info
 from .settings import expand_user
 
 
@@ -83,6 +84,7 @@ def _shared_options(build: dict) -> list[str]:
     no_gpx = bool(build.get("no_gpx", False))
     _append_bool(args, no_gpx, "--no-gpx")
     _append_bool(args, build.get("no_places", False), "--no-places")
+    _append_value(args, "--route-info", ",".join(parse_route_info(build.get("route_info", ""))))
     if not no_gpx:
         for gpx in build.get("gpx_files", []):
             if str(gpx).strip():

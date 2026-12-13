@@ -455,9 +455,23 @@ function initOverviewMap(elId, days){
   }
 }
 
-function initDayMap(elId, route, thumbs, slideIndices, track){
+// A small label on a day map with the route's facts ("12.4 km · 450 m up"); only when asked for.
+function addRouteInfo(map, text){
+  if(!text) return null;
+  const control = L.control({position: 'bottomleft'});
+  control.onAdd = function(){
+    const box = L.DomUtil.create('div', 'route-info');
+    box.textContent = text;       // text, never markup
+    return box;
+  };
+  control.addTo(map);
+  return control;
+}
+
+function initDayMap(elId, route, thumbs, slideIndices, track, routeInfo){
   const map = L.map(elId, {scrollWheelZoom:false});
   addBaseMap(map);
+  addRouteInfo(map, routeInfo);
 
   // the way travelled (GPX track), under the photo markers
   const trackPts = [];

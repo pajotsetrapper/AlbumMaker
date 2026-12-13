@@ -809,6 +809,7 @@ GUIDES = [
 <tr><td><code>--editor-link-only</code></td><td>serve</td><td>Only the private editor link can edit</td></tr>
 <tr><td><code>--provider NAME</code></td><td>album</td><td><code>fotofabriek</code>, <code>cewe</code>, <code>albelli</code> or <code>smartphoto</code></td></tr>
 <tr><td><code>--album-format KEY</code></td><td>album</td><td>The book size; <code>--help</code> lists the keys</td></tr>
+<tr><td><code>--route-info distance,ascent,descent</code></td><td>site, live, album</td><td>Show the distance covered, the metres climbed and/or the metres descended on each day's map (or <code>all</code>). Off by default. Climbing and descent need elevations in the GPX track.</td></tr>
 <tr><td><code>--shared-highlights</code> / <code>--no-shared-highlights</code></td><td>album</td><td>Let other photos share the page of a Full page or Spread photo when there is room (default: the trip's saved choice, else on), or print such photos alone</td></tr>
 <tr><td><code>--spreads LEVEL</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> or <code>many</code> panoramas across two pages</td></tr>
 <tr><td><code>--no-auto-fit</code></td><td>album</td><td>Do not reduce panorama double pages to fit the book's page limit; fail instead</td></tr>
@@ -857,6 +858,7 @@ GUIDES = [
 <tr><td><code>--editor-link-only</code></td><td>serve</td><td>Enkel de privé-bewerkingslink mag bewerken</td></tr>
 <tr><td><code>--provider NAAM</code></td><td>album</td><td><code>fotofabriek</code>, <code>cewe</code>, <code>albelli</code> of <code>smartphoto</code></td></tr>
 <tr><td><code>--album-format SLEUTEL</code></td><td>album</td><td>Het boekformaat; <code>--help</code> toont de sleutels</td></tr>
+<tr><td><code>--route-info distance,ascent,descent</code></td><td>site, live, album</td><td>Toon de afgelegde afstand, de gestegen meters en/of de gedaalde meters op de kaart van elke dag (of <code>all</code>). Standaard uit. Stijgen en dalen hebben hoogtegegevens in de GPX-track nodig.</td></tr>
 <tr><td><code>--shared-highlights</code> / <code>--no-shared-highlights</code></td><td>album</td><td>Laat andere foto's de pagina van een Full page- of Spread-foto delen als er ruimte is (standaard: de bewaarde keuze van de reis, anders aan), of druk zulke foto's alleen af</td></tr>
 <tr><td><code>--spreads NIVEAU</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> of <code>many</code> panorama's over twee pagina's</td></tr>
 <tr><td><code>--no-auto-fit</code></td><td>album</td><td>Beperk panorama's over twee pagina's niet om binnen het maximum van het boek te blijven; faal in plaats daarvan</td></tr>

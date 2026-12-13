@@ -61,6 +61,7 @@ img,video{max-width:100%; display:block;}
 .leaflet-popup-close-button{color:var(--cream) !important;}
 .map-popup-thumb{width:240px; max-width:60vw; display:block; border-radius:6px; cursor:zoom-in; transition:opacity .15s ease;}
 .map-popup-thumb:hover{opacity:.85;}
+.route-info{background:rgba(22,35,59,.88); color:var(--cream); font-family:var(--mono); font-size:.72rem; padding:.3rem .6rem; border-radius:4px; box-shadow:0 1px 4px rgba(0,0,0,.35); white-space:nowrap;}
 .map-popup-hint{font-family:var(--mono); font-size:.65rem; color:var(--cream); opacity:.6; margin-top:.4rem; text-align:center;}
 .map-legend{display:flex; flex-wrap:wrap; gap:.9rem; margin-top:.8rem; font-family:var(--mono); font-size:.75rem;}
 .map-legend .sw{display:inline-block; width:.7em; height:.7em; border-radius:2px; margin-right:.4em; vertical-align:middle;}

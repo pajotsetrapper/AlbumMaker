@@ -125,7 +125,7 @@ initSharpThumbs();
 initDayNav({{ prev_href_json }}, {{ next_href_json }}, {{ home_href_json }});
 {% if editable %}initDayEditor({{ date_key_json }});{% endif %}
 {% if route or track %}
-try { initJournalDayMap('day-map', {{ route_json }}, {{ route_thumbs_json }}, {{ route_slide_indices_json }}, {{ track_json }}); }
+try { initJournalDayMap('day-map', {{ route_json }}, {{ route_thumbs_json }}, {{ route_slide_indices_json }}, {{ track_json }}, {{ route_info_json }}); }
 catch(e) { console.error('Map failed to load (check your internet connection):', e); }
 {% endif %}
 </script>

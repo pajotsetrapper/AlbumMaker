@@ -130,6 +130,7 @@ from .commands import (
 from .settings import (LoadedSettings, expand_user, SettingsError, default_settings, load_settings_or_recover,
                        prepare_metadata_cache, prepare_tile_cache, save_settings, settings_path,
                        validate_settings, write_library_file)
+from ..routeinfo import parse_route_info
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES
 from ..content import CONTENT_FILENAME, ContentFileError, parse_content_file, print_choices
 from ..print_formats import (BOOK_LINE, DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
@@ -623,6 +624,10 @@ ignored while this is on.</li>
 <li><b>Hide offline place names:</b> leaves out nearest-town names everywhere they appear: under
 each day's date, on day and trip cards, in the photo details panel, and as suggested day titles
 in the editor.</li>
+<li><b>Show distance on maps</b>, <b>Show climbing on maps</b> and <b>Show descent on maps</b>
+(all off by default): add a small label such as "12.4 km &middot; 450 m up &middot; 380 m down" to
+each day's map, in the site and in the printed album. Climbing and descent need elevations in the
+GPX track; without them only the distance is shown.</li>
 </ul></li>
 <li><b>Additional GPS tracks &rarr; GPX paths:</b> optional .gpx files or folders, one per line.
 Tracks inside each trip folder are found automatically. Ignored (and greyed out) while
@@ -1105,6 +1110,7 @@ class MainWindow(QMainWindow):
         self._server_editor_link_only = False   # ... and only editor-link browsers can edit (--editor-link-only)
         self._stopping = False
         self._suggested_books: list[tuple] = []   # (service, format, pages, panoramas) that fit
+        self._trip_print_seen: dict[str, dict] = {}   # the saved print choice last read, per trip file
         self._collecting_problem = False   # inside the print album's multi-line error
         self._last_problem = ""            # the last "! ..." line the task printed, for the problem pop-up
         self._progress: Optional[RunProgress] = None       # what the running task says it is doing
@@ -1604,6 +1610,19 @@ class MainWindow(QMainWindow):
             "photo details panel and in suggested day titles."
         )
         behavior_form.addRow("", self.no_places)
+        self.route_info_checks = {}
+        for item, label, tip in (
+            ("distance", "Show distance on maps",
+             "Print the distance covered (in km) on each day's map, in the site and the printed album."),
+            ("ascent", "Show climbing on maps",
+             "Print the metres climbed on each day's map. Needs elevations in the GPX track."),
+            ("descent", "Show descent on maps",
+             "Print the metres descended on each day's map. Needs elevations in the GPX track."),
+        ):
+            box = QCheckBox(label)
+            box.setToolTip(tip)
+            self.route_info_checks[item] = box
+            behavior_form.addRow("", box)
 
         gpx_box, gpx_form = _group("Additional GPS tracks")
         self.gpx_files = QPlainTextEdit()
@@ -1824,6 +1843,9 @@ class MainWindow(QMainWindow):
         self.no_date_check.setChecked(bool(build["no_date_check"]))
         self.no_gpx.setChecked(bool(build["no_gpx"]))
         self.no_places.setChecked(bool(build["no_places"]))
+        chosen = parse_route_info(build["route_info"])
+        for item, box in self.route_info_checks.items():
+            box.setChecked(item in chosen)
         self.force.setChecked(bool(build["force"]))
         self.gpx_files.setPlainText("\n".join(build["gpx_files"]))
 
@@ -1857,6 +1879,8 @@ class MainWindow(QMainWindow):
             self.no_dedupe, self.no_live_photos, self.no_date_check, self.no_gpx,
             self.no_places, self.force,
         ):
+            widget.toggled.connect(self._schedule_save)
+        for widget in self.route_info_checks.values():
             widget.toggled.connect(self._schedule_save)
         self.trip_table.itemChanged.connect(self._on_trip_item_changed)
         self.gpx_files.textChanged.connect(self._schedule_save)
@@ -1970,10 +1994,13 @@ class MainWindow(QMainWindow):
         self._apply_trip_print_choices()
         self._update_workflow()
 
-    def _apply_trip_print_choices(self) -> None:
+    def _apply_trip_print_choices(self, only_if_changed: bool = False) -> None:
         """Start the print album settings from the choice saved for the selected trip in the
         editor's "Print album" panel (trip_content.json in the trip's folder). Nothing is
-        changed for a trip without one, or while a task is running."""
+        changed for a trip without one, or while a task is running. With ``only_if_changed``
+        (when exporting) the saved choice is used only if it is not the one this window last
+        saw, so a choice made in the browser since then is picked up while a choice made here
+        still wins."""
         selected = self.trip_table.selectionModel().selectedRows()
         if len(selected) != 1 or (
                 self._process and self._process.state() != QProcess.ProcessState.NotRunning):
@@ -1986,6 +2013,10 @@ class MainWindow(QMainWindow):
             saved = print_choices(parse_content_file(content_file)) if content_file.is_file() else {}
         except (OSError, ValueError, ContentFileError):
             return
+        key = str(content_file)
+        if only_if_changed and self._trip_print_seen.get(key) == saved:
+            return
+        self._trip_print_seen[key] = dict(saved)
         provider = saved.get("provider")
         if provider and self.album_provider_combo.findData(provider) >= 0:
             if "format" in saved:
@@ -2236,6 +2267,8 @@ class MainWindow(QMainWindow):
                 "date_range_end": self.date_end.text().strip(),
                 "no_gpx": self.no_gpx.isChecked(),
                 "no_places": self.no_places.isChecked(),
+                "route_info": ",".join(item for item, box in self.route_info_checks.items()
+                                       if box.isChecked()),
                 "force": self.force.isChecked(),
                 "gpx_files": [line.strip() for line in self.gpx_files.toPlainText().splitlines()
                               if line.strip()],
@@ -2627,6 +2660,7 @@ class MainWindow(QMainWindow):
         if not output:
             QMessageBox.warning(self, "Choose an output folder", "Choose where to save the print album.")
             return
+        self._apply_trip_print_choices(only_if_changed=True)   # a choice made in the browser meanwhile
         row = selected[0].row()
         trip_item = self.trip_table.item(row, 0)
         timezone_item = self.trip_table.item(row, 1)

@@ -471,5 +471,6 @@ def visible_days(days: list, content: dict, editable: bool = False) -> list:
             # town isn't among them)
             out.append(DayGroup(date_key=d.date_key, date_obj=d.date_obj, is_unknown=d.is_unknown,
                                 items=items, track=d.track, track_overview=d.track_overview,
-                                track_km=d.track_km))
+                                track_km=d.track_km, ascent_m=d.ascent_m, descent_m=d.descent_m,
+                                route_info=d.route_info))
     return out

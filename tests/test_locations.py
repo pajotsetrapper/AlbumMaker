@@ -561,7 +561,7 @@ class StaticSiteLocationTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(slides["phone.jpg"]["detail"]["place"], "Kyoto, Japan")
         self.assertIn('<div class="places">Kyoto · Nara</div>', day)
         self.assertIn("Place names: GeoNames (CC BY 4.0)", day)
-        track = json.loads(re.search(r"initDayMap\(.*, (\[\[\[.*?\]\]\])\); }", day, re.S).group(1))
+        track = json.loads(re.search(r"initDayMap\(.*, (\[\[\[.*?\]\]\]), \"\"\); }", day, re.S).group(1))
         self.assertEqual(track[0][0], list(KYOTO_STATION))
         index = (site / "index.html").read_text(encoding="utf-8")
         self.assertIn('<div class="places">Kyoto · Nara</div>', index)

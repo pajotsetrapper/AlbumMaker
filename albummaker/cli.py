@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
+from .routeinfo import parse_route_info
 from .offline import add_offline_args  # noqa: F401  (re-exported for the scripts)
 from .site_templates import add_template_arg  # noqa: F401  (re-exported for the scripts)
 from .timezones import get_timezone
@@ -78,6 +79,13 @@ def add_content_arg(parser):
                              "trip_content.json in your photos folder). See README.md.")
 
 
+def route_info_arg(value):
+    try:
+        return parse_route_info(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
 def add_location_args(parser):
     parser.add_argument("--gpx", type=Path, action="append", default=[], metavar="FILE",
                         help="A GPS track (.gpx file, or a folder of them) recorded during the trip. "
@@ -89,6 +97,11 @@ def add_location_args(parser):
     parser.add_argument("--no-places", action="store_true",
                         help="Don't show place names (the nearest town to each photo, looked up "
                              "offline).")
+    parser.add_argument("--route-info", type=route_info_arg, default=(), metavar="ITEMS",
+                        help="Show facts about the route on the maps: a comma-separated list of "
+                             "distance, ascent (metres climbed) and descent (metres descended), "
+                             "or all. Climbing and descent need elevations in the GPX file. "
+                             "Default: none.")
 
 
 def add_timezone_arg(parser):

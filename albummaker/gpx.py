@@ -30,6 +30,7 @@ from typing import Optional
 
 from .metadata import format_gps_display, valid_gps
 from .model import route_distance_km
+from .routeinfo import climb_m
 from .scan import list_media_files
 from .timezones import get_timezone
 
@@ -75,10 +76,12 @@ def _refuse(*_):
     raise ValueError("it contains a DTD, which GPX files never need")
 
 
-def read_gpx(path: Path) -> list:
+def read_gpx(path: Path, elevations: bool = False) -> list:
     """The track segments in one GPX file: [[(utc seconds, lat, lon), ...], ...].
     Route and track points without a time are skipped (they can't be matched).
-    Read as a stream (expat), so a long recording isn't held as a tree."""
+    Read as a stream (expat), so a long recording isn't held as a tree. With ``elevations``
+    each point also carries its <ele> in metres (None when it has none):
+    (utc seconds, lat, lon, elevation)."""
     path = Path(path)
     if path.stat().st_size > MAX_GPX_BYTES:
         raise ValueError("it is too large")
@@ -92,7 +95,7 @@ def read_gpx(path: Path) -> list:
         tag = local(name)
         if tag in ("trkpt", "rtept"):
             state["point"] = {"lat": attrs.get("lat"), "lon": attrs.get("lon")}
-        elif tag == "time" and state["point"] is not None:
+        elif tag in ("time", "ele") and state["point"] is not None:
             state["text"] = []
 
     def text(data):
@@ -102,8 +105,8 @@ def read_gpx(path: Path) -> list:
     def end(name):
         nonlocal current
         tag, point = local(name), state["point"]
-        if tag == "time" and state["text"] is not None:
-            point["time"] = "".join(state["text"])
+        if tag in ("time", "ele") and state["text"] is not None:
+            point[tag] = "".join(state["text"])
             state["text"] = None
         elif tag in ("trkpt", "rtept") and point is not None:
             try:
@@ -112,7 +115,15 @@ def read_gpx(path: Path) -> list:
                 lat = lon = None
             t = parse_gpx_time(point.get("time"))
             if t is not None and lat is not None and valid_gps(lat, lon):
-                current.append((t, lat, lon))
+                if elevations:
+                    try:
+                        ele = float(point.get("ele"))
+                        ele = ele if abs(ele) < 20000 else None     # 9999 and -9999 mean "no value" to some devices
+                    except (TypeError, ValueError):
+                        ele = None
+                    current.append((t, lat, lon, ele))
+                else:
+                    current.append((t, lat, lon))
             state["point"] = None
         elif tag in ("trkseg", "rte"):
             if current:
@@ -196,9 +207,10 @@ class _Recording:
     """One GPX segment: points in time order."""
 
     def __init__(self, points: list):
-        points = sorted(points)
+        points = sorted(points, key=lambda p: p[:3])
         self.t = [p[0] for p in points]
         self.pos = [(p[1], p[2]) for p in points]
+        self.ele = [p[3] if len(p) > 3 else None for p in points]   # metres, where the file says
 
 
 class Track:
@@ -215,7 +227,7 @@ class Track:
             key = tuple(seg)
             if seg and key not in seen:          # the same track given twice counts once
                 seen.add(key)
-                pieces, cuts = split_at_jumps(sorted(seg))
+                pieces, cuts = split_at_jumps(sorted(seg, key=lambda p: p[:3]))
                 self.jumps += cuts
                 self.recordings += [_Recording(p) for p in pieces]
 
@@ -246,9 +258,10 @@ class Track:
                 best, best_gap = found, gap
         return best
 
-    def stretches(self, start: float, end: float) -> list:
+    def stretches(self, start: float, end: float, with_elevation: bool = False) -> list:
         """The points from start (inclusive) to end (exclusive), per recording,
-        split where it paused for more than BREAK_S."""
+        split where it paused for more than BREAK_S. Points are (lat, lon), or
+        (lat, lon, elevation or None) with ``with_elevation``."""
         out = []
         for r in self.recordings:
             lo, hi = bisect_left(r.t, start), bisect_left(r.t, end)   # end itself is the next day
@@ -257,7 +270,7 @@ class Track:
                 if current and r.t[i] - r.t[i - 1] > BREAK_S:
                     out.append(current)
                     current = []
-                current.append(r.pos[i])
+                current.append((*r.pos[i], r.ele[i]) if with_elevation else r.pos[i])
             if current:
                 out.append(current)
         return [s for s in out if len(s) >= 2]
@@ -342,7 +355,7 @@ def load_tracks(files: list) -> Optional[Track]:
     segments = []
     for f in files:
         try:
-            got = read_gpx(f)
+            got = read_gpx(f, elevations=True)
         except (OSError, ValueError) as e:
             print(f"  ! skipping GPX file {f.name}: {e}", file=sys.stderr)
             continue
@@ -448,8 +461,13 @@ def attach_day_tracks(days: list, track: Track, zones: TimeZones,
                 continue
             start = (date - timedelta(minutes=offset)).replace(tzinfo=timezone.utc).timestamp()
             end = start + 86400
-        stretches = track.stretches(start, end)
+        raw = track.stretches(start, end, with_elevation=True)
+        stretches = [[(lat, lon) for lat, lon, _ele in s] for s in raw]
         if stretches:
+            climbs = [climb_m([p[2] for p in s]) for s in raw]
+            if any(c is not None for c in climbs):          # only where the file has elevations
+                d.ascent_m = sum(c[0] for c in climbs if c)
+                d.descent_m = sum(c[1] for c in climbs if c)
             fine = [simplify(s, tolerance_m) for s in stretches]   # GPS jitter would add phantom metres
             d.track_km = sum(route_distance_km(s) for s in fine)
             d.track = simplified_stretches(fine, tolerance_m, max_points)
