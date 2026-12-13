@@ -1651,8 +1651,12 @@ def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry,
                         and plan.photos[0][0].rel in plain)
         if lonely:
             notes.append(f"{len(lonely)} photo(s) marked keep ordinary had to print alone on a page, "
-                         "as no other photo could go with them: " + ", ".join(lonely[:10])
-                         + (" ..." if len(lonely) > 10 else ""))
+                         "because the pages around them left no other photo to share it (for "
+                         "example a double page that has to start on a left page, or a photo "
+                         "between two highlights): " + ", ".join(lonely[:10])
+                         + (" ..." if len(lonely) > 10 else "")
+                         + ". Turning on \"Let other photos share the page of a highlighted "
+                         "photo\" often avoids this.")
     return notes
 
 

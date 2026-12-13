@@ -462,8 +462,9 @@ such double pages the album gets. A photo you marked <b>Spread</b> in the browse
 page of a highlighted photo</b> on (the default), a photo marked <b>Full page</b> or <b>Spread</b> stays
 the highlight of its page but other photos may fill the space it leaves, so it need not be alone or centred;
 it keeps most of its size and stays clearly the biggest photo. Turn it off to print every such photo alone.
-A photo marked <b>Keep ordinary</b> never gets a page or a double page of its own unless nothing else can go
-with it.
+A photo marked <b>Keep ordinary</b> never gets a page or a double page of its own, unless the pages around it
+leave no other photo to share it; the export note lists such photos, and letting other photos share the page
+of a highlighted photo often avoids it.
 If the album has more pages than the book takes, AlbumMaker first tries again with fewer panorama
 double pages. If that is not enough, the problem window says how many pages are too many and
 offers to look for another book your album really fits in. This can take a few minutes: the status

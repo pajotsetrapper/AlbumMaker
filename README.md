@@ -242,9 +242,11 @@ says how many highlights share a page.
 
 **Keep ordinary.** A photo marked "Keep ordinary" never gets a page or a double page
 of its own and never crosses the fold, whatever the panorama setting says. It goes in
-the ordinary layout with its neighbours. It can only be alone on a page when nothing
-else can go with it (a lone photo of a day, or a photo between two highlights); the
-export note lists such photos.
+the ordinary layout with its neighbours. It can still end up alone on a page when the
+pages around it leave no other photo to share it (a lone photo of a day, a photo between
+two highlights, or a double page that has to start on a left page); the export note
+lists such photos. Turning on "Let other photos share the page of a highlighted photo"
+often avoids it.
 
 Story pages are planned by scoring three arrangements and keeping the best: the
 route map beside the text, the map in a band at the bottom (the text then gets the
