@@ -11,6 +11,7 @@ import math
 import os
 import shutil
 import sys
+import time
 import unicodedata
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
@@ -38,7 +39,8 @@ from .print_formats import (
     PROVIDERS,
     SPREAD_CHOICES,
     album_format,
-    formats_that_fit,
+    COVER_LABELS,
+    formats_for_provider,
     cewe_spine_width_mm,
     fotofabriek_profile_spine_width_mm,
 )
@@ -1759,8 +1761,78 @@ def _use_saved_print_choices(args, content: dict) -> None:
         args.spreads = saved.get("spreads", "some")
 
 
-def _too_many_pages_message(provider: str, profile: AlbumFormat, designed_pages: int,
-                            extra_pages: int, photos: int, reduced_spreads: bool = False) -> str:
+def _format_geometry(profile: AlbumFormat, dpi: int):
+    """(page size in PDF points, page size in pixels, geometry) of a format's pages."""
+    if profile.page_mm is None:
+        raise ValueError(f"{profile.label} has no interior page dimensions.")
+    points = tuple(value * 72 / 25.4 for value in profile.page_mm)
+    size = _page_dimensions(dpi, points)
+    bleed_mm = max(profile.interior_bleed_mm)
+    safe_mm = TEXT_SAFE_MM
+    if not profile.pdf_output:
+        safe_mm = min(safe_mm, min(profile.page_mm) * 0.08)
+    geometry = _page_geometry(size, dpi, _mm_to_px(bleed_mm, dpi),
+                              _mm_to_px(safe_mm + bleed_mm, dpi))
+    return points, size, geometry
+
+
+@dataclass
+class BookSuggestion:
+    provider: str
+    profile: AlbumFormat
+    pages: int            # book pages, blank layflat end pages included
+    spreads: str          # the panorama level it was planned with
+
+
+def _suggest_books(profile: AlbumFormat, designed_pages: int, plan_for, level: str,
+                   auto_fit: bool, dpi: int, seconds: float = 90.0,
+                   wanted: int = 4) -> tuple[list[BookSuggestion], int, bool]:
+    """Find books this album really fits: plan the album for the likeliest other formats and
+    keep those whose limit holds. Returns (suggestions, books checked, ran out of time).
+    ``plan_for(profile, geometry, level)`` gives the page plan of the album for a format."""
+    def area(p: AlbumFormat) -> float:
+        return p.page_mm[0] * p.page_mm[1]
+
+    current_provider = next((key for key, _label in PROVIDERS
+                             if profile in formats_for_provider(key)), None)
+    pool = []
+    for key, _label in PROVIDERS:
+        for option in formats_for_provider(key):
+            if option == profile or option.page_mm is None or option.max_pages is None:
+                continue
+            room = option.max_pages - (2 if option.first_page_left else 0)
+            # holds as many pages as the album has, or has bigger pages (so needs fewer) and
+            # holds most of them
+            if room >= designed_pages or (area(option) >= 1.2 * area(profile)
+                                          and room >= 0.6 * designed_pages):
+                pool.append((key, option))
+    # likeliest first: the same service, the same cover, a page size close to the current one
+    pool.sort(key=lambda pair: (pair[0] != current_provider,
+                                pair[1].cover_type != profile.cover_type,
+                                abs(math.log(area(pair[1]) / area(profile)))))
+    found: list[BookSuggestion] = []
+    checked = 0
+    deadline = time.monotonic() + seconds
+    for key, option in pool:
+        if len(found) >= wanted:
+            break
+        if time.monotonic() > deadline:
+            return found, checked, True
+        checked += 1
+        extra = 2 if option.first_page_left else 0
+        _points, _size, geometry = _format_geometry(option, dpi)
+        for tried in ([level] + (["off"] if auto_fit and level != "off" else [])):
+            pages = len(plan_for(option, geometry, tried)) + extra
+            if pages <= option.max_pages:
+                found.append(BookSuggestion(key, option, pages, tried))
+                break
+    return found, checked, False
+
+
+def _too_many_pages_message(profile: AlbumFormat, designed_pages: int, extra_pages: int,
+                            photos: int, reduced_spreads: bool = False,
+                            suggestions: Optional[list] = None, checked: int = 0,
+                            timed_out: bool = False) -> str:
     """Why the album does not fit the chosen book, and what to do about it."""
     needed = designed_pages + extra_pages
     excess = needed - profile.max_pages
@@ -1770,16 +1842,25 @@ def _too_many_pages_message(provider: str, profile: AlbumFormat, designed_pages:
     lines = [f"{profile.label} takes at most {profile.max_pages} pages; this album needs "
              f"{needed} ({excess} too many)"
              + (", even with panorama double pages turned off." if reduced_spreads else "."),
-             "To make it fit, do one of these:",
-             f"  - Choose fewer favourites: about {fewer} fewer of the {photos} should do "
-             "(fewer photos marked Full page or Spread help most)."]
-    suggestions = formats_that_fit(designed_pages, profile)
+             "To make it fit, do one of these:"]
     if suggestions:
-        lines.append("  - Choose a book that holds more pages (the page count can change a little "
-                     "with the page size):")
-        for key, option in suggestions:
-            lines.append(f"      {labels.get(key, key)}: {option.label} (up to "
-                         f"{option.max_pages - (2 if option.first_page_left else 0)} pages)")
+        lines.append("  - Choose another book. These were checked with your photos and fit:")
+        for item in suggestions:
+            option = item.profile
+            service = labels.get(item.provider, item.provider)
+            name = option.label.removeprefix(service).strip()
+            cover = ("" if any(word in name.lower() for word in
+                               ("hardcover", "softcover", "platliggend", "spiraal", "kaft"))
+                     else f", {COVER_LABELS.get(option.cover_type, option.cover_type).lower()}")
+            lines.append(
+                f"      {service}: {name}{cover}, {item.pages} of {option.max_pages} pages"
+                + ("" if item.spreads == "some" else f", panorama double pages '{item.spreads}'"))
+    elif checked:
+        lines.append(f"  - No other book fits all {photos} photos ({checked} checked"
+                     + (", out of time for the rest" if timed_out else "")
+                     + "), so some photos have to go.")
+    lines.append(f"  - Choose fewer favourites: about {fewer} fewer of the {photos} should do "
+                 "(fewer photos marked Full page or Spread help most).")
     lines.append("In the editor's Print album panel the page counter shows the book you need "
                  "while you choose photos.")
     return "\n".join(lines)
@@ -1848,18 +1929,8 @@ def export_album(args) -> tuple[int, int]:
             pages_dir.mkdir()
         covers_dir.mkdir()
         title, subtitle = trip_title(content), trip_subtitle(content)
-        if profile.page_mm is None:
-            raise ValueError(f"{profile.label} has no interior page dimensions.")
-        pdf_points = tuple(value * 72 / 25.4 for value in profile.page_mm)
-        pdf_size = _page_dimensions(args.dpi, pdf_points)
-        bleed_mm = max(profile.interior_bleed_mm)
-        safe_mm = TEXT_SAFE_MM
-        if not profile.pdf_output:
-            safe_mm = min(safe_mm, min(profile.page_mm) * 0.08)
-        image_geometry = pdf_geometry = _page_geometry(
-            pdf_size, args.dpi, _mm_to_px(bleed_mm, args.dpi),
-            _mm_to_px(safe_mm + bleed_mm, args.dpi),
-        )
+        pdf_points, pdf_size, image_geometry = _format_geometry(profile, args.dpi)
+        pdf_geometry = image_geometry
 
         # Decide every page first (cheap, no drawing), so limits are checked before
         # any slow work and each page is drawn exactly once.
@@ -1909,9 +1980,23 @@ def export_album(args) -> tuple[int, int]:
             print(line)
         book_pages = len(pdf_plan) + extra_pages
         if too_long(pdf_plan):
+            print("The album does not fit this book. Looking for books that do, which can take "
+                  "a minute\u2026")
+
+            def plan_for(option, geometry, level):
+                option_extra = 2 if option.first_page_left else 0
+                option_profile = (replace(option, min_pages=option.min_pages - option_extra)
+                                  if option_extra else option)
+                return _plan_album(geometry, option_profile, selected_days, favourites, content,
+                                   style, args.template, level, hints)
+
+            suggestions, checked, timed_out = _suggest_books(
+                profile, len(pdf_plan), plan_for, spreads_requested,
+                getattr(args, "auto_fit", True), args.dpi)
             raise ValueError(_too_many_pages_message(
-                args.provider, profile, len(pdf_plan), extra_pages, len(favourites),
-                reduced_spreads=getattr(args, "auto_fit", True) and spreads_requested != "off"))
+                profile, len(pdf_plan), extra_pages, len(favourites),
+                reduced_spreads=getattr(args, "auto_fit", True) and spreads_requested != "off",
+                suggestions=suggestions, checked=checked, timed_out=timed_out))
 
         if cover_only:
             pdf_pages, temporary_pdf_images = [], []

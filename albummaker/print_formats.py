@@ -433,30 +433,6 @@ def page_count_limits() -> dict:
             "maxPhotosPerPage": 6}
 
 
-def formats_that_fit(designed_pages: int, current: Optional[AlbumFormat] = None,
-                     per_service: int = 3) -> list[tuple[str, AlbumFormat]]:
-    """Formats that take an album of ``designed_pages`` designed pages (a layflat book adds a
-    blank page at each end), as (service, format) pairs: the current format's own service
-    first, then the others. Within a service the ones like the current format (same cover,
-    nearest size) come first, so the album changes as little as possible."""
-    def area(profile: AlbumFormat) -> float:
-        return profile.page_mm[0] * profile.page_mm[1]
-
-    current_provider = next((key for key, _label in PROVIDERS
-                             if current is not None and current in formats_for_provider(key)), None)
-    keys = [key for key, _label in PROVIDERS]
-    keys.sort(key=lambda key: key != current_provider)     # stable: the others keep their order
-    found: list[tuple[str, AlbumFormat]] = []
-    for key in keys:
-        fitting = [f for f in formats_for_provider(key) if f is not current
-                   and designed_pages + (2 if f.first_page_left else 0) <= f.max_pages]
-        if current is not None:
-            fitting.sort(key=lambda f: (f.cover_type != current.cover_type,
-                                        abs(area(f) - area(current))))
-        found.extend((key, f) for f in fitting[:per_service])
-    return found
-
-
 def provider_makes_pdf(provider: str) -> bool:
     """Whether the service's formats come with print-ready PDFs (otherwise only
     JPG pages for its online editor)."""

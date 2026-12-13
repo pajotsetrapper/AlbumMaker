@@ -754,22 +754,39 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertIn("182", message)
         self.assertIn("4 too many", message)
         self.assertIn("fewer favourites", message)
-        self.assertIn("Choose a book that holds more pages", message)
-        self.assertNotIn("Large landscape hardcover (28", message.split("holds more pages")[1])
+        self.assertIn("Choose another book", message)
+        self.assertIn("pages", message.split("Choose another book")[1])
         self.assertFalse(output.exists())
 
-    def test_formats_that_fit_prefers_the_same_service_and_cover(self):
-        from albummaker.print_formats import formats_that_fit
+    def test_suggested_books_are_checked_against_the_real_plan(self):
+        from albummaker.print_album import _suggest_books
         current = album_format("cewe", "large-landscape-hardcover")
-        options = formats_that_fit(140, current)
-        self.assertTrue(options)
-        self.assertEqual(options[0][0], "cewe")
-        self.assertNotIn(current, [fmt for _key, fmt in options])
-        for key, fmt in options:
-            self.assertLessEqual(140 + (2 if fmt.first_page_left else 0), fmt.max_pages)
-        self.assertEqual(formats_that_fit(5000, current), [])
-        # only Fotofabriek takes 182 pages; CEWE's biggest book stops at 178
-        self.assertEqual({key for key, _fmt in formats_that_fit(182, current)}, {"fotofabriek"})
+        asked = []
+
+        def plan_for(option, _geometry, level):
+            asked.append((option.key, level))
+            from albummaker.print_album import PagePlan
+            # a pretend album: 182 pages on the current page size, fewer on bigger pages
+            area = option.page_mm[0] * option.page_mm[1]
+            return [PagePlan("lined")] * round(182 * (current.page_mm[0] * current.page_mm[1]) / area)
+
+        found, checked, timed_out = _suggest_books(current, 182, plan_for, "some", True, 300)
+        self.assertTrue(found)
+        self.assertFalse(timed_out)
+        self.assertLessEqual(len(found), 4)
+        for item in found:
+            self.assertLessEqual(item.pages, item.profile.max_pages)
+            self.assertIsNot(item.profile, current)
+        self.assertGreaterEqual(checked, len(found))
+        # a bigger page that needs fewer pages is found even where the limit is below 182
+        self.assertTrue(any(item.profile.max_pages < 182 for item in found))
+
+    def test_suggestions_stop_when_time_is_up(self):
+        from albummaker.print_album import _suggest_books, PagePlan
+        current = album_format("cewe", "large-landscape-hardcover")
+        found, checked, timed_out = _suggest_books(
+            current, 182, lambda *_a: [PagePlan("lined")] * 999, "some", False, 300, seconds=-1)
+        self.assertEqual((found, checked, timed_out), ([], 0, True))
 
     def test_an_album_that_is_too_long_is_planned_again_with_fewer_double_pages(self):
         from albummaker.print_album import PagePlan
