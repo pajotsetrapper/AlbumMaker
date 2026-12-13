@@ -4,6 +4,14 @@ All notable changes to AlbumMaker (formerly TripServer) are documented in this f
 
 ## [3.3.1] - Unreleased
 
+### Added
+- **Print album page counter:** While you edit, a line next to the Favorites filter shows how many favourites the whole trip has and about how many pages they make, for example "42 favourites → about 8–43 pages". It warns when the trip has too few favourites for any book (blank lined pages are then added) or too many for any print service. No book has to be chosen first; the estimate is a range, and the export gives the exact page count.
+
+- **Spiral (ring) books:** The export note, the Help window and the finished dialog now say that a ring-bound smartphoto book has no spine, and that the rings cover part of the bound edge.
+
+### Changed
+- **Plainer front cover:** The thin coloured line at the bottom of the front cover is gone.
+
 ### Fixed
 - **Print albums with very tall or very wide photos:** An export could stop with the error "Width and height must be >= 0" when the album held an extreme panorama or a very narrow strip photo. Such photos now print as a thin strip in their place and the export completes.
 

@@ -17,6 +17,7 @@ from .content import _text, day_text, photo_entry, trip_title
 from .model import DAY_COLORS, UNKNOWN_DAY_COLOR, DayGroup, MediaItem
 from .offline import DEFAULT_TILE_URL
 from .places import ATTRIBUTION as PLACES_ATTRIBUTION
+from .print_formats import page_count_limits
 from .scan import format_long_date
 from .site_templates import DEFAULT_TEMPLATE, template_info
 from .util import read_resource, script_json
@@ -362,6 +363,12 @@ def build_day_context(days: list, i: int, content: dict, urls: SiteUrls,
             # marker can open the right photo
             route_slide_indices.append(idx)
 
+    # the print album counter (editing only): visible favourite photos in the whole trip
+    trip_favorites = sum(
+        1 for day in days for it in day.items
+        if it.media_type == "image" and (pe := photo_entry(content, it))["favorite"] and not pe["hidden"]
+    ) if editable else 0
+
     prev_day = days[i - 1] if i > 0 else None
     next_day = days[i + 1] if i < len(days) - 1 else None
     prev_href = urls.day(prev_day.date_key, from_index=False) if prev_day else None
@@ -401,6 +408,7 @@ def build_day_context(days: list, i: int, content: dict, urls: SiteUrls,
         date_key=d.date_key,
         date_key_json=script_json(d.date_key),
         editable=editable,
+        print_counter_json=script_json({"tripFavorites": trip_favorites, **page_count_limits()}),
         raw_title=day_text(content, d.date_key)[0],
         raw_description=day_text(content, d.date_key)[1],
         description=[p.strip() for p in desc.split("\n\n") if p.strip()],

@@ -1968,6 +1968,11 @@ def export_album(args) -> tuple[int, int]:
                     f"Upload the numbered JPGs in pages/ to the {provider_label} online editor "
                     + format_instruction,
                     "Text and caption safe margins are scaled down for the smaller book sizes.",
+                    *(["Ring (spiral) binding: the book has no spine, so no spine text is made. The rings "
+                       "and their punched holes cover part of the bound edge of every page and of the "
+                       "covers; AlbumMaker does not add extra margin for them, so check in the editor "
+                       "preview that no text or important part of a photo sits close to that edge."]
+                      if profile.cover_type == "spiral" else []),
                     "No provider-ready PDF or wrap-cover file is generated. Choose the cover and "
                     "binding in the provider's editor, then review its preview before ordering.",
                 ])

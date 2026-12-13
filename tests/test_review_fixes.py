@@ -828,6 +828,15 @@ class TileAttributionTests(TempDirTest):
                           '\\u003c/b\\u003e \\u0026 co";', page)
             self.assertNotIn("<b>Acme", page)
 
+    def test_the_editor_page_carries_the_trip_favourite_count_and_the_page_limits(self):
+        app = self.make_app(None)
+        app.content.update(lambda c: c.setdefault("photos", {}).update({"a/one.jpg": {"favorite": True}}))
+        editor = app.render_day("2026-05-01", editable=True)
+        self.assertIn('"tripFavorites": 1', editor)
+        self.assertIn('"minPages": 20', editor)
+        self.assertIn('"maxPhotosPerPage": 6', editor)
+        self.assertIn('"tripFavorites": 0', app.render_day("2026-05-01"))   # visitors get no count
+
     def test_without_one_the_pages_use_their_openstreetmap_credit(self):
         app = self.make_app(None)
         self.assertIn("window.TILE_ATTRIBUTION = null;", app.render_homepage())

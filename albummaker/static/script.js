@@ -500,6 +500,8 @@ let infoMarker = null;
 let EDITABLE = false;     // true only when album_server.py says this viewer may edit
 let DAY_KEY = '';
 let FAV_ONLY = false;
+let PRINT_COUNTER = null;   // editing only: {tripFavorites, minPages, maxPages, maxPhotosPerPage}
+let OTHER_DAYS_FAVORITES = 0; // favourite photos on the other days of the trip (this page counts its own)
 let LAYOUT_ONLY = '';        // '' | 'full' | 'spread': show / step through only photos with that print-album hint
 const LAYOUT_LABELS = {full: 'Full page', spread: 'Two-page spread'};
 const LAYOUT_ICONS = {
@@ -1093,6 +1095,7 @@ function updateFavUi(){
   btn.textContent = '★ Favorites (' + n + ')';
   btn.classList.toggle('active', FAV_ONLY);
   btn.hidden = (n === 0 && !FAV_ONLY && !EDITABLE);
+  updatePrintCount();
   document.querySelectorAll('.layout-filter').forEach(chip => {
     const mode = chip.dataset.layout;
     const count = SLIDES.filter(s => s.layout === mode).length;
@@ -1104,6 +1107,50 @@ function updateFavUi(){
 }
 
 // "Full page" / "Spread" chips next to the Favorites filter (editing only).
+// The size of the print album so far. No print service or book is chosen while favourites are
+// picked, so this is a range, compared with what any book accepts: the fewest and most pages
+// of all formats. A photo-only page holds up to maxPhotosPerPage photos, and each photo can have
+// a page of its own, so pages run from favourites / maxPhotosPerPage to favourites (+ title page).
+function printCountInfo(count, limits){
+  if(count === 0) return {text: 'No favourites yet: star the photos you want in the print album', warn: false};
+  const low = Math.ceil(count / (limits.maxPhotosPerPage || 6)) + 1;
+  const high = count + 1;
+  const noun = count === 1 ? 'favourite' : 'favourites';
+  let text = count + ' ' + noun + ' \u2192 about ' + (low === high ? low : low + '\u2013' + high) + ' pages';
+  if(high < limits.minPages){
+    return {text: text + '. Few: books need at least ' + limits.minPages + ' pages, so blank lined pages are added', warn: true};
+  }
+  if(low > limits.maxPages){
+    return {text: text + '. Too many: no book takes more than ' + limits.maxPages + ' pages', warn: true};
+  }
+  return {text: text, warn: false};
+}
+
+function updatePrintCount(){
+  const el = document.getElementById('print-count');
+  if(!el || !PRINT_COUNTER) return;
+  const count = OTHER_DAYS_FAVORITES + SLIDES.filter(s => s.favorite && !s.hidden && s.type !== 'video').length;
+  const info = printCountInfo(count, PRINT_COUNTER);
+  el.textContent = info.text;
+  el.classList.toggle('warn', info.warn);
+  el.style.color = info.warn ? '#b45309' : '';
+}
+
+function initPrintCount(){
+  const favBtn = document.getElementById('fav-filter');
+  if(!favBtn || !EDITABLE || !PRINT_COUNTER) return;
+  const own = SLIDES.filter(s => s.favorite && !s.hidden && s.type !== 'video').length;
+  OTHER_DAYS_FAVORITES = Math.max(0, (PRINT_COUNTER.tripFavorites || 0) - own);
+  const el = document.createElement('span');
+  el.id = 'print-count';
+  el.className = 'print-count';
+  el.setAttribute('role', 'status');
+  el.title = 'Estimate for the whole trip. It becomes exact when you choose a print service and book in the app.';
+  el.style.cssText = 'font-size:.85rem;opacity:.85;';
+  const group = favBtn.parentNode;
+  group.appendChild(el);
+}
+
 function initLayoutFilters(){
   const favBtn = document.getElementById('fav-filter');
   if(!favBtn || !EDITABLE) return;
@@ -1410,6 +1457,7 @@ function initSlideshow(items, opts){
   opts = opts || {};
   SLIDES = items;
   EDITABLE = !!opts.editable;
+  PRINT_COUNTER = opts.printCounter || null;
   DAY_KEY = opts.dayKey || '';
   document.querySelectorAll('[data-slide-index]').forEach(el => {
     el.addEventListener('click', () => openSlideshow(parseInt(el.dataset.slideIndex, 10)));
@@ -1428,6 +1476,7 @@ function initSlideshow(items, opts){
   if(EDITABLE) initThumbFavButtons();
   if(EDITABLE) initThumbLayoutButtons();
   initLayoutFilters();   // before initFavFilter, which fills in the chips' counts
+  initPrintCount();
   initFavFilter();
   if(EDITABLE) initEditBar();
   playMs = loadPlayMs();

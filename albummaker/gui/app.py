@@ -445,6 +445,8 @@ page at the start and one at the end.</li>
 <code>pages</code> folder, sized for the chosen format, and no PDF. Upload them in order to the
 service's online editor, choose the same book size there, and choose the cover and binding in the
 editor.</li>
+<li>A <i>spiral</i> (ring) book has no spine, so no spine text is made. The rings cover part of the bound
+edge, so check in the service's preview that nothing important sits close to it.</li>
 </ul>
 <b>Panoramas across two pages</b> sets how readily a wide panorama is printed over both pages of
 a double page: <i>Never</i>, <i>Few</i>, <i>Some</i> or <i>Many</i>. The choice also limits how many
@@ -2825,6 +2827,9 @@ class MainWindow(QMainWindow):
                 "Upload them in order to the smartphoto online editor, choose the same size and "
                 "cover type, and review the editor preview before ordering."
             )
+            if profile is not None and profile.cover_type == "spiral":
+                message += (" A ring-bound book has no spine; the rings cover part of the bound "
+                            "edge, so check that nothing important sits close to it.")
         else:
             message = (
                 "The Albelli page JPGs are saved in the pages folder at the selected book size. "

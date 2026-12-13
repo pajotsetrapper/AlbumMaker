@@ -118,7 +118,7 @@
 <script>
 window.API_BASE = {{ api_base_json }};   // where this trip's edits are saved (a trip in a library has its own)
 // slideshow first: it must keep working even if the map/tiles can't load (no internet, blocked CDN, etc.)
-initSlideshow({{ slides_json }}, {editable: {{ 'true' if editable else 'false' }}, dayKey: {{ date_key_json }}});
+initSlideshow({{ slides_json }}, {editable: {{ 'true' if editable else 'false' }}, dayKey: {{ date_key_json }}, printCounter: {{ print_counter_json }}});
 openSlideshowFromHash();
 initSizeControls();
 initSharpThumbs();

@@ -1170,6 +1170,22 @@ class CoverTests(unittest.TestCase):
             export_album(args)
         self.assertTrue((root / "out" / "fotofabriek-interior.pdf").exists())
 
+    def test_a_ring_bound_smartphoto_export_says_there_is_no_spine(self):
+        root = Path(tempfile.mkdtemp(prefix="albummaker-test-"))
+        self.addCleanup(__import__("shutil").rmtree, root, True)
+        photos = root / "trip"
+        make_jpeg(photos / "a.jpg", "2024:05:01 09:00:00")
+        write_json(photos / "trip_content.json", {"photos": {"a.jpg": {"favorite": True}}})
+        for key, expected in (("l-spiral-landscape", True), ("l-hardcover-landscape", False)):
+            out = root / key
+            args = build_parser().parse_args([
+                "-i", str(photos), "-o", str(out), "--no-date-check", "--no-gpx", "--no-places",
+                "--dpi", "72", "--provider", "smartphoto", "--album-format", key])
+            with patch("albummaker.print_album.VersaTilesRenderer"):
+                export_album(args)
+            info = (out / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+            self.assertEqual("Ring (spiral) binding" in info, expected)
+
     def test_a_word_wider_than_the_cell_is_broken_instead_of_overflowing(self):
         from albummaker.print_album import _font, _measure, _scratch_draw, _wrap
         draw, font = _scratch_draw(4), _font(30)

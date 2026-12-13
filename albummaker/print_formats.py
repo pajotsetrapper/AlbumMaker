@@ -404,6 +404,13 @@ DEFAULT_FORMATS = {
 }
 
 
+def page_count_limits() -> dict:
+    """The fewest and the most pages any print format accepts, for the editor's page counter."""
+    formats = [fmt for key in DEFAULT_FORMATS for fmt in formats_for_provider(key)]
+    return {"minPages": min(f.min_pages for f in formats), "maxPages": max(f.max_pages for f in formats),
+            "maxPhotosPerPage": 6}
+
+
 def provider_makes_pdf(provider: str) -> bool:
     """Whether the service's formats come with print-ready PDFs (otherwise only
     JPG pages for its online editor)."""
