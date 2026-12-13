@@ -799,7 +799,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         seen = []
 
         def plan(_geometry, _profile, _days, _favourites, _content, _style, _theme,
-                 spreads="some", hints=None):
+                 spreads="some", hints=None, shared=False):
             seen.append(spreads)
             return [PagePlan("lined")] * lengths[spreads]
 

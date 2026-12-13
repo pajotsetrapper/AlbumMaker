@@ -857,6 +857,25 @@ class MainWindowTests(unittest.TestCase):
         del settings["library"]["album_template"]
         self.assertEqual(validate_settings(settings)["library"]["album_template"], "")
 
+    def test_sharing_the_page_of_a_highlighted_photo_is_chosen_remembered_and_passed_on(self):
+        from albummaker.gui.commands import print_album_command
+        from albummaker.gui.settings import default_settings, validate_settings, SettingsError
+        window = self.make_window()
+        self.assertTrue(window.album_shared_check.isChecked())            # on by default
+        window.album_shared_check.setChecked(False)
+        self.assertFalse(window._settings_from_ui()["library"]["album_shared"])
+        settings = default_settings()
+        command = print_album_command("python", Path("trip"), "out", settings)
+        self.assertIn("--shared-highlights", command)
+        command = print_album_command("python", Path("trip"), "out", settings, shared_highlights=False)
+        self.assertIn("--no-shared-highlights", command)
+        self.assertNotIn("--shared-highlights", command)
+        settings["library"]["album_shared"] = "yes"
+        with self.assertRaisesRegex(SettingsError, "album_shared"):
+            validate_settings(settings)
+        del settings["library"]["album_shared"]
+        self.assertTrue(validate_settings(settings)["library"]["album_shared"])    # older settings files
+
     def test_a_task_that_asks_a_question_gets_no_input_instead_of_waiting(self):
         window = self.make_window()
         reader = "import sys; print('read', repr(sys.stdin.read()))"
@@ -1133,7 +1152,8 @@ class MainWindowTests(unittest.TestCase):
         window = self.make_window()
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "trip_content.json").write_text(json.dumps({"print": {
-                "provider": "smartphoto", "format": "l-spiral-square", "spreads": "few"}}), encoding="utf-8")
+                "provider": "smartphoto", "format": "l-spiral-square", "spreads": "few",
+                "shared": False}}), encoding="utf-8")
             window._add_trip_item(tmp)
             window._update_trip_count()
             window.album_radio.setChecked(True)
@@ -1141,6 +1161,7 @@ class MainWindowTests(unittest.TestCase):
             self.assertEqual(window.album_provider_combo.currentData(), "smartphoto")
             self.assertEqual(window.album_format_combo.currentData(), "l-spiral-square")
             self.assertEqual(window.album_spreads_combo.currentData(), "few")
+            self.assertFalse(window.album_shared_check.isChecked())
             # a trip without a saved choice leaves the settings as they are
             with tempfile.TemporaryDirectory() as other:
                 window._add_trip_item(other)

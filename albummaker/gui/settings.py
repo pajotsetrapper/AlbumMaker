@@ -37,6 +37,7 @@ def default_settings() -> dict:
             "album_format": "a4-portrait",
             "album_spreads": "some",
             "album_template": "",      # "" = the site template
+            "album_shared": True,      # other photos may share the page of a Full page / Spread photo
         },
         "server": {
             "port": 8000,
@@ -160,6 +161,9 @@ def _merge_defaults(saved: object) -> dict:
     if merged["library"].get("album_template", "") not in ("", *TEMPLATES):
         raise SettingsError(f"'library.album_template' must be empty or one of: {', '.join(TEMPLATES)}.")
     merged["library"].setdefault("album_template", "")
+    if not isinstance(merged["library"].get("album_shared", True), bool):
+        raise SettingsError("'library.album_shared' must be true or false.")
+    merged["library"].setdefault("album_shared", True)
     for key in ("port", "large_thumb_size", "memory_cache_mb"):
         value = merged["server"][key]
         if not isinstance(value, int) or isinstance(value, bool):

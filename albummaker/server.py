@@ -1297,9 +1297,9 @@ class RequestHandler(BaseHTTPRequestHandler):
                     raise ValueError(f"{key} must be true or false")
                 fields[key] = body[key]
         if "layout" in body:
-            # "full" / "spread" / null (= no hint); one value, so both can't be on
+            # "full" / "spread" / "plain" / null (= no hint); one value, so they can't be combined
             if body["layout"] not in (None, *LAYOUTS):
-                raise ValueError("layout must be \"full\", \"spread\" or null")
+                raise ValueError("layout must be \"full\", \"spread\", \"plain\" or null")
             fields["layout"] = body["layout"] or ""
         if not fields:
             raise ValueError("Nothing to change")
@@ -1331,16 +1331,19 @@ class RequestHandler(BaseHTTPRequestHandler):
         return {}
 
     def _api_print(self, body: dict) -> dict:
-        """The print album choices of this trip: service, book format, panorama level."""
+        """The print album choices of this trip: service, book format, panorama level, and
+        whether other photos may share the page of a highlighted photo."""
         for key in ("provider", "format", "spreads"):
             if key in body and not isinstance(body[key], str):
                 raise ValueError(f"{key} must be text")
-        if not any(key in body for key in ("provider", "format", "spreads")):
+        if "shared" in body and not isinstance(body["shared"], bool):
+            raise ValueError("shared must be true or false")
+        if not any(key in body for key in ("provider", "format", "spreads", "shared")):
             raise ValueError("Nothing to change")
         out = {}
         self.app.content.update(lambda c: out.update(print=set_print_choices(
             c, provider=body.get("provider"), album_format=body.get("format"),
-            spreads=body.get("spreads"))))
+            spreads=body.get("spreads"), shared=body.get("shared"))))
         return out
 
     def _api_library_template(self, body: dict) -> dict:

@@ -396,13 +396,16 @@ GUIDES = [
                 ("Watch the page counter",
                  """<p>Next to the favourites filter, a line shows how many favourites the whole trip has and about how many pages they make, for example <em>42 favourites → about 8–43 pages</em>. It is a range because the exact layout is decided at export. It turns amber when you have too few photos for any book (blank lined pages would be added) or too many for any print service.</p>"""),
                 ("Choose the book",
-                 """<p>The <b>Print album</b> panel next to the counter has three choices:</p>
+                 """<p>The <b>Print album</b> panel next to the counter has four choices:</p>
 <ul><li><b>Print album:</b> the print service. Fotofabriek and CEWE are marked <b>(PDF)</b>: they get print-ready PDFs. Albelli and smartphoto get page images for their online editor.</li>
 <li><b>Book:</b> the size and cover, grouped as hardcover, softcover, layflat or spiral and ordered from small to large.</li>
-<li><b>Panoramas across two pages:</b> how readily a wide panorama runs across both pages of a double page (Never, Few, Some, Many).</li></ul>
+<li><b>Panoramas across two pages:</b> how readily a wide panorama runs across both pages of a double page (Never, Few, Some, Many).</li>
+<li><b>Let other photos share the page of a highlighted photo:</b> on by default. A photo you mark <b>Full page</b> or <b>Spread</b> stays the highlight, but other photos may fill the space it leaves. Turn it off to print such photos alone.</li></ul>
 <p>The choice is saved with the trip. Once a book is chosen the counter uses its own limits, for example <em>34 favourites → about 7–35 pages · this book takes 24–140</em>, and warns precisely.</p>"""),
-                ("Give special photos a page of their own",
-                 """<p>Under the star of every favourite are two small buttons. <b>Full page</b> (<kbd>P</kbd>) prints the photo alone on a page. <b>Spread</b> (<kbd>D</kbd>) prints it alone across two facing pages; the fold runs through the middle of the photo, so choose it for wide panoramas. Photos are never cropped. A photo has at most one of the two, and clicking the active one clears it. They only work on visible favourites, and the buttons next to <b>★ Favorites</b> count and show the marked photos.</p>"""),
+                ("Highlight special photos, and keep others ordinary",
+                 """<p>Under the star of every favourite are three small buttons. <b>Full page</b> (<kbd>P</kbd>) makes the photo the highlight of a page. <b>Spread</b> (<kbd>D</kbd>) makes it the highlight of two facing pages; the fold runs through the photo, so choose it for wide panoramas. Photos are never cropped.</p>
+<p>A highlight keeps most of its size and stays clearly the biggest photo. If it leaves room, and <b>Let other photos share the page of a highlighted photo</b> is on, one or two smaller photos fill the space, so the highlight need not be centred. If it fills its page, it stays alone. <b>Keep ordinary</b> (<kbd>N</kbd>) is the opposite: the photo never gets a page or a double page of its own, and it never runs across the fold, unless nothing else can go with it.</p>
+<p>A photo has only one of the three, and clicking the active button clears it. They only work on visible favourites, and the buttons next to <b>★ Favorites</b> count and show the marked photos. When you export, the export note says which highlights share a page.</p>"""),
                 ("Let the rest arrange itself",
                  """<p>All other favourites are arranged automatically: side by side or stacked so that every page has straight edges, with captions in a strip under each photo. Wide panoramas can run across two pages by themselves, depending on your panorama setting.</p>"""),
                 ("Add stories and captions",
@@ -410,13 +413,13 @@ GUIDES = [
                 ("Choose the cover",
                  """<p>Open a photo and press <b>Set trip cover</b>. That photo is the front cover of the book. Until you choose one, a hint next to the counter says that the first photo is used.</p>"""),
             ],
-            "see": "<p>A line of text next to the favourites filter, such as “34 favourites → about 7–35 pages”, a <b>Print album</b> panel with three drop-down menus, and gold <b>Full page</b> / <b>Spread</b> icons on the photos you marked.</p>",
+            "see": "<p>A line of text next to the favourites filter, such as “34 favourites → about 7–35 pages”, a <b>Print album</b> panel with three drop-down menus and a checkbox, and gold <b>Full page</b> / <b>Spread</b> / <b>Keep ordinary</b> icons on the photos you marked.</p>",
             "more": """<h3>Tips</h3>
 <ul><li>Photos with a low resolution print soft. The export warns about photos below 200 DPI; a big photo on a full page needs more pixels than a small one in a collage.</li>
 <li>Days with GPS data get route maps in the book. Maps are drawn from online map data when you export, so you need internet then.</li>
 <li>A double page always starts on a left page. If the pages before it would put it on a right page, AlbumMaker rearranges earlier photos and, only if needed, adds one blank lined page. The export tells you.</li></ul>""",
             "trouble": [
-                ("The Full page and Spread buttons are greyed out",
+                ("The Full page, Spread and Keep ordinary buttons are greyed out",
                  "<p>They only work on a photo that is a visible favourite. Mark it with ★ first; hidden photos and videos cannot have a layout.</p>"),
                 ("The counter says I have too few photos",
                  "<p>That is a hint, not an error. Books have a minimum number of pages, and the export fills the gap with blank lined pages for notes. Add favourites if you would rather have photos there.</p>"),
@@ -439,13 +442,16 @@ GUIDES = [
                 ("Hou de paginateller in het oog",
                  """<p>Naast de favorietenfilter toont een regel hoeveel favorieten de hele reis heeft en ongeveer hoeveel pagina's ze vullen, bijvoorbeeld <em>42 favourites → about 8–43 pages</em>. Het is een bereik, omdat de exacte indeling pas bij het exporteren wordt bepaald. De regel wordt oranje als je te weinig foto's hebt voor eender welk boek (er zouden lege gelijnde pagina's bijkomen) of te veel voor eender welke drukdienst.</p>"""),
                 ("Kies het boek",
-                 """<p>Het paneel <b>Print album</b> naast de teller heeft drie keuzes:</p>
+                 """<p>Het paneel <b>Print album</b> naast de teller heeft vier keuzes:</p>
 <ul><li><b>Print album:</b> de drukdienst. Fotofabriek en CEWE zijn gemarkeerd met <b>(PDF)</b>: zij krijgen drukklare pdf's. Albelli en smartphoto krijgen pagina-afbeeldingen voor hun online editor.</li>
 <li><b>Book:</b> het formaat en de kaft, gegroepeerd als hardcover, softcover, vlakliggend (layflat) of spiraal en gesorteerd van klein naar groot.</li>
-<li><b>Panoramas across two pages:</b> hoe vlot een breed panorama over beide pagina's van een dubbele pagina loopt (Never, Few, Some, Many).</li></ul>
+<li><b>Panoramas across two pages:</b> hoe vlot een breed panorama over beide pagina's van een dubbele pagina loopt (Never, Few, Some, Many).</li>
+<li><b>Let other photos share the page of a highlighted photo:</b> standaard aan. Een foto die je markeert als <b>Full page</b> of <b>Spread</b> blijft de blikvanger, maar andere foto's mogen de ruimte opvullen die ze overlaat. Zet het uit om zulke foto's alleen af te drukken.</li></ul>
 <p>De keuze wordt bij de reis bewaard. Zodra een boek gekozen is, gebruikt de teller de eigen grenzen ervan, bijvoorbeeld <em>34 favourites → about 7–35 pages · this book takes 24–140</em>, en waarschuwt hij precies.</p>"""),
-                ("Geef bijzondere foto's een eigen pagina",
-                 """<p>Onder de ster van elke favoriet staan twee kleine knoppen. <b>Full page</b> (<kbd>P</kbd>) drukt de foto alleen op een pagina. <b>Spread</b> (<kbd>D</kbd>) drukt ze alleen over twee tegenover elkaar liggende pagina's; de vouw loopt dan midden door de foto, dus kies dit voor brede panorama's. Foto's worden nooit bijgesneden. Een foto heeft hoogstens één van de twee en klikken op de actieve knop wist ze. Ze werken alleen bij zichtbare favorieten, en de knoppen naast <b>★ Favorites</b> tellen en tonen de gemarkeerde foto's.</p>"""),
+                ("Licht bijzondere foto's uit en hou andere gewoon",
+                 """<p>Onder de ster van elke favoriet staan drie kleine knoppen. <b>Full page</b> (<kbd>P</kbd>) maakt van de foto de blikvanger van een pagina. <b>Spread</b> (<kbd>D</kbd>) maakt ze de blikvanger van twee tegenover elkaar liggende pagina's; de vouw loopt dan door de foto, dus kies dit voor brede panorama's. Foto's worden nooit bijgesneden.</p>
+<p>Een blikvanger behoudt het grootste deel van haar formaat en blijft duidelijk de grootste foto. Laat ze ruimte over, en staat <b>Let other photos share the page of a highlighted photo</b> aan, dan vullen een of twee kleinere foto's die ruimte op, zodat de blikvanger niet gecentreerd hoeft te staan. Vult ze haar pagina, dan blijft ze alleen. <b>Keep ordinary</b> (<kbd>N</kbd>) is het omgekeerde: de foto krijgt nooit een eigen pagina of dubbele pagina en loopt nooit over de vouw, tenzij er niets anders bij kan.</p>
+<p>Een foto heeft maar één van de drie en klikken op de actieve knop wist ze. Ze werken alleen bij zichtbare favorieten, en de knoppen naast <b>★ Favorites</b> tellen en tonen de gemarkeerde foto's. Bij het exporteren meldt de exportnota welke blikvangers een pagina delen.</p>"""),
                 ("Laat de rest zichzelf schikken",
                  """<p>Alle andere favorieten worden automatisch geschikt: naast elkaar of gestapeld zodat elke pagina rechte randen heeft, met bijschriften in een strook onder elke foto. Brede panorama's kunnen vanzelf over twee pagina's lopen, afhankelijk van je panoramainstelling.</p>"""),
                 ("Voeg verhalen en bijschriften toe",
@@ -453,13 +459,13 @@ GUIDES = [
                 ("Kies het omslag",
                  """<p>Open een foto en druk op <b>Set trip cover</b>. Die foto wordt de voorkant van het boek. Zolang je er geen koos, zegt een hint naast de teller dat de eerste foto wordt gebruikt.</p>"""),
             ],
-            "see": "<p>Een regel tekst naast de favorietenfilter, zoals “34 favourites → about 7–35 pages”, een paneel <b>Print album</b> met drie keuzelijsten, en gouden pictogrammen <b>Full page</b> / <b>Spread</b> op de foto's die je markeerde.</p>",
+            "see": "<p>Een regel tekst naast de favorietenfilter, zoals “34 favourites → about 7–35 pages”, een paneel <b>Print album</b> met drie keuzelijsten en een selectievakje, en gouden pictogrammen <b>Full page</b> / <b>Spread</b> / <b>Keep ordinary</b> op de foto's die je markeerde.</p>",
             "more": """<h3>Tips</h3>
 <ul><li>Foto's met een lage resolutie drukken zacht af. De export waarschuwt voor foto's onder 200 DPI; een grote foto op een volledige pagina heeft meer pixels nodig dan een kleine in een collage.</li>
 <li>Dagen met GPS-gegevens krijgen routekaarten in het boek. De kaarten worden bij het exporteren getekend uit online kaartgegevens, dus dan heb je internet nodig.</li>
 <li>Een dubbele pagina begint altijd op een linkerpagina. Zou ze door de pagina's ervoor op een rechterpagina vallen, dan schikt AlbumMaker eerdere foto's anders en voegt enkel indien nodig één lege gelijnde pagina toe. De export meldt het.</li></ul>""",
             "trouble": [
-                ("De knoppen Full page en Spread zijn grijs",
+                ("De knoppen Full page, Spread en Keep ordinary zijn grijs",
                  "<p>Ze werken alleen bij een foto die een zichtbare favoriet is. Markeer ze eerst met ★; verborgen foto's en video's kunnen geen indeling krijgen.</p>"),
                 ("De teller zegt dat ik te weinig foto's heb",
                  "<p>Dat is een hint, geen fout. Boeken hebben een minimaal aantal pagina's en de export vult het verschil aan met lege gelijnde pagina's voor notities. Voeg favorieten toe als je daar liever foto's hebt.</p>"),
@@ -803,6 +809,7 @@ GUIDES = [
 <tr><td><code>--editor-link-only</code></td><td>serve</td><td>Only the private editor link can edit</td></tr>
 <tr><td><code>--provider NAME</code></td><td>album</td><td><code>fotofabriek</code>, <code>cewe</code>, <code>albelli</code> or <code>smartphoto</code></td></tr>
 <tr><td><code>--album-format KEY</code></td><td>album</td><td>The book size; <code>--help</code> lists the keys</td></tr>
+<tr><td><code>--shared-highlights</code> / <code>--no-shared-highlights</code></td><td>album</td><td>Let other photos share the page of a Full page or Spread photo when there is room (default: the trip's saved choice, else on), or print such photos alone</td></tr>
 <tr><td><code>--spreads LEVEL</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> or <code>many</code> panoramas across two pages</td></tr>
 <tr><td><code>--no-auto-fit</code></td><td>album</td><td>Do not reduce panorama double pages to fit the book's page limit; fail instead</td></tr>
 <tr><td><code>--cover-only</code></td><td>album</td><td>Redo just the cover files</td></tr>
@@ -850,6 +857,7 @@ GUIDES = [
 <tr><td><code>--editor-link-only</code></td><td>serve</td><td>Enkel de privé-bewerkingslink mag bewerken</td></tr>
 <tr><td><code>--provider NAAM</code></td><td>album</td><td><code>fotofabriek</code>, <code>cewe</code>, <code>albelli</code> of <code>smartphoto</code></td></tr>
 <tr><td><code>--album-format SLEUTEL</code></td><td>album</td><td>Het boekformaat; <code>--help</code> toont de sleutels</td></tr>
+<tr><td><code>--shared-highlights</code> / <code>--no-shared-highlights</code></td><td>album</td><td>Laat andere foto's de pagina van een Full page- of Spread-foto delen als er ruimte is (standaard: de bewaarde keuze van de reis, anders aan), of druk zulke foto's alleen af</td></tr>
 <tr><td><code>--spreads NIVEAU</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> of <code>many</code> panorama's over twee pagina's</td></tr>
 <tr><td><code>--no-auto-fit</code></td><td>album</td><td>Beperk panorama's over twee pagina's niet om binnen het maximum van het boek te blijven; faal in plaats daarvan</td></tr>
 <tr><td><code>--cover-only</code></td><td>album</td><td>Maak enkel de omslagbestanden opnieuw</td></tr>

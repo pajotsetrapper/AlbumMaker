@@ -37,8 +37,9 @@ test('the buttons explain what they do, and the trip cover button says it is the
   writeContent(fixture.initialContent);
   const { w } = await load(fixture.server, DAY);
   const tip = (id) => w.document.getElementById(id).title;
-  assert.match(tip('edit-layout-full'), /alone on its own page/);
+  assert.match(tip('edit-layout-full'), /highlight of its page.*share the page if there is room/);
   assert.match(tip('edit-layout-spread'), /both pages of a double page.*wide panoramas/);
+  assert.match(tip('edit-layout-plain'), /never print this photo alone on a page or across two pages/);
   assert.match(tip('edit-trip-cover'), /front cover of the print album/);
   const thumb = thumbs(w)[0].querySelector('.layout-btn[data-layout="spread"]');
   assert.match(thumb.title, /both pages of a double page/);
@@ -92,6 +93,30 @@ test('the book choice is saved with the trip and the counter then uses that book
   assert.deepEqual(readContent().print, { spreads: 'few' });
   assert.equal(format.disabled, true);
   assert.doesNotMatch(countText(w), /this book/);
+});
+
+test('sharing the page of a highlighted photo is on by default and is saved with the trip', async () => {
+  writeContent({ ...fixture.initialContent, print: undefined });
+  const { w } = await load(fixture.server, DAY);
+  const box = w.document.getElementById('print-shared');
+  assert.ok(box);
+  assert.equal(box.checked, true);
+  assert.match(box.parentNode.title, /keep most of their size/);
+  box.checked = false;
+  box.dispatchEvent(new w.Event('change'));
+  await sleep(400);
+  assert.deepEqual(readContent().print, { shared: false });
+  assert.equal(box.checked, false);
+  box.checked = true;
+  box.dispatchEvent(new w.Event('change'));
+  await sleep(400);
+  assert.deepEqual(readContent().print, { shared: true });
+});
+
+test('a trip that turned sharing off shows it off when the page opens', async () => {
+  writeContent({ ...fixture.initialContent, print: { shared: false } });
+  const { w } = await load(fixture.server, DAY);
+  assert.equal(w.document.getElementById('print-shared').checked, false);
 });
 
 test('a saved choice is shown when the page opens', async () => {

@@ -502,11 +502,13 @@ let DAY_KEY = '';
 let FAV_ONLY = false;
 let PRINT_COUNTER = null;   // editing only: {tripFavorites, minPages, maxPages, maxPhotosPerPage}
 let OTHER_DAYS_FAVORITES = 0; // favourite photos on the other days of the trip (this page counts its own)
-let LAYOUT_ONLY = '';        // '' | 'full' | 'spread': show / step through only photos with that print-album hint
-const LAYOUT_LABELS = {full: 'Full page', spread: 'Two-page spread'};
+let LAYOUT_ONLY = '';        // '' | 'full' | 'spread' | 'plain': show / step through only photos with that print-album hint
+const LAYOUT_MODES = ['full', 'spread', 'plain'];
+const LAYOUT_LABELS = {full: 'Full page', spread: 'Two-page spread', plain: 'Keep ordinary'};
 const LAYOUT_ICONS = {
   full: '<svg class="layout-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="1.5" width="8" height="13" rx="1"/></svg>',
-  spread: '<svg class="layout-ico" viewBox="0 0 24 16" aria-hidden="true"><rect x="1.5" y="1.5" width="10" height="13" rx="1"/><rect x="12.5" y="1.5" width="10" height="13" rx="1"/></svg>'
+  spread: '<svg class="layout-ico" viewBox="0 0 24 16" aria-hidden="true"><rect x="1.5" y="1.5" width="10" height="13" rx="1"/><rect x="12.5" y="1.5" width="10" height="13" rx="1"/></svg>',
+  plain: '<svg class="layout-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx=".8"/><rect x="9" y="1.5" width="5.5" height="5.5" rx=".8"/><rect x="1.5" y="9" width="5.5" height="5.5" rx=".8"/><rect x="9" y="9" width="5.5" height="5.5" rx=".8"/></svg>'
 };
 let lastFocus = null;
 let playing = false;      // slideshow autoplay
@@ -1203,6 +1205,16 @@ function buildPrintPanel(group){
   const format = make('print-format', 'Book', 'The book size and cover. It sets the page limits shown above.');
   const spreads = make('print-spreads', 'Panoramas across two pages',
     'How readily a wide panorama is printed across both pages of a double page.');
+  const sharedWrap = document.createElement('label');
+  sharedWrap.style.cssText = 'display:inline-flex;align-items:center;gap:.3rem;';
+  sharedWrap.title = 'Full page and Spread photos stay the highlight: they keep most of their size and stay clearly bigger than the photos that share the page. ' +
+    'When this is on, other photos may fill the space that is left. Turn it off to print them alone.';
+  const shared = document.createElement('input');
+  shared.type = 'checkbox';
+  shared.id = 'print-shared';
+  sharedWrap.appendChild(shared);
+  sharedWrap.appendChild(document.createTextNode('Let other photos share the page of a highlighted photo'));
+  panel.appendChild(sharedWrap);
   const add = (select, value, text, parent) => {
     const o = document.createElement('option');
     o.value = value; o.textContent = text;
@@ -1233,6 +1245,7 @@ function buildPrintPanel(group){
     provider.value = choice.provider || '';
     fillFormats();
     spreads.value = choice.spreads || 'some';
+    shared.checked = choice.shared !== false;    // on unless the trip says otherwise
     updatePrintCount();
   };
   const save = async (fields) => {
@@ -1243,6 +1256,7 @@ function buildPrintPanel(group){
   provider.addEventListener('change', () => save({provider: provider.value}));
   format.addEventListener('change', () => save({format: format.value}));
   spreads.addEventListener('change', () => save({spreads: spreads.value}));
+  shared.addEventListener('change', () => save({shared: shared.checked}));
   show();
   group.appendChild(panel);
 }
@@ -1254,7 +1268,7 @@ function initLayoutFilters(){
   group.className = 'filter-group';
   favBtn.parentNode.insertBefore(group, favBtn);
   group.appendChild(favBtn);
-  ['full', 'spread'].forEach(mode => {
+  LAYOUT_MODES.forEach(mode => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'fav-filter layout-filter';
@@ -1267,6 +1281,7 @@ function initLayoutFilters(){
       if(grid){
         grid.classList.toggle('layout-only-full', LAYOUT_ONLY === 'full');
         grid.classList.toggle('layout-only-spread', LAYOUT_ONLY === 'spread');
+        grid.classList.toggle('layout-only-plain', LAYOUT_ONLY === 'plain');
       }
       updateFavUi();
     });
@@ -1295,6 +1310,7 @@ function applyThumbState(i){
     el.classList.toggle('is-hidden', !!item.hidden);
     el.classList.toggle('layout-full', item.layout === 'full');
     el.classList.toggle('layout-spread', item.layout === 'spread');
+    el.classList.toggle('layout-plain', item.layout === 'plain');
     el.querySelectorAll('.layout-btn').forEach(b =>
       b.setAttribute('aria-pressed', item.layout === b.dataset.layout ? 'true' : 'false'));
     const star = el.querySelector('.fav-btn');
@@ -1364,12 +1380,13 @@ async function sendSlide(fields, idx, item){
 }
 
 const LAYOUT_TIPS = {
-  full: 'Full page (P): prints this photo alone on its own page. Click again to undo.',
-  spread: 'Two-page spread (D): prints this photo across both pages of a double page, with the fold through its middle. Best for wide panoramas. Click again to undo.'
+  full: 'Full page (P): makes this photo the highlight of its page. Other photos may share the page if there is room (see the Print album panel). Click again to undo.',
+  spread: 'Two-page spread (D): prints this photo across both pages of a double page, with the fold through its middle. Best for wide panoramas. Other photos may share the pages if there is room (see the Print album panel). Click again to undo.',
+  plain: 'Keep ordinary (N): never print this photo alone on a page or across two pages. It stays a normal photo in the layout. Click again to undo.'
 };
 
 // Print-album hint for a favorite: click the active one again to clear it. A photo
-// has only one of the two, so picking one replaces the other.
+// has only one of the three, so picking one replaces the other.
 async function toggleLayout(mode, idx){
   if(idx === undefined) idx = currentSlide;
   const item = SLIDES[idx];
@@ -1433,7 +1450,7 @@ function initThumbLayoutButtons(){
     if(!item || item.type === 'video') return;
     const tools = document.createElement('span');
     tools.className = 'layout-tools';
-    ['full', 'spread'].forEach(mode => {
+    LAYOUT_MODES.forEach(mode => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'layout-btn';
@@ -1454,7 +1471,7 @@ function initThumbLayoutButtons(){
 
 function initEditBar(){
   document.getElementById('edit-fav').addEventListener('click', toggleFavorite);
-  ['full', 'spread'].forEach(mode => {
+  LAYOUT_MODES.forEach(mode => {
     const b = document.getElementById('edit-layout-' + mode);
     if(!b) return;
     b.insertAdjacentHTML('afterbegin', LAYOUT_ICONS[mode]);
@@ -1621,6 +1638,7 @@ function initSlideshow(items, opts){
     else if(e.key.toLowerCase() === 's' && EDITABLE) toggleFavorite();
     else if(e.key.toLowerCase() === 'p' && EDITABLE) toggleLayout('full');
     else if(e.key.toLowerCase() === 'd' && EDITABLE) toggleLayout('spread');
+    else if(e.key.toLowerCase() === 'n' && EDITABLE) toggleLayout('plain');
     else if(e.key === '+' || e.key === '=') zoomBy(0.4);
     else if(e.key === '-' || e.key === '_') zoomBy(-0.4);
     else if(e.key === '0') resetZoom();

@@ -2,6 +2,17 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
+## [3.4.0] - Unreleased
+
+A photo you highlight in the print album no longer has to be alone. Other photos can fill the space it leaves, and you can mark photos that should always stay ordinary.
+
+### Added
+- **Highlights can share their page:** A photo marked **Full page** or **Spread** stays the highlight of its page or double page, but when it leaves room one or two smaller photos can sit beside, above or below it. The highlight keeps its shape and most of its size, stays clearly the biggest photo, and need not be centred on the page or in the middle of a double page. On a double page it still crosses the fold, and the other photos keep clear of the fold. A highlight that fills its page stays alone. The new setting **Let other photos share the page of a highlighted photo** is on by default; it is in the editor's **Print album** panel (saved per trip), in the desktop app, and as `--shared-highlights` / `--no-shared-highlights` on the command line. `EXPORT-INFO.txt` says how many highlights share a page.
+- **Keep ordinary:** A third button next to **Full page** and **Spread** (key `N` in the viewer, and a filter button next to **Favorites**) marks a photo that must never get a page or a double page of its own, and never runs across the fold. It goes in the ordinary layout with its neighbours. It is only alone on a page when nothing else can go with it, and the export note lists such photos.
+
+### Changed
+- **Full page and Spread tooltips and Help** now explain that other photos may share the page, and describe the new button and setting. The guides, in English and Dutch, and the README cover both.
+
 ## [3.3.1] - 2026-12-13
 
 Choosing and ordering a photo book is easier. You pick the book while you pick the photos, AlbumMaker tells you early whether the album will fit, and when it does not, it finds a book that does. There are also step-by-step guides, in English and Dutch.

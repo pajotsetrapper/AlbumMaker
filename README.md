@@ -198,12 +198,14 @@ included), so the page counts are real; at most four are listed, and the search
 stops after about 90 seconds. In the desktop app the problem pop-up has a **Use ...**
 button for each of the first three: it selects that book and exports again.
 
-**Layout hints.** In the live editor every favorite has two more toggles, "Full
-page" and "Spread" (under its star; keys `P` and `D` in the viewer). A photo has
-at most one. "Full page" prints the photo alone on a page, inside the normal
-margins. "Spread" prints it alone across a double page, whatever its shape and
-whatever the panorama setting says (`off` only stops the program from choosing
-double pages itself, and a hint does not use up the cap above). Photos are never
+**Layout hints.** In the live editor every favorite has three more toggles, "Full
+page", "Spread" and "Keep ordinary" (under its star; keys `P`, `D` and `N` in the
+viewer). A photo has at most one. "Full page" makes the photo the highlight of a
+page, inside the normal margins. "Spread" makes it the highlight of a double page,
+whatever its shape and whatever the panorama setting says (`off` only stops the
+program from choosing double pages itself, and a hint does not use up the cap
+above). By default a highlight may share its page with one or two smaller photos
+when there is room (see below); with sharing off it is printed alone. Photos are never
 cropped, so a photo that is not wide leaves wide margins on a double page, and the
 fold runs through it; `EXPORT-INFO.txt` lists such photos, and the usual DPI check
 covers them. A double page always starts on a left page: if the pages before it
@@ -211,8 +213,28 @@ would put it on a right page, the planner first tries other groupings of the
 earlier photos, and only then adds one blank lined page (the export reports it).
 Neither hint puts a photo on a story page. A hint only counts while the photo is a
 visible favorite, never shows up on a static site, and is stored as `"layout":
-"full"` or `"layout": "spread"` in the content file. The chips next to the
-Favorites filter show how many photos carry each hint and filter the day page.
+"full"`, `"layout": "spread"` or `"layout": "plain"` in the content file. The chips
+next to the Favorites filter show how many photos carry each hint and filter the day page.
+
+**Highlights that share a page.** A photo marked "Full page" or "Spread" stays the
+highlight, but when it leaves room the planner may put one or two smaller photos
+beside, above or below it. The highlight keeps its shape and at least about two
+thirds of the area it would have alone (a double-page highlight about half), stays
+at least twice as big as any photo it shares with, and is not stretched to match
+them, so it need not be centred on the page, or in the middle of a double page. On a
+double page the highlight still crosses the fold and the others keep clear of it. A
+highlight that fills its page stays alone, and a shared page is only used when it
+scores better than the highlight alone, so it does not always save a page. This is
+the setting **Let other photos share the page of a highlighted photo** (on by
+default): in the editor's **Print album** panel, in the desktop app, and as
+`--shared-highlights` / `--no-shared-highlights` on the command line. `EXPORT-INFO.txt`
+says how many highlights share a page.
+
+**Keep ordinary.** A photo marked "Keep ordinary" never gets a page or a double page
+of its own and never crosses the fold, whatever the panorama setting says. It goes in
+the ordinary layout with its neighbours. It can only be alone on a page when nothing
+else can go with it (a lone photo of a day, or a photo between two highlights); the
+export note lists such photos.
 
 Story pages are planned by scoring three arrangements and keeping the best: the
 route map beside the text, the map in a band at the bottom (the text then gets the
@@ -250,11 +272,12 @@ spiral) and ordered from small to large. On the command line, use `--provider`
 and `--album-format`.
 
 You can also choose the book while you pick the photos: in the live editor, the
-**Print album** panel next to the page counter saves the print service, the book
-and the panorama setting in the trip's `trip_content.json`, and the page counter
-then uses that book's page limits. The desktop app starts from that choice when
-you select the trip, and the command line uses it when you leave out `--provider`,
-`--album-format` or `--spreads`. Anything you type or choose when exporting wins.
+**Print album** panel next to the page counter saves the print service, the book,
+the panorama setting and whether highlights may share a page in the trip's
+`trip_content.json`, and the page counter then uses that book's page limits. The
+desktop app starts from that choice when you select the trip, and the command line
+uses it when you leave out `--provider`, `--album-format`, `--spreads` or
+`--shared-highlights`. Anything you type or choose when exporting wins.
 
 | Service | You get | Cover types |
 |---|---|---|

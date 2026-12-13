@@ -807,6 +807,32 @@ class DirectEditApiTests(TempDirTest):
         status, reply = self.post("/api/print", {"provider": ""})
         self.assertEqual(self.saved()["print"], {"spreads": "few"})
 
+    def test_sharing_a_highlighted_page_is_a_saved_yes_or_no(self):
+        status, reply = self.post("/api/print", {"shared": False})
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["print"], {"shared": False})
+        self.assertEqual(self.saved()["print"], {"shared": False})
+        status, reply = self.post("/api/print", {"provider": "albelli", "shared": True})
+        self.assertEqual(reply["print"], {"provider": "albelli", "format": "large-landscape", "shared": True})
+        for bad in ({"shared": "yes"}, {"shared": 1}, {"shared": None}):
+            with self.subTest(bad=bad):
+                status, reply = self.post("/api/print", bad)
+                self.assertEqual(status, 400)
+                self.assertFalse(reply["ok"])
+        self.assertIs(self.saved()["print"]["shared"], True)
+
+    def test_the_keep_ordinary_hint_is_accepted_for_a_favourite_only(self):
+        status, reply = self.post("/api/photo", {"rel": "a/one.jpg", "layout": "plain"})
+        self.assertEqual(status, 400)                       # not a favourite yet
+        self.post("/api/photo", {"rel": "a/one.jpg", "favorite": True})
+        status, reply = self.post("/api/photo", {"rel": "a/one.jpg", "layout": "plain"})
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["photo"]["layout"], "plain")
+        status, reply = self.post("/api/photo", {"rel": "a/one.jpg", "layout": "both"})
+        self.assertEqual(status, 400)
+        self.assertIn('"plain"', reply["error"])
+        self.assertEqual(self.saved()["photos"]["a/one.jpg"]["layout"], "plain")
+
     def test_a_hidden_photo_cannot_be_the_trip_cover(self):
         self.set_content(lambda c: c["photos"].update({"a/two.jpg": {"hidden": True},
                                                        "dup.jpg": {"hidden": True}}))
@@ -851,6 +877,7 @@ class TileAttributionTests(TempDirTest):
         self.assertIn('"tripFavorites": 1', editor)
         self.assertIn('"minPages": 20', editor)
         self.assertIn('"maxPhotosPerPage": 6', editor)
+        self.assertIn('"sharedDefault": true', editor)
         self.assertIn('"tripFavorites": 0', app.render_day("2026-05-01"))   # visitors get no count
 
     def test_without_one_the_pages_use_their_openstreetmap_credit(self):

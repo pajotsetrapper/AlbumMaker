@@ -194,7 +194,8 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
                         provider: str = "fotofabriek",
                         album_format: str = "a4-portrait",
                         library_file: Optional[Path] = None,
-                        spreads: str = "some", album_template: str = "") -> list[str]:
+                        spreads: str = "some", album_template: str = "",
+                        shared_highlights: bool = True) -> list[str]:
     build = settings["build"]
     _validate_common(build)
     if timezone and str(build.get("tz_offset", "")).strip():
@@ -210,6 +211,7 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
         "--template", template,
         "--provider", provider, "--album-format", album_format,
         "--spreads", spreads, "--suggest-lines",
+        "--shared-highlights" if shared_highlights else "--no-shared-highlights",
     ]
     options = dict(build)
     if timezone:

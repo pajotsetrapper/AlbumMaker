@@ -39,6 +39,14 @@ FILLER_PENALTY = 0.15        # on top of a page's cost: a blank page so a reques
 END_LEFT_BONUS = 0.08        # a story page likes to start on a left page
 DENSITY_PENALTY = {1: 0.0, 2: 0.0, 3: 0.02, 4: 0.10, 5: 0.22, 6: 0.35}
 
+# A highlighted photo (flagged Full page or Spread) may share its page or double page with
+# a few smaller photos when there is room, as long as it stays the highlight.
+HERO_KEEP_PAGE = 0.65        # it keeps at least this share of the area it would have alone on its page ...
+HERO_KEEP_SPREAD = 0.55      # ... or on its double page, a bit less
+HERO_DOMINANCE = 2.0         # ... and is at least this many times as big as any photo it shares with
+MAX_SHARED_PHOTOS = 3        # the highlight and at most two others, so nothing gets small
+PLAIN_SINGLE_PENALTY = 0.5   # a "keep ordinary" photo on a page of its own: only when nothing else fits
+
 
 @dataclass(frozen=True)
 class Layout:
@@ -251,6 +259,175 @@ def grid_layout(count: int, width: int, height: int) -> tuple[Box, ...]:
     return tuple(boxes)
 
 
+_HERO_SIZES = tuple(1 - 0.05 * step for step in range(9))     # the highlight's size (length), 100% down to 60%
+_HERO_BAND_SIZES = (1.0, 0.75, 0.55)                         # how much of the room left the others may use
+_HERO_FOLD_POSITIONS = (0.5, 0.4, 0.6, 0.3, 0.7)             # where the fold crosses a highlight (share from its left)
+
+
+def layout_with_highlight(
+    ratios: Sequence[float],
+    hero: int,
+    width: int,
+    height: int,
+    gap: int,
+    min_area: float = 0,
+    strips: Optional[Sequence[int]] = None,
+    fold: Optional[tuple[int, int]] = None,
+    hero_keep: float = HERO_KEEP_PAGE,
+    dominance: float = HERO_DOMINANCE,
+) -> Optional[Layout]:
+    """A page (or double page) where one photo, the highlight, stays the star and the others
+    take the room it leaves, without being stretched to match it.
+
+    The highlight keeps its shape and sits against the others: they go in a band below,
+    above or beside it, and the group is centred (the highlight need not be centred on the
+    page, or in the middle of a double page). It is tried at a range of sizes, down to
+    ``hero_keep`` of the area it would have alone, and must stay at least ``dominance`` times as big as every
+    other photo, each of which keeps at least ``min_area``. With ``fold`` (x, clear) the
+    highlight has to straddle that line, at least a quarter of it on each side, and the
+    others keep ``clear`` away. Returns the best arrangement, or None when no size works.
+    """
+    count = len(ratios)
+    if count < 2 or not 0 <= hero < count or width <= 0 or height <= 0:
+        return None
+    strip_key = tuple(int(v) for v in strips) if strips is not None else (0,) * count
+    return _highlight_cached(
+        tuple(round(ratio, 3) for ratio in ratios), int(hero), int(width), int(height), int(gap),
+        round(float(min_area)), strip_key, tuple(fold) if fold is not None else None,
+        round(float(hero_keep), 4), round(float(dominance), 4))
+
+
+def _band_boxes(ratios, strips, x, width, height, gap, min_area, fold):
+    """Ways to lay the other photos out in a band at ``x``: lists of boxes (x absolute, y from
+    the top of the band). Across a fold the band is split in two and the photos are shared
+    out over the halves, so that none touches the fold."""
+    if width < 1 or height < 1:
+        return []
+    if fold is None or not (x - 0.5 <= fold[0] - fold[1] and fold[0] + fold[1] <= x + width + 0.5):
+        found = layout_photos(ratios, int(width), int(height), gap, min_area, strips=strips)
+        if found is None:
+            return []
+        return [[(x + b[0], b[1], x + b[2], b[3]) for b in found.boxes]]
+    fold_x, clear = fold
+    halves = ((x, fold_x - clear - x), (fold_x + clear, x + width - fold_x - clear))
+    count = len(ratios)
+    options = []
+    for mask in range(2 ** count):
+        parts = [[i for i in range(count) if (mask >> i & 1) == side] for side in (0, 1)]
+        boxes = [None] * count
+        for indices, (left, room) in zip(parts, halves):
+            if not indices:
+                continue
+            if room < 1:
+                boxes = None
+                break
+            found = layout_photos(tuple(ratios[i] for i in indices), int(room), int(height), gap,
+                                  min_area, strips=tuple(strips[i] for i in indices))
+            if found is None:
+                boxes = None
+                break
+            for i, b in zip(indices, found.boxes):
+                boxes[i] = (left + b[0], b[1], left + b[2], b[3])
+        if boxes is not None:
+            options.append(boxes)
+    return options
+
+
+@lru_cache(maxsize=4096)
+def _highlight_cached(ratios, hero, width, height, gap, min_area, strips, fold,
+                      hero_keep, dominance):
+    count = len(ratios)
+    others = [i for i in range(count) if i != hero]
+    other_ratios = tuple(ratios[i] for i in others)
+    other_strips = tuple(strips[i] for i in others)
+    rect_area = width * height
+    ratio, strip = ratios[hero], strips[hero]
+    tallest = min(height, width / ratio + strip)   # the highlight's cell: full width, or full height
+    fold_x, clear = fold if fold is not None else (None, 0)
+    best: Optional[Layout] = None
+    for size in _HERO_SIZES:
+        cell_h = tallest * size
+        cell_w = (cell_h - strip) * ratio
+        if cell_w <= 0 or cell_w > width + 0.5:
+            continue
+        if size * size < hero_keep:
+            break      # smaller than that it is no longer the highlight
+        for side in ("below", "above", "right", "left"):
+            vertical = side in ("below", "above")
+            for across in (_HERO_FOLD_POSITIONS if fold is not None and not vertical else (None,)):
+                for use in _HERO_BAND_SIZES:
+                    if vertical:
+                        hero_x = (min(max(fold_x - cell_w / 2, 0), width - cell_w)
+                                  if fold is not None else (width - cell_w) / 2)
+                        band_x, band_w = 0, width
+                        band_h = (height - cell_h - gap) * use
+                    else:
+                        hero_y = (height - cell_h) / 2
+                        band_h = height
+                        if fold is not None:
+                            hero_x = fold_x - across * cell_w
+                            if hero_x < 0 or hero_x + cell_w > width + 0.5:
+                                continue
+                        else:
+                            hero_x = 0
+                        room = ((width - (hero_x + cell_w + gap)) if side == "right"
+                                else hero_x - gap) if fold is not None else width - cell_w - gap
+                        band_w = room * use
+                        band_x = ((hero_x + cell_w + gap) if side == "right"
+                                  else hero_x - gap - band_w) if fold is not None else 0
+                    for band in _band_boxes(other_ratios, other_strips, band_x, band_w, band_h,
+                                            gap, min_area, fold):
+                        left = min(b[0] for b in band)
+                        top = min(b[1] for b in band)
+                        right = max(b[2] for b in band)
+                        bottom = max(b[3] for b in band)
+                        other_w, other_h = right - left, bottom - top
+                        shift_x = 0
+                        if vertical:
+                            total = cell_h + gap + other_h
+                            y0 = (height - total) / 2
+                            hero_y = y0 if side == "below" else y0 + other_h + gap
+                            shift_y = (y0 + cell_h + gap if side == "below" else y0) - top
+                        else:
+                            shift_y = (height - other_h) / 2 - top
+                            if fold is None:       # a page: the group is centred as a whole
+                                total = cell_w + gap + other_w
+                                x0 = (width - total) / 2
+                                hero_x = x0 if side == "right" else x0 + other_w + gap
+                                shift_x = ((x0 + cell_w + gap) if side == "right"
+                                           else x0) - left
+                            else:                  # the others sit against the highlight
+                                shift_x = ((hero_x + cell_w + gap - left) if side == "right"
+                                           else hero_x - gap - other_w - left)
+                        hero_box = (hero_x, hero_y, hero_x + cell_w, hero_y + cell_h)
+                        if fold is not None and not (fold_x - hero_box[0] >= cell_w * 0.25
+                                                     and hero_box[2] - fold_x >= cell_w * 0.25):
+                            continue
+                        boxes: list = [None] * count
+                        boxes[hero] = hero_box
+                        for index, (x1, y1, x2, y2) in zip(others, band):
+                            boxes[index] = (x1 + shift_x, y1 + shift_y, x2 + shift_x, y2 + shift_y)
+                        if fold is not None and any(
+                                not (box[2] <= fold_x - clear + 0.5 or box[0] >= fold_x + clear - 0.5)
+                                for index, box in enumerate(boxes) if index != hero):
+                            continue
+                        if any(box[0] < -0.5 or box[1] < -0.5 or box[2] > width + 0.5
+                               or box[3] > height + 0.5 for box in boxes):
+                            continue
+                        areas = [(b[2] - b[0]) * (b[3] - b[1] - strips[i])
+                                 for i, b in enumerate(boxes)]
+                        if any(areas[hero] < dominance * area
+                               for i, area in enumerate(areas) if i != hero):
+                            continue
+                        score = sum(areas) / rect_area + 0.10 * areas[hero] / sum(areas)
+                        if best is None or score > best.score:
+                            best = Layout(
+                                tuple(tuple(round(v) for v in box) for box in boxes),
+                                sum(areas) / rect_area, round(min(areas)), score,
+                                (hero,) if fold is not None else ())
+    return best
+
+
 def best_prefix_layout(
     ratios: Sequence[float], width: int, height: int, gap: int,
     max_photos: int, min_area: float, min_single_area: Optional[float] = None,
@@ -314,6 +491,18 @@ class Unit:
     size: int            # photos in the unit
     spread: bool = False
     filler: bool = False  # a blank page (size 0) that puts a requested spread on a left page
+    hero: int = -1       # the highlighted photo (flagged Full page or Spread) in the unit, if any
+    requested: bool = False   # a double page that was asked for with a Spread flag
+
+
+def crossable_flags(ratios: Sequence[float], plain: Optional[Sequence[bool]] = None,
+                    hero: int = -1, requested: bool = False) -> tuple[bool, ...]:
+    """Which photos of a double page may straddle the fold: the highlight of a requested
+    double page (only that one), else the panoramas that are not marked "keep ordinary"."""
+    if requested:
+        return tuple(index == hero for index in range(len(ratios)))
+    return tuple(ratio >= PANORAMA_RATIO and not (plain and plain[index])
+                 for index, ratio in enumerate(ratios))
 
 
 def plan_photo_units(
@@ -331,6 +520,8 @@ def plan_photo_units(
     strips: Optional[Sequence[int]] = None,
     solo: Optional[Sequence[bool]] = None,
     span: Optional[Sequence[bool]] = None,
+    plain: Optional[Sequence[bool]] = None,
+    share: bool = False,
 ) -> list[Unit]:
     """Split consecutive photos over pages and double pages.
 
@@ -356,6 +547,16 @@ def plan_photo_units(
     ``max_spreads`` budget, which is for panoramas the planner picks itself.
     It still has to start on a left page: when it would not, one blank page
     (a ``filler`` unit of size 0, costly enough to be a last resort) goes before it.
+
+    With ``share``, a photo asked for with ``solo`` or ``span`` may share its page or double
+    page with up to two other photos when there is room: it stays the highlight (see
+    ``HERO_KEEP_PAGE`` and ``HERO_DOMINANCE``) and need not be centred, so the others fill
+    what it leaves. The planner takes a shared page when it scores better than the highlight alone. Without
+    ``share`` such a photo is always alone, as before.
+
+    ``plain[i]`` True means photo ``i`` was marked "keep ordinary": it never crosses the
+    fold of a double page the planner picks, and it only gets a page of its own when
+    nothing else can go with it.
     """
     total = len(ratios)
     if total == 0:
@@ -388,50 +589,72 @@ def plan_photo_units(
     for pos in range(total - 1, -1, -1):
         options = []
         for size in range(1, min(max_photos, total - pos) + 1):
-            if pinned is not None and size > 1 and any(pinned[pos:pos + size]):
-                break   # a pinned photo is never part of a bigger page: no larger window works
-            is_pinned = pinned is not None and pinned[pos]
+            hero = -1   # the photo in this window that was asked for a page or double page
+            if pinned is not None:
+                inside = [i for i in range(size) if pinned[pos + i]]
+                if len(inside) > 1 or (inside and size > 1 and (
+                        not share or size > MAX_SHARED_PHOTOS)):
+                    break   # no larger window works either
+                hero = inside[0] if inside else -1
             window = ratios[pos:pos + size]
             window_strips = strips[pos:pos + size] if strips is not None else None
-            if span is not None and span[pos]:
-                # asked for a double page: any shape may cross the fold, and nothing else
-                # is offered (if the layout somehow fails, a plain page is the fallback)
+            if hero >= 0 and size > 1:
+                # the highlight shares its page with the photos before or after it
+                if span is not None and span[pos + hero]:
+                    wide = layout_with_highlight(
+                        window, hero, spread.width, spread.height, gap, min_area,
+                        window_strips, (spread.fold_x, spread.clear),
+                        HERO_KEEP_SPREAD, HERO_DOMINANCE)
+                    if wide is not None and hero in wide.crossing:
+                        pages = 2 + (extra_pages(pos, size, True, wide) if extra_pages else 0)
+                        options.append((Unit(size, True, hero=hero, requested=True), wide, pages))
+                else:
+                    found = layout_with_highlight(window, hero, width, height, gap, min_area,
+                                                  window_strips, None, HERO_KEEP_PAGE,
+                                                  HERO_DOMINANCE)
+                    if found is not None:
+                        pages = 1 + (extra_pages(pos, size, False, found) if extra_pages else 0)
+                        options.append((Unit(size, False, hero=hero), found, pages))
+                continue
+            if hero >= 0 and span is not None and span[pos]:
+                # asked for a double page: any shape may cross the fold, alone. (If the layout
+                # somehow fails, a plain page is the fallback.)
                 wide = layout_photos(window, spread.width, spread.height, gap, 0,
                                      fold=Fold(spread.fold_x, spread.clear, (True,)),
                                      strips=window_strips)
                 if wide is not None and wide.crossing:
                     pages = 2 + (extra_pages(pos, 1, True, wide) if extra_pages else 0)
-                    options.append((Unit(1, True), wide, pages))
-                    break
+                    options.append((Unit(1, True, hero=0, requested=True), wide, pages))
+                    continue
             found = layout_photos(window, width, height, gap,
                                   0 if size == 1 else min_area, strips=window_strips)
             if found is not None:
                 pages = 1 + (extra_pages(pos, size, False, found) if extra_pages else 0)
                 options.append((Unit(size, False), found, pages))
-            if (spread is not None and budget > 0 and not is_pinned
-                    and any(r >= PANORAMA_RATIO for r in window)):
-                fold = Fold(spread.fold_x, spread.clear,
-                            tuple(r >= PANORAMA_RATIO for r in window))
-                wide = layout_photos(window, spread.width, spread.height, gap,
-                                     min_area, fold=fold, strips=window_strips)
-                if wide is not None and wide.crossing:
-                    pages = 2 + (extra_pages(pos, size, True, wide) if extra_pages else 0)
-                    options.append((Unit(size, True), wide, pages))
+            if spread is not None and budget > 0 and hero < 0:
+                flags = crossable_flags(window, plain[pos:pos + size] if plain else None)
+                if any(flags):
+                    fold = Fold(spread.fold_x, spread.clear, flags)
+                    wide = layout_photos(window, spread.width, spread.height, gap,
+                                         min_area, fold=fold, strips=window_strips)
+                    if wide is not None and wide.crossing:
+                        pages = 2 + (extra_pages(pos, size, True, wide) if extra_pages else 0)
+                        options.append((Unit(size, True), wide, pages))
         for state in range(states):
             for side in (0, 1):
                 for left in range(budget + 1):
                     top, pick = negative, None
-                    requested = span is not None and span[pos]
-                    if requested and side == 1 and options and options[0][0].spread:
+                    requested_here = any(unit.requested for unit, _found, _pages in options)
+                    if requested_here and side == 1:
                         # a requested double page can't start on a right page: a blank page first
                         tail = best[pos][0][0][left]   # (state 0, side 0 of this position is done already)
                         if tail != negative:
                             top = tail - PAGE_COST - FILLER_PENALTY
                             pick = (Unit(0, False, True), 0, 0, left)
                     for unit, found, pages in options:
-                        if unit.spread and (side != 0 or (left == 0 and not requested)):
+                        if unit.spread and (side != 0 or (left == 0 and not unit.requested)):
                             continue   # starts on a left page, and needs budget (a requested one needs none)
-                        if unit.spread and requested:
+                        if unit.spread and unit.requested:
                             score = 2 * (found.coverage - PAGE_COST)
                             next_state, next_left = 5, left
                         elif unit.spread:
@@ -447,7 +670,11 @@ def plan_photo_units(
                             if unit.size == 1 and solo is not None and solo[pos]:
                                 score = found.coverage - PAGE_COST   # asked for: no accent penalties
                                 next_state = 0
+                            elif unit.hero >= 0:
+                                next_state = 0   # a highlight and the photos that share its page
                             elif unit.size == 1:
+                                if plain is not None and plain[pos]:
+                                    score -= PLAIN_SINGLE_PENALTY
                                 if found.coverage < SINGLE_FILL_TARGET:
                                     score -= SINGLE_FILL_TARGET - found.coverage
                                 run = state if 1 <= state <= 3 else 0

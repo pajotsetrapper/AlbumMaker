@@ -457,7 +457,12 @@ edge, so check in the service's preview that nothing important sits close to it.
 <b>Panoramas across two pages</b> sets how readily a wide panorama is printed over both pages of
 a double page: <i>Never</i>, <i>Few</i>, <i>Some</i> or <i>Many</i>. The choice also limits how many
 such double pages the album gets. A photo you marked <b>Spread</b> in the browser (see
-<b>Editing</b>) always gets a double page, whatever this setting says.
+<b>Editing</b>) always gets a double page, whatever this setting says. With <b>Let other photos share the
+page of a highlighted photo</b> on (the default), a photo marked <b>Full page</b> or <b>Spread</b> stays
+the highlight of its page but other photos may fill the space it leaves, so it need not be alone or centred;
+it keeps most of its size and stays clearly the biggest photo. Turn it off to print every such photo alone.
+A photo marked <b>Keep ordinary</b> never gets a page or a double page of its own unless nothing else can go
+with it.
 If the album has more pages than the book takes, AlbumMaker first tries again with fewer panorama
 double pages. If that is not enough, the problem window says how many pages are too many and
 offers a <b>Use &hellip;</b> button for each other book your album really fits in: it selects that
@@ -763,11 +768,14 @@ see it.</li>
 <li><b>Captions:</b> type in the caption box under a photo in the slideshow, then press Enter or click
 away.</li>
 <li><b>Favorite</b> (or <b>S</b>) marks a photo with &#9733;. On a day page, the &#9734; / &#9733; button on each thumbnail does the same without opening the photo.</li>
-<li><b>Full page</b> and <b>Spread</b> (under the star of a favorite, or keys <b>P</b> and <b>D</b> in the
-slideshow) tell the print album how to place the photo: <b>Full page</b> prints it alone on a page,
-<b>Spread</b> prints it alone across two facing pages (the fold runs through it, and photos are never
-cropped). A photo has at most one of the two; clicking the active one clears it. They only count while
-the photo is a visible favorite and never show on a static site. Small buttons next to the
+<li><b>Full page</b>, <b>Spread</b> and <b>Keep ordinary</b> (under the star of a favorite, or keys
+<b>P</b>, <b>D</b> and <b>N</b> in the slideshow) tell the print album how to place the photo:
+<b>Full page</b> makes it the highlight of a page, <b>Spread</b> of two facing pages (the fold runs through
+it, and photos are never cropped); with <b>Let other photos share the page of a highlighted photo</b> on in
+the <b>Print album</b> panel, smaller photos may fill the room it leaves, otherwise it is printed alone.
+<b>Keep ordinary</b> says the opposite: this photo never gets a page or a double page of its own and stays a
+normal photo in the layout. A photo has only one of the three; clicking the active one clears it. They only
+count while the photo is a visible favorite and never show on a static site. Small buttons next to the
 <b>&#9733; Favorites</b> filter show how many photos carry each and show only those.</li>
 <li><b>Set as cover</b> makes the photo that day's card on the trip homepage; <b>Set trip cover</b>
 makes it the cover of the whole trip in the trip list.</li>
@@ -1420,6 +1428,17 @@ class MainWindow(QMainWindow):
         album_spreads_layout.addWidget(self.album_template_combo)
         album_spreads_layout.addStretch(1)
         layout.addWidget(self.album_spreads_row)
+
+        self.album_shared_check = QCheckBox("Let other photos share the page of a highlighted photo")
+        self.album_shared_check.setChecked(True)
+        self.album_shared_check.setToolTip(
+            "A photo marked Full page or Spread stays the highlight of its page: it keeps most of\n"
+            "its size and stays clearly bigger than the photos that share the page. With this on,\n"
+            "other photos may fill the space that is left (the highlight need not be centred).\n"
+            "Turn it off to print every such photo alone.")
+        layout.addWidget(self.album_shared_check)
+        self.album_shared_check.setVisible(False)
+        self.album_shared_check.toggled.connect(self._schedule_save)
         self.album_spreads_row.setVisible(False)
         self.album_spreads_combo.currentIndexChanged.connect(self._schedule_save)
         self.album_template_combo.currentIndexChanged.connect(self._schedule_save)
@@ -1749,7 +1768,7 @@ class MainWindow(QMainWindow):
         with _signals_blocked(self.theme_combo, self.template_combo,
                               self.album_provider_combo, self.album_format_combo,
                               self.album_spreads_combo, self.album_template_combo,
-                              self.index_cache, self.tile_cache):
+                              self.album_shared_check, self.index_cache, self.tile_cache):
             self._fill_widgets_from_settings()
 
     def _fill_widgets_from_settings(self) -> None:
@@ -1779,6 +1798,7 @@ class MainWindow(QMainWindow):
         self.album_template_combo.setCurrentIndex(
             max(0, self.album_template_combo.findData(
                 self.settings["library"].get("album_template", ""))))
+        self.album_shared_check.setChecked(bool(self.settings["library"].get("album_shared", True)))
         self.album_spreads_combo.setCurrentIndex(
             max(0, self.album_spreads_combo.findData(
                 self.settings["library"].get("album_spreads", "some")))
@@ -1977,6 +1997,8 @@ class MainWindow(QMainWindow):
         if saved.get("spreads"):
             self.album_spreads_combo.setCurrentIndex(
                 max(0, self.album_spreads_combo.findData(saved["spreads"])))
+        if isinstance(saved.get("shared"), bool):
+            self.album_shared_check.setChecked(saved["shared"])
 
     def _update_trip_count(self) -> None:
         count = self.trip_table.rowCount()
@@ -2067,6 +2089,7 @@ class MainWindow(QMainWindow):
         )
         self.album_format_row.setVisible(is_album)
         self.album_spreads_row.setVisible(is_album)
+        self.album_shared_check.setVisible(is_album)
         album_settings_enabled = is_album and not running
         # the folder of a running export or build must not change under it: the result window opens it
         self.output_dir.setEnabled(not (running and self._process_kind in ("build", "print album")))
@@ -2075,6 +2098,7 @@ class MainWindow(QMainWindow):
         self.album_format_combo.setEnabled(album_settings_enabled)
         self.album_spreads_combo.setEnabled(album_settings_enabled)
         self.album_template_combo.setEnabled(album_settings_enabled)
+        self.album_shared_check.setEnabled(album_settings_enabled)
 
         if running:
             preparing = self._process_kind == "server" and not self._server_ready
@@ -2180,7 +2204,8 @@ class MainWindow(QMainWindow):
                                          or DEFAULT_FORMATS[self.album_provider_combo.currentData()
                                                             or "fotofabriek"]),
                         "album_spreads": self.album_spreads_combo.currentData() or "some",
-                        "album_template": self.album_template_combo.currentData() or ""},
+                        "album_template": self.album_template_combo.currentData() or "",
+                        "album_shared": self.album_shared_check.isChecked()},
             "trips": [
                 {
                     "path": str(self.trip_table.item(row, 0).data(Qt.ItemDataRole.UserRole)),
@@ -2618,6 +2643,7 @@ class MainWindow(QMainWindow):
                 library_file=library_file,
                 spreads=self.album_spreads_combo.currentData() or "some",
                 album_template=self.album_template_combo.currentData() or "",
+                shared_highlights=self.album_shared_check.isChecked(),
             )
         except (OSError, SettingsError, ValueError, KeyError) as exc:
             QMessageBox.warning(self, "Cannot export print album", str(exc))

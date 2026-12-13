@@ -26,7 +26,7 @@ class ContentLayoutTests(unittest.TestCase):
         return set_photo_fields(content, rel, favorite=True, **kw)
 
     def test_layout_values(self):
-        self.assertEqual(LAYOUTS, ("full", "spread"))
+        self.assertEqual(LAYOUTS, ("full", "spread", "plain"))
 
     def test_hint_needs_a_favorite(self):
         c = {}
@@ -51,6 +51,16 @@ class ContentLayoutTests(unittest.TestCase):
         self.assertEqual(c["photos"]["a.jpg"]["layout"], "spread")       # replaced, not added
         self.assertEqual(set_photo_fields(c, "a.jpg", layout="")["layout"], "")
         self.assertNotIn("layout", c["photos"]["a.jpg"])                 # only non-defaults are stored
+
+    def test_plain_is_a_third_value_that_replaces_the_others(self):
+        c = {}
+        self.favorite(c, layout="spread")
+        self.assertEqual(set_photo_fields(c, "a.jpg", layout="plain")["layout"], "plain")
+        self.assertEqual(c["photos"]["a.jpg"]["layout"], "plain")
+        c = {"photos": {"b.jpg": {"favorite": True, "layout": "plain"}}}
+        self.assertEqual(photo_entry(c, "b.jpg")["layout"], "plain")
+        set_photo_fields(c, "b.jpg", hidden=True)
+        self.assertEqual(photo_entry(c, "b.jpg")["layout"], "")          # only for visible favourites
 
     def test_unknown_value_is_refused_and_ignored_when_hand_edited(self):
         with self.assertRaises(ValueError):

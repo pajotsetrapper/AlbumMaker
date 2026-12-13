@@ -274,6 +274,7 @@ img,video{max-width:100%; display:block;}
 .layout-filter.active .layout-ico{fill:currentColor;}
 #thumb-grid.layout-only-full .thumb:not(.layout-full){display:none;}
 #thumb-grid.layout-only-spread .thumb:not(.layout-spread){display:none;}
+#thumb-grid.layout-only-plain .thumb:not(.layout-plain){display:none;}
 .slideshow-btn .layout-ico{width:1rem; height:.75rem; margin-right:.4rem; vertical-align:-.05em;}
 .slideshow-btn.on .layout-ico{fill:currentColor;}
 .slideshow-btn:disabled{opacity:.4; cursor:not-allowed;}

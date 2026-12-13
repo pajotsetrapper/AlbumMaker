@@ -97,10 +97,11 @@ def day_text(content: dict, date_key: str) -> tuple:
 #
 #   "photos": { "<path relative to the photos folder>":
 #                 {"caption": "...", "favorite": true, "hidden": true,
-#                  "layout": "full" | "spread"} }
-#     "layout" is a print-album hint for a favorite: "full" = this photo alone
-#     on a page, "spread" = across a double page. One value, so a photo can never
-#     have both. It only counts while the photo is a visible favorite.
+#                  "layout": "full" | "spread" | "plain"} }
+#     "layout" is a print-album hint for a favorite: "full" = this photo is the
+#     highlight of a page, "spread" = of a double page, "plain" = keep it an
+#     ordinary photo (never a page or a double page of its own). One value, so a
+#     photo can only have one. It only counts while the photo is a visible favorite.
 #   "days":   { "<date>": {"title": "...", "description": "...",
 #                          "cover": "<same kind of relative path>"} }
 #   "title", "subtitle": the trip's own, also editable from the trip's main page
@@ -113,7 +114,7 @@ CAPTION_MAX = 2000
 
 # Print-album layout hints (see the comment above). Anything else stored in a
 # hand-edited file is treated as "no hint".
-LAYOUTS = ("full", "spread")
+LAYOUTS = ("full", "spread", "plain")
 
 
 
@@ -166,7 +167,7 @@ def set_photo_fields(content: dict, rel: str, caption=None, favorite=None, hidde
     Values are stored on `rel`. Clearing a field also clears it on `aliases`
     (the photo's byte-identical duplicates), since photo_entry merges them:
     otherwise "unhide" could leave the photo hidden through a copy.
-    `layout`: "full" or "spread" sets the hint, "" clears it, None leaves it.
+    `layout`: "full", "spread" or "plain" sets the hint, "" clears it, None leaves it.
     Setting it also removes it from the duplicates, so they can never disagree."""
     photos = content.get("photos")
     if not isinstance(photos, dict):
@@ -212,7 +213,8 @@ def set_cover(content: dict, date_key: str, rel: Optional[str]):
 
 def print_choices(content: dict) -> dict:
     """The print album choices saved with the trip ("print" in trip_content.json): the
-    service, its book format and the panorama level. Only valid values come back, so
+    service, its book format, the panorama level and whether other photos may share the
+    page of a highlighted photo. Only valid values come back, so
     a hand-edited or outdated file never breaks an export."""
     from .print_formats import PROVIDERS, SPREAD_CHOICES, formats_for_provider
     saved = content.get("print")
@@ -227,10 +229,13 @@ def print_choices(content: dict) -> dict:
             out["format"] = key
     if saved.get("spreads") in SPREAD_CHOICES:
         out["spreads"] = saved["spreads"]
+    if isinstance(saved.get("shared"), bool):
+        out["shared"] = saved["shared"]
     return out
 
 
-def set_print_choices(content: dict, provider=None, album_format=None, spreads=None) -> dict:
+def set_print_choices(content: dict, provider=None, album_format=None, spreads=None,
+                      shared=None) -> dict:
     """Save the print choices. `provider` "" forgets the service (and its format); a service
     without a format gets its recommended one. Raises ValueError for unknown values."""
     from .print_formats import DEFAULT_FORMATS, PROVIDERS, SPREAD_CHOICES, formats_for_provider
@@ -257,6 +262,10 @@ def set_print_choices(content: dict, provider=None, album_format=None, spreads=N
         if spreads not in SPREAD_CHOICES:
             raise ValueError("Unknown panorama level")
         saved["spreads"] = spreads
+    if shared is not None:
+        if not isinstance(shared, bool):
+            raise ValueError("shared must be true or false")
+        saved["shared"] = shared
     if saved:
         content["print"] = saved
     else:

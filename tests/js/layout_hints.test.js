@@ -1,4 +1,4 @@
-// Print-album layout hints in the viewer: "full page" / "spread" on a favorite.
+// Print-album layout hints in the viewer: "full page" / "spread" / "keep ordinary" on a favorite.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture, sleep, load, press, thumbs, readContent, writeContent } = require('./lib');
@@ -69,6 +69,49 @@ test('P and D set the layout of the open photo, and the viewer buttons follow', 
   byId(w, 'edit-layout-spread').click();                     // the button toggles it off again
   await sleep(400);
   assert.equal('layout' in photo('a1.jpg'), false);
+});
+
+test('keep ordinary is a third hint: thumbnail button, N key, viewer button and filter chip', async () => {
+  writeContent(fixture.initialContent);
+  const { w } = await load(fixture.server, DAY);
+  const a1 = thumbs(w)[0];
+  assert.equal(layoutBtn(a1, 'plain').getAttribute('aria-pressed'), 'false');
+  assert.match(layoutBtn(a1, 'plain').title, /never print this photo alone on a page or across two pages/);
+  layoutBtn(a1, 'full').click();
+  await sleep(400);
+  layoutBtn(a1, 'plain').click();                            // replaces Full page: one value only
+  await sleep(400);
+  assert.equal(photo('a1.jpg').layout, 'plain');
+  assert.equal(a1.classList.contains('layout-plain'), true);
+  assert.equal(a1.classList.contains('layout-full'), false);
+  const chip = w.document.querySelector('.layout-filter[data-layout="plain"]');
+  assert.equal(chip.hidden, false);
+  assert.match(chip.textContent, /Keep ordinary \(1\)/);
+  chip.click();
+  assert.equal(byId(w, 'thumb-grid').classList.contains('layout-only-plain'), true);
+  chip.click();
+  a1.click();                                                // the viewer: N toggles it, the button follows
+  assert.equal(byId(w, 'edit-layout-plain').classList.contains('on'), true);
+  press(w, 'n');
+  await sleep(400);
+  assert.equal('layout' in photo('a1.jpg'), false);
+  assert.equal(byId(w, 'edit-layout-plain').classList.contains('on'), false);
+  press(w, 'n');
+  await sleep(400);
+  assert.equal(photo('a1.jpg').layout, 'plain');
+  byId(w, 'edit-layout-plain').click();
+  await sleep(400);
+  assert.equal('layout' in photo('a1.jpg'), false);
+});
+
+test('a photo that is not a favorite cannot be kept ordinary either', async () => {
+  writeContent(fixture.initialContent);
+  const { w } = await load(fixture.server, DAY);
+  thumbs(w)[1].click();                                      // a2: no favorite
+  assert.equal(byId(w, 'edit-layout-plain').disabled, true);
+  press(w, 'n');
+  await sleep(300);
+  assert.equal('a2.jpg' in (readContent().photos || {}) && 'layout' in photo('a2.jpg'), false);
 });
 
 test('in the viewer the layout buttons are off until the photo is a favorite', async () => {

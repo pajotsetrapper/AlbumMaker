@@ -425,7 +425,8 @@ def editor_print_options() -> dict:
              "maxPages": f.max_pages - (2 if f.first_page_left else 0)}
             for f in formats_for_provider(key)]
     return {"providers": providers, "formats": formats,
-            "spreads": [list(pair) for pair in SPREAD_LABELS], "defaults": dict(DEFAULT_FORMATS)}
+            "spreads": [list(pair) for pair in SPREAD_LABELS], "defaults": dict(DEFAULT_FORMATS),
+            "sharedDefault": True}
 
 
 def page_count_limits() -> dict:

@@ -38,13 +38,16 @@
       <li><h2>Watch the page counter</h2>
 <p>Next to the favourites filter, a line shows how many favourites the whole trip has and about how many pages they make, for example <em>42 favourites → about 8–43 pages</em>. It is a range because the exact layout is decided at export. It turns amber when you have too few photos for any book (blank lined pages would be added) or too many for any print service.</p></li>
       <li><h2>Choose the book</h2>
-<p>The <b>Print album</b> panel next to the counter has three choices:</p>
+<p>The <b>Print album</b> panel next to the counter has four choices:</p>
 <ul><li><b>Print album:</b> the print service. Fotofabriek and CEWE are marked <b>(PDF)</b>: they get print-ready PDFs. Albelli and smartphoto get page images for their online editor.</li>
 <li><b>Book:</b> the size and cover, grouped as hardcover, softcover, layflat or spiral and ordered from small to large.</li>
-<li><b>Panoramas across two pages:</b> how readily a wide panorama runs across both pages of a double page (Never, Few, Some, Many).</li></ul>
+<li><b>Panoramas across two pages:</b> how readily a wide panorama runs across both pages of a double page (Never, Few, Some, Many).</li>
+<li><b>Let other photos share the page of a highlighted photo:</b> on by default. A photo you mark <b>Full page</b> or <b>Spread</b> stays the highlight, but other photos may fill the space it leaves. Turn it off to print such photos alone.</li></ul>
 <p>The choice is saved with the trip. Once a book is chosen the counter uses its own limits, for example <em>34 favourites → about 7–35 pages · this book takes 24–140</em>, and warns precisely.</p></li>
-      <li><h2>Give special photos a page of their own</h2>
-<p>Under the star of every favourite are two small buttons. <b>Full page</b> (<kbd>P</kbd>) prints the photo alone on a page. <b>Spread</b> (<kbd>D</kbd>) prints it alone across two facing pages; the fold runs through the middle of the photo, so choose it for wide panoramas. Photos are never cropped. A photo has at most one of the two, and clicking the active one clears it. They only work on visible favourites, and the buttons next to <b>★ Favorites</b> count and show the marked photos.</p></li>
+      <li><h2>Highlight special photos, and keep others ordinary</h2>
+<p>Under the star of every favourite are three small buttons. <b>Full page</b> (<kbd>P</kbd>) makes the photo the highlight of a page. <b>Spread</b> (<kbd>D</kbd>) makes it the highlight of two facing pages; the fold runs through the photo, so choose it for wide panoramas. Photos are never cropped.</p>
+<p>A highlight keeps most of its size and stays clearly the biggest photo. If it leaves room, and <b>Let other photos share the page of a highlighted photo</b> is on, one or two smaller photos fill the space, so the highlight need not be centred. If it fills its page, it stays alone. <b>Keep ordinary</b> (<kbd>N</kbd>) is the opposite: the photo never gets a page or a double page of its own, and it never runs across the fold, unless nothing else can go with it.</p>
+<p>A photo has only one of the three, and clicking the active button clears it. They only work on visible favourites, and the buttons next to <b>★ Favorites</b> count and show the marked photos. When you export, the export note says which highlights share a page.</p></li>
       <li><h2>Let the rest arrange itself</h2>
 <p>All other favourites are arranged automatically: side by side or stacked so that every page has straight edges, with captions in a strip under each photo. Wide panoramas can run across two pages by themselves, depending on your panorama setting.</p></li>
       <li><h2>Add stories and captions</h2>
@@ -52,13 +55,13 @@
       <li><h2>Choose the cover</h2>
 <p>Open a photo and press <b>Set trip cover</b>. That photo is the front cover of the book. Until you choose one, a hint next to the counter says that the first photo is used.</p></li>
     </ol>
-    <aside class="see"><h2>What you should see</h2><p>A line of text next to the favourites filter, such as “34 favourites → about 7–35 pages”, a <b>Print album</b> panel with three drop-down menus, and gold <b>Full page</b> / <b>Spread</b> icons on the photos you marked.</p></aside>
+    <aside class="see"><h2>What you should see</h2><p>A line of text next to the favourites filter, such as “34 favourites → about 7–35 pages”, a <b>Print album</b> panel with three drop-down menus and a checkbox, and gold <b>Full page</b> / <b>Spread</b> / <b>Keep ordinary</b> icons on the photos you marked.</p></aside>
     <section class="more"><h3>Tips</h3>
 <ul><li>Photos with a low resolution print soft. The export warns about photos below 200 DPI; a big photo on a full page needs more pixels than a small one in a collage.</li>
 <li>Days with GPS data get route maps in the book. Maps are drawn from online map data when you export, so you need internet then.</li>
 <li>A double page always starts on a left page. If the pages before it would put it on a right page, AlbumMaker rearranges earlier photos and, only if needed, adds one blank lined page. The export tells you.</li></ul></section>
     <section class="trouble"><h2>If something looks different</h2>
-      <details><summary>The Full page and Spread buttons are greyed out</summary><p>They only work on a photo that is a visible favourite. Mark it with ★ first; hidden photos and videos cannot have a layout.</p></details>
+      <details><summary>The Full page, Spread and Keep ordinary buttons are greyed out</summary><p>They only work on a photo that is a visible favourite. Mark it with ★ first; hidden photos and videos cannot have a layout.</p></details>
       <details><summary>The counter says I have too few photos</summary><p>That is a hint, not an error. Books have a minimum number of pages, and the export fills the gap with blank lined pages for notes. Add favourites if you would rather have photos there.</p></details>
       <details><summary>I do not see the Print album panel or the counter</summary><p>They only show while you are editing, on a day page of the live server. A static site or the visitor preview does not have them.</p></details>
       <details><summary>The export says the album needs more pages than the book takes</summary><p>See <a href="troubleshooting.html">Troubleshooting</a>: AlbumMaker first tries fewer panorama double pages by itself, then lists books that really fit.</p></details>

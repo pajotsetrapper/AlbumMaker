@@ -30,8 +30,9 @@ from .imaging import LANCZOS, open_upright
 from .locations import describe_days, localize_items, locate_items
 from .model import DayGroup, MediaItem
 from .print_layout import (
-    END_LEFT_BONUS, PANORAMA_RATIO, SPREAD_LEVELS, Fold, SpreadSpec, best_prefix_layout,
-    grid_layout, layout_photos, plan_photo_units, spread_budget,
+    END_LEFT_BONUS, HERO_DOMINANCE, HERO_KEEP_PAGE, HERO_KEEP_SPREAD, PANORAMA_RATIO,
+    SPREAD_LEVELS, Fold, SpreadSpec, best_prefix_layout, crossable_flags, grid_layout,
+    layout_photos, layout_with_highlight, plan_photo_units, spread_budget,
 )
 from .print_formats import (
     AlbumFormat,
@@ -1343,12 +1344,17 @@ class PagePlan:
 def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeometry,
                       theme: str, next_page: int = 2, end_left: bool = False,
                       spreads="some", max_spreads: Optional[int] = None,
-                      hints: Optional[dict] = None) -> list[PagePlan]:
+                      hints: Optional[dict] = None, shared: bool = False,
+                      plain: Optional[frozenset] = None) -> list[PagePlan]:
     """Plan a run of photo pages. ``next_page`` is the number of the first page
     (page 1 is a right page, so even numbers are left pages). With ``end_left``
     the run prefers to end so the next page, a story page, is a left page.
     ``hints`` maps a photo's path to its layout hint: "full" gets a page of its own,
-    "spread" a double page of its own (whatever the setting for panoramas)."""
+    "spread" a double page of its own (whatever the setting for panoramas). With
+    ``shared`` such a photo may share its page with a few smaller photos when there is
+    room, and stays the highlight. ``plain`` holds the photos marked "keep ordinary":
+    they never get a double page of their own, and a page of their own only if nothing
+    else can go with them."""
     if not entries:
         return []
     width, height = geometry.photo_area_size
@@ -1361,6 +1367,9 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
     span = [bool(hints) and hints.get(item.rel) == "spread" for item, _ in entries]
     if not any(span):
         span = None
+    plain_flags = [bool(plain) and item.rel in plain for item, _ in entries]
+    if not any(plain_flags):
+        plain_flags = None
     spread_area = geometry.spread_area_size
     level = _spread_level(spreads)
     # a double-page hint works even when the setting for panoramas is "never": the area is
@@ -1394,7 +1403,7 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
         start_left=next_page % 2 == 0,
         end_left_bonus=END_LEFT_BONUS if end_left else 0.0,
         extra_pages=extra_pages, max_spreads=0 if level == "off" else max_spreads,
-        strips=strips, solo=solo, span=span,
+        strips=strips, solo=solo, span=span, plain=plain_flags, share=shared,
     )
     pages: list[PagePlan] = []
     position = 0
@@ -1404,13 +1413,19 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
             pages.append(PagePlan("lined", filler=True))
             continue
         if unit.spread:
-            requested = bool(span and span[position])
-            fold = Fold(spec.fold_x, spec.clear,
-                        tuple(requested or ratio >= PANORAMA_RATIO
-                              for ratio in ratios[position:position + size]))
-            found = layout_photos(ratios[position:position + size], spec.width, spec.height,
-                                  geometry.gap, 0 if requested else min_area, fold=fold,
-                                  strips=strips[position:position + size])
+            window = ratios[position:position + size]
+            window_strips = strips[position:position + size]
+            if unit.requested and size > 1:      # the highlight and the photos that share its double page
+                found = layout_with_highlight(
+                    window, unit.hero, spec.width, spec.height, geometry.gap, min_area,
+                    window_strips, (spec.fold_x, spec.clear), HERO_KEEP_SPREAD, HERO_DOMINANCE)
+            else:
+                fold = Fold(spec.fold_x, spec.clear, crossable_flags(
+                    window, plain_flags[position:position + size] if plain_flags else None,
+                    unit.hero, unit.requested))
+                found = layout_photos(window, spec.width, spec.height, geometry.gap,
+                                      0 if unit.requested else min_area, fold=fold,
+                                      strips=window_strips)
             if found is None:
                 raise ValueError("Could not lay out the planned double page.")
             placements = placements_for(position, size, found.boxes)
@@ -1418,6 +1433,15 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
             pages.append(PagePlan("spread", spread=double, half=0))
             pages.append(PagePlan("spread", spread=double, half=1))
             texts = _caption_overflows(placements, geometry.size[0], theme, fold_edge)
+        elif unit.hero >= 0 and size > 1:        # the highlight and the photos that share its page
+            found = layout_with_highlight(
+                ratios[position:position + size], unit.hero, width, height, geometry.gap,
+                min_area, strips[position:position + size], None, HERO_KEEP_PAGE, HERO_DOMINANCE)
+            if found is None:
+                raise ValueError("Could not lay out the planned photo page.")
+            placements = placements_for(position, size, found.boxes)
+            pages.append(PagePlan("photos", photos=placements))
+            texts = _caption_overflows(placements, geometry.size[0], theme)
         else:
             placed, boxes = _photo_collage_layout(
                 entries[position:position + size], width, height, exact_count=size,
@@ -1448,11 +1472,16 @@ def _spreads_aligned(pages: list[PagePlan]) -> bool:
 
 def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: list[DayGroup],
                 favourites: dict, content: dict, style: PrintStyle,
-                theme: str, spreads="some", hints: Optional[dict] = None) -> list[PagePlan]:
+                theme: str, spreads="some", hints: Optional[dict] = None,
+                shared: bool = False) -> list[PagePlan]:
     """Decide every page of the album (text, photo boxes, page order) up front.
-    ``hints`` maps a favourite's path to its layout hint ("full" / "spread")."""
+    ``hints`` maps a favourite's path to its layout hint ("full" / "spread" / "plain").
+    With ``shared``, a photo flagged "full" or "spread" may share its page with a few
+    smaller photos when there is room."""
     pages: list[PagePlan] = [PagePlan("title")]
-    hints = hints or {}
+    # "plain" photos only keep to the ordinary layout; they ask nothing of the planner
+    plain = frozenset(rel for rel, layout in (hints or {}).items() if layout == "plain")
+    hints = {rel: layout for rel, layout in (hints or {}).items() if layout in ("full", "spread")}
     level = _spread_level(spreads)
     # photos with a page or double page of their own can't take part in a panorama spread, so
     # they don't count towards how many double pages the planner may pick by itself
@@ -1469,7 +1498,7 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
         quota = budget if photos_seen >= total_photos else round(
             budget * photos_seen / max(1, total_photos))
         run = _plan_photo_pages(entries, geometry, theme, len(pages) + 1, end_left,
-                                level, max(0, quota - spreads_used), hints)
+                                level, max(0, quota - spreads_used), hints, shared, plain)
         # only the double pages the planner picked itself use up the budget
         spreads_used += sum(1 for page in run if page.kind == "spread" and page.half == 0
                             and not any(hints.get(it.rel) == "spread" for it, _c, _b in page.spread.photos))
@@ -1521,11 +1550,13 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
         # the last to go (they are then planned as ordinary photos, and the export says so).
         if level != "off":
             return _plan_album(geometry, profile, selected_days, favourites, content,
-                               style, theme, spreads="off", hints=hints)
+                               style, theme, spreads="off",
+                               hints={**hints, **{rel: "plain" for rel in plain}}, shared=shared)
         if any(layout == "spread" for layout in hints.values()):
             return _plan_album(geometry, profile, selected_days, favourites, content, style, theme,
                                spreads="off",
-                               hints={rel: layout for rel, layout in hints.items() if layout != "spread"})
+                               hints={**{rel: layout for rel, layout in hints.items() if layout != "spread"},
+                                      **{rel: "plain" for rel in plain}}, shared=shared)
     while len(pages) < _minimum_supported_page_count(profile, len(pages)):
         pages.append(PagePlan("lined"))
     return pages
@@ -1543,16 +1574,21 @@ def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry,
     notes: list[str] = []
     if full:
         width, height = geometry.photo_area_size
-        alone, thin = set(), []
+        alone, together, thin = set(), set(), []
         for plan in plans:
-            if plan.kind == "photos" and len(plan.photos) == 1 and plan.photos[0][0].rel in full:
-                item, _caption, box = plan.photos[0]
-                alone.add(item.rel)
+            if plan.kind != "photos":
+                continue
+            for item, _caption, box in plan.photos:
+                if item.rel not in full:
+                    continue
+                (alone if len(plan.photos) == 1 else together).add(item.rel)
                 ratio = _photo_aspect_ratio(item)
                 fill = _photo_area_in_box(ratio, _split_cell(box, ratio)[0]) / max(1, width * height)
-                if fill < FULL_PAGE_LOW_FILL:
+                if fill < FULL_PAGE_LOW_FILL and len(plan.photos) == 1:
                     thin.append((fill, item.rel))
-        notes.append(f"Full-page hints: {len(alone)} of {len(full)} photo(s) printed alone on a page.")
+        notes.append(f"Full-page hints: {len(alone)} of {len(full)} photo(s) printed alone on a page"
+                     + (f", {len(together)} as the highlight of a page shared with other photos."
+                        if together else "."))
         if thin:
             notes.append(
                 f"{len(thin)} full-page photo(s) fill under {FULL_PAGE_LOW_FILL:.0%} of the page "
@@ -1562,7 +1598,7 @@ def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry,
     if spread:
         wanted = set(spread)
         width, height = geometry.spread_area_size
-        double, thin = set(), []
+        double, together, thin = set(), set(), []
         for plan in plans:
             if plan.kind == "spread" and plan.half == 0:
                 for item, _caption, box in plan.spread.photos:
@@ -1570,9 +1606,12 @@ def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry,
                         double.add(item.rel)
                         ratio = _photo_aspect_ratio(item)
                         fill = _photo_area_in_box(ratio, _split_cell(box, ratio)[0]) / max(1, width * height)
-                        if fill < SPREAD_LOW_FILL:
+                        if len(plan.spread.photos) > 1:
+                            together.add(item.rel)
+                        elif fill < SPREAD_LOW_FILL:
                             thin.append((fill, item.rel))
-        notes.append(f"Two-page-spread hints: {len(double)} of {len(wanted)} photo(s) printed across a double page.")
+        notes.append(f"Two-page-spread hints: {len(double)} of {len(wanted)} photo(s) printed across a double page"
+                     + (f", {len(together)} of them sharing it with other photos." if together else "."))
         missed = sorted(wanted - double)
         if missed:
             notes.append("Not applied (the double pages could not be laid out): " + ", ".join(missed[:10])
@@ -1590,6 +1629,15 @@ def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry,
                 f"{len(fillers)} blank lined page(s) were added so that a requested double page starts on a "
                 "left page (page " + ", ".join(str(number) for number in fillers[:10])
                 + (" ..." if len(fillers) > 10 else "") + ").")
+    plain = {rel for rel, layout in hints.items() if layout == "plain"}
+    if plain:
+        lonely = sorted(plan.photos[0][0].rel for plan in plans
+                        if plan.kind == "photos" and len(plan.photos) == 1
+                        and plan.photos[0][0].rel in plain)
+        if lonely:
+            notes.append(f"{len(lonely)} photo(s) marked keep ordinary had to print alone on a page, "
+                         "as no other photo could go with them: " + ", ".join(lonely[:10])
+                         + (" ..." if len(lonely) > 10 else ""))
     return notes
 
 
@@ -1760,6 +1808,8 @@ def _use_saved_print_choices(args, content: dict) -> None:
             else DEFAULT_FORMATS[args.provider]
     if getattr(args, "spreads", None) is None:
         args.spreads = saved.get("spreads", "some")
+    if getattr(args, "shared_highlights", None) is None:
+        args.shared_highlights = saved.get("shared", True)
 
 
 def _format_geometry(profile: AlbumFormat, dpi: int):
@@ -1938,6 +1988,7 @@ def export_album(args) -> tuple[int, int]:
         spreads = spreads_requested = _spread_level(getattr(args, "spreads", "some"))
         # layout hints (photo -> "full" / "spread"); photo_entry only reports one for a
         # visible favourite, and `favourites` holds nothing else
+        shared = bool(getattr(args, "shared_highlights", True))
         hints = {rel: layout for rel, item in favourites.items()
                  if (layout := photo_entry(content, item)["layout"])}
         # A layflat book starts on a left page. The album is laid out for a right-hand
@@ -1948,10 +1999,10 @@ def export_album(args) -> tuple[int, int]:
                         if extra_pages else profile)
         def plan_with(level):
             first = _plan_album(image_geometry, plan_profile, selected_days, favourites,
-                                content, style, args.template, level, hints)
+                                content, style, args.template, level, hints, shared)
             second = (first if pdf_geometry == image_geometry
                       else _plan_album(pdf_geometry, plan_profile, selected_days, favourites,
-                                       content, style, args.template, level, hints))
+                                       content, style, args.template, level, hints, shared))
             return first, second
 
         def too_long(plan) -> bool:
@@ -1989,7 +2040,7 @@ def export_album(args) -> tuple[int, int]:
                 option_profile = (replace(option, min_pages=option.min_pages - option_extra)
                                   if option_extra else option)
                 return _plan_album(geometry, option_profile, selected_days, favourites, content,
-                                   style, args.template, level, hints)
+                                   style, args.template, level, hints, shared)
 
             suggestions, checked, timed_out = _suggest_books(
                 profile, len(pdf_plan), plan_for, spreads_requested,
@@ -2234,6 +2285,11 @@ def build_parser() -> argparse.ArgumentParser:
                              "off, few, some or many (default: the level saved for the trip, else some). "
                              "The level also caps the "
                              "number of such pages in the album.")
+    parser.add_argument("--shared-highlights", action=argparse.BooleanOptionalAction, default=None,
+                        help="Let other photos share the page of a photo marked Full page or "
+                             "Spread when there is room; the marked photo stays the highlight "
+                             "(default: the choice saved for the trip, else on). "
+                             "--no-shared-highlights prints every such photo alone.")
     parser.add_argument("--suggest-lines", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--no-auto-fit", dest="auto_fit", action="store_false",
                         help="Do not reduce panorama double pages to make the album fit the book's "
