@@ -404,6 +404,28 @@ DEFAULT_FORMATS = {
 }
 
 
+SPREAD_CHOICES = ("off", "few", "some", "many")
+SPREAD_LABELS = (("off", "Never"), ("few", "Few"), ("some", "Some"), ("many", "Many"))
+COVER_LABELS = {"hardcover": "Hardcover", "softcover": "Softcover",
+                "layflat": "Layflat (vlakliggend)", "spiral": "Spiral (rings)"}
+
+
+def editor_print_options() -> dict:
+    """What the editor's "Print album" panel offers: services, their formats and page limits.
+    Layflat books start and end on a blank page that the album does not design, so their
+    limits are given for the designed pages."""
+    providers, formats = [], {}
+    for key, label in PROVIDERS:
+        providers.append([key, label + (" (PDF)" if provider_makes_pdf(key) else "")])
+        formats[key] = [
+            {"key": f.key, "label": f.label, "cover": COVER_LABELS.get(f.cover_type, f.cover_type),
+             "minPages": f.min_pages - (2 if f.first_page_left else 0),
+             "maxPages": f.max_pages - (2 if f.first_page_left else 0)}
+            for f in formats_for_provider(key)]
+    return {"providers": providers, "formats": formats,
+            "spreads": [list(pair) for pair in SPREAD_LABELS], "defaults": dict(DEFAULT_FORMATS)}
+
+
 def page_count_limits() -> dict:
     """The fewest and the most pages any print format accepts, for the editor's page counter."""
     formats = [fmt for key in DEFAULT_FORMATS for fmt in formats_for_provider(key)]

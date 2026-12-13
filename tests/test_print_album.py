@@ -33,6 +33,7 @@ from albummaker.print_album import (
 )
 from albummaker.print_formats import (
     AlbumFormat,
+    DEFAULT_FORMATS,
     album_format,
     cewe_spine_width_mm,
     formats_for_provider,
@@ -613,7 +614,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
 
     def test_spreads_option_choices_and_the_old_flag(self):
         base = ["-i", "trip", "-o", "out"]
-        self.assertEqual(build_parser().parse_args(base).spreads, "some")
+        self.assertIsNone(build_parser().parse_args(base).spreads)   # left open: the trip's saved level, else "some"
         self.assertEqual(build_parser().parse_args(base + ["--spreads", "few"]).spreads, "few")
         self.assertEqual(build_parser().parse_args(base + ["--no-spreads"]).spreads, "off")
         with self.assertRaises(SystemExit):
@@ -653,7 +654,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
                 "--no-places", "--dpi", "60", "--provider", "fotofabriek",
                 "--album-format", "a4-landscape", *flag,
             ])
-            self.assertEqual(args.spreads, "off" if flag else "some")
+            self.assertEqual(args.spreads, "off" if flag else None)
             with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class:
                 self._fake_renderer(renderer_class)
                 export_album(args)
@@ -1186,6 +1187,45 @@ class CoverTests(unittest.TestCase):
             info = (out / "EXPORT-INFO.txt").read_text(encoding="utf-8")
             self.assertEqual("Ring (spiral) binding" in info, expected)
 
+    def test_the_export_uses_the_choices_saved_for_the_trip_unless_told_otherwise(self):
+        from albummaker.print_album import _use_saved_print_choices
+        saved = {"print": {"provider": "cewe", "format": "large-portrait-hardcover", "spreads": "many"}}
+        args = SimpleNamespace(provider=None, album_format=None, spreads=None)
+        _use_saved_print_choices(args, saved)
+        self.assertEqual((args.provider, args.album_format, args.spreads),
+                         ("cewe", "large-portrait-hardcover", "many"))
+        typed = SimpleNamespace(provider="albelli", album_format=None, spreads="off")
+        _use_saved_print_choices(typed, saved)       # typed values win; the format is albelli's own
+        self.assertEqual((typed.provider, typed.album_format, typed.spreads),
+                         ("albelli", DEFAULT_FORMATS["albelli"], "off"))
+        nothing = SimpleNamespace(provider=None, album_format=None, spreads=None)
+        _use_saved_print_choices(nothing, {})
+        self.assertEqual((nothing.provider, nothing.album_format, nothing.spreads),
+                         ("fotofabriek", DEFAULT_FORMATS["fotofabriek"], "some"))
+        broken = SimpleNamespace(provider=None, album_format=None, spreads=None)
+        _use_saved_print_choices(broken, {"print": {"provider": "nobody", "format": 3, "spreads": "lots"}})
+        self.assertEqual((broken.provider, broken.spreads), ("fotofabriek", "some"))
+
+    def test_a_saved_choice_is_validated_and_saved_through_set_print_choices(self):
+        from albummaker.content import print_choices, set_print_choices
+        content = {"title": "Keep me"}
+        self.assertEqual(set_print_choices(content, provider="smartphoto"),
+                         {"provider": "smartphoto", "format": DEFAULT_FORMATS["smartphoto"]})
+        set_print_choices(content, album_format="l-spiral-square", spreads="few")
+        self.assertEqual(print_choices(content), {"provider": "smartphoto", "format": "l-spiral-square",
+                                                 "spreads": "few"})
+        set_print_choices(content, provider="albelli")           # another service: its own format
+        self.assertEqual(print_choices(content)["format"], DEFAULT_FORMATS["albelli"])
+        with self.assertRaises(ValueError):
+            set_print_choices(content, album_format="l-spiral-square")   # not an Albelli format
+        with self.assertRaises(ValueError):
+            set_print_choices(content, provider="nobody")
+        with self.assertRaises(ValueError):
+            set_print_choices(content, spreads="lots")
+        set_print_choices(content, provider="")                  # forget the service, keep the rest
+        self.assertEqual(print_choices(content), {"spreads": "few"})
+        self.assertEqual(content["title"], "Keep me")
+
     def test_a_word_wider_than_the_cell_is_broken_instead_of_overflowing(self):
         from albummaker.print_album import _font, _measure, _scratch_draw, _wrap
         draw, font = _scratch_draw(4), _font(30)
@@ -1221,7 +1261,7 @@ class CoverTests(unittest.TestCase):
             target = root / "a-file"
             target.write_text("x", encoding="utf-8")
             args = SimpleNamespace(input=root / "photos", output=target, provider="albelli",
-                                   album_format=None, cover_only=False)
+                                   album_format=None, cover_only=False, content=None)
             with self.assertRaisesRegex(ValueError, "not a folder"):
                 export_album(args)
 

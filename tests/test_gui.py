@@ -1063,6 +1063,30 @@ class MainWindowTests(unittest.TestCase):
         self.assertFalse(window.output_dir.isEnabled())
         self.assertFalse(window.browse_output_button.isEnabled())
 
+    def test_selecting_a_trip_starts_from_the_print_choices_saved_in_the_editor(self):
+        window = self.make_window()
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "trip_content.json").write_text(json.dumps({"print": {
+                "provider": "smartphoto", "format": "l-spiral-square", "spreads": "few"}}), encoding="utf-8")
+            window._add_trip_item(tmp)
+            window._update_trip_count()
+            window.album_radio.setChecked(True)
+            window.trip_table.selectRow(0)
+            self.assertEqual(window.album_provider_combo.currentData(), "smartphoto")
+            self.assertEqual(window.album_format_combo.currentData(), "l-spiral-square")
+            self.assertEqual(window.album_spreads_combo.currentData(), "few")
+            # a trip without a saved choice leaves the settings as they are
+            with tempfile.TemporaryDirectory() as other:
+                window._add_trip_item(other)
+                window._update_trip_count()
+                window.trip_table.clearSelection()
+                window.trip_table.selectRow(1)
+                self.assertEqual(window.album_provider_combo.currentData(), "smartphoto")
+            # a damaged file is ignored, not an error
+            (Path(tmp) / "trip_content.json").write_text("{not json", encoding="utf-8")
+            window.trip_table.clearSelection()
+            window.trip_table.selectRow(0)
+
     def test_print_album_workflow_requires_one_trip(self):
         window = self.make_window()
         with tempfile.TemporaryDirectory() as tmp:

@@ -210,6 +210,60 @@ def set_cover(content: dict, date_key: str, rel: Optional[str]):
         entry.pop("cover", None)
 
 
+def print_choices(content: dict) -> dict:
+    """The print album choices saved with the trip ("print" in trip_content.json): the
+    service, its book format and the panorama level. Only valid values come back, so
+    a hand-edited or outdated file never breaks an export."""
+    from .print_formats import PROVIDERS, SPREAD_CHOICES, formats_for_provider
+    saved = content.get("print")
+    if not isinstance(saved, dict):
+        return {}
+    out = {}
+    provider = saved.get("provider")
+    if isinstance(provider, str) and provider in dict(PROVIDERS):
+        out["provider"] = provider
+        key = saved.get("format")
+        if isinstance(key, str) and any(f.key == key for f in formats_for_provider(provider)):
+            out["format"] = key
+    if saved.get("spreads") in SPREAD_CHOICES:
+        out["spreads"] = saved["spreads"]
+    return out
+
+
+def set_print_choices(content: dict, provider=None, album_format=None, spreads=None) -> dict:
+    """Save the print choices. `provider` "" forgets the service (and its format); a service
+    without a format gets its recommended one. Raises ValueError for unknown values."""
+    from .print_formats import DEFAULT_FORMATS, PROVIDERS, SPREAD_CHOICES, formats_for_provider
+    saved = dict(content.get("print")) if isinstance(content.get("print"), dict) else {}
+    if provider is not None:
+        if provider == "":
+            saved.pop("provider", None)
+            saved.pop("format", None)
+        elif provider not in dict(PROVIDERS):
+            raise ValueError("Unknown print service")
+        else:
+            if saved.get("provider") != provider:
+                saved.pop("format", None)
+            saved["provider"] = provider
+            if album_format is None and "format" not in saved:
+                album_format = DEFAULT_FORMATS[provider]
+    if album_format is not None:
+        if "provider" not in saved:
+            raise ValueError("Choose a print service before its book format")
+        if not any(f.key == album_format for f in formats_for_provider(saved["provider"])):
+            raise ValueError("That book format is not available for this print service")
+        saved["format"] = album_format
+    if spreads is not None:
+        if spreads not in SPREAD_CHOICES:
+            raise ValueError("Unknown panorama level")
+        saved["spreads"] = spreads
+    if saved:
+        content["print"] = saved
+    else:
+        content.pop("print", None)
+    return print_choices(content)
+
+
 def set_trip_cover(content: dict, rel: Optional[str]):
     """Set or clear the trip-level cover photo stored at the top level of
     trip_content.json."""

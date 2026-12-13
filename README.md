@@ -237,6 +237,13 @@ list, and formats are grouped by cover type (hardcover, softcover, layflat,
 spiral) and ordered from small to large. On the command line, use `--provider`
 and `--album-format`.
 
+You can also choose the book while you pick the photos: in the live editor, the
+**Print album** panel next to the page counter saves the print service, the book
+and the panorama setting in the trip's `trip_content.json`, and the page counter
+then uses that book's page limits. The desktop app starts from that choice when
+you select the trip, and the command line uses it when you leave out `--provider`,
+`--album-format` or `--spreads`. Anything you type or choose when exporting wins.
+
 | Service | You get | Cover types |
 |---|---|---|
 | Fotofabriek **(PDF)** | An interior PDF and a cover PDF in the sizes of its PDF uploader, with the spine width for your page count | Hardcover, softcover, layflat (vlakliggend) |

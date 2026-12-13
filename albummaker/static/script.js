@@ -1117,20 +1117,35 @@ function printCountInfo(count, limits){
   const high = count + 1;
   const noun = count === 1 ? 'favourite' : 'favourites';
   let text = count + ' ' + noun + ' \u2192 about ' + (low === high ? low : low + '\u2013' + high) + ' pages';
+  // with a book chosen the limits are that book's own; without one, what any book accepts
+  const what = limits.book ? 'this book' : 'books';
   if(high < limits.minPages){
-    return {text: text + '. Few: books need at least ' + limits.minPages + ' pages, so blank lined pages are added', warn: true};
+    return {text: text + '. Few: ' + what + ' need' + (limits.book ? 's' : '') + ' at least ' + limits.minPages +
+      ' pages, so blank lined pages are added', warn: true};
   }
   if(low > limits.maxPages){
-    return {text: text + '. Too many: no book takes more than ' + limits.maxPages + ' pages', warn: true};
+    return {text: text + '. Too many: ' + (limits.book ? 'this book takes at most ' : 'no book takes more than ') +
+      limits.maxPages + ' pages', warn: true};
   }
+  if(limits.book) text += ' \u00b7 this book takes ' + limits.minPages + '\u2013' + limits.maxPages;
   return {text: text, warn: false};
+}
+
+// The limits the counter compares with: the chosen book's, else what any book accepts.
+function printLimits(){
+  const choice = PRINT_COUNTER.choice || {};
+  const options = PRINT_COUNTER.options;
+  const book = options && choice.provider && choice.format
+    ? (options.formats[choice.provider] || []).find(f => f.key === choice.format) : null;
+  if(!book) return PRINT_COUNTER;
+  return Object.assign({}, PRINT_COUNTER, {minPages: book.minPages, maxPages: book.maxPages, book: book.label});
 }
 
 function updatePrintCount(){
   const el = document.getElementById('print-count');
   if(!el || !PRINT_COUNTER) return;
   const count = OTHER_DAYS_FAVORITES + SLIDES.filter(s => s.favorite && !s.hidden && s.type !== 'video').length;
-  const info = printCountInfo(count, PRINT_COUNTER);
+  const info = printCountInfo(count, printLimits());
   el.textContent = info.text;
   el.classList.toggle('warn', info.warn);
   el.style.color = info.warn ? '#b45309' : '';
@@ -1159,6 +1174,77 @@ function initPrintCount(){
   hint.textContent = 'No trip cover chosen yet: the print album uses the first photo as its front cover. ' +
     'Open a photo and press \u201cSet trip cover\u201d to pick one.';
   group.appendChild(hint);
+  buildPrintPanel(group);
+}
+
+// "Book" choices for the print album, saved with the trip: the service, its book format and how
+// readily panoramas run across two pages. The app's export starts from them; the counter above
+// uses the chosen book's page limits.
+function buildPrintPanel(group){
+  const options = PRINT_COUNTER.options;
+  if(!options) return;
+  const choice = PRINT_COUNTER.choice = PRINT_COUNTER.choice || {};
+  const panel = document.createElement('span');
+  panel.id = 'print-panel';
+  panel.style.cssText = 'display:inline-flex;flex-wrap:wrap;align-items:center;gap:.4rem;font-size:.85rem;';
+  const make = (id, label, title) => {
+    const wrap = document.createElement('label');
+    wrap.style.cssText = 'display:inline-flex;align-items:center;gap:.3rem;';
+    wrap.appendChild(document.createTextNode(label));
+    const select = document.createElement('select');
+    select.id = id;
+    select.title = title;
+    wrap.appendChild(select);
+    panel.appendChild(wrap);
+    return select;
+  };
+  const provider = make('print-provider', 'Print album',
+    'The print service for the album. The app\u2019s export starts from this choice.');
+  const format = make('print-format', 'Book', 'The book size and cover. It sets the page limits shown above.');
+  const spreads = make('print-spreads', 'Panoramas across two pages',
+    'How readily a wide panorama is printed across both pages of a double page.');
+  const add = (select, value, text, parent) => {
+    const o = document.createElement('option');
+    o.value = value; o.textContent = text;
+    (parent || select).appendChild(o);
+    return o;
+  };
+  add(provider, '', 'Choose a print service\u2026');
+  options.providers.forEach(p => add(provider, p[0], p[1]));
+  options.spreads.forEach(s => add(spreads, s[0], s[1]));
+  const fillFormats = () => {
+    format.innerHTML = '';
+    const list = options.formats[choice.provider] || [];
+    format.disabled = !list.length;
+    if(!list.length){ add(format, '', 'Choose a service first'); return; }
+    let group = null, cover = null;
+    list.forEach(f => {
+      if(f.cover !== cover){
+        cover = f.cover;
+        group = document.createElement('optgroup');
+        group.label = cover;
+        format.appendChild(group);
+      }
+      add(format, f.key, f.label, group);
+    });
+    format.value = choice.format || '';
+  };
+  const show = () => {
+    provider.value = choice.provider || '';
+    fillFormats();
+    spreads.value = choice.spreads || 'some';
+    updatePrintCount();
+  };
+  const save = async (fields) => {
+    const res = await apiPost('/api/print', fields);
+    if(res) PRINT_COUNTER.choice = Object.assign(choice, {provider: '', format: ''}, res.print);
+    show();
+  };
+  provider.addEventListener('change', () => save({provider: provider.value}));
+  format.addEventListener('change', () => save({format: format.value}));
+  spreads.addEventListener('change', () => save({spreads: spreads.value}));
+  show();
+  group.appendChild(panel);
 }
 
 function initLayoutFilters(){

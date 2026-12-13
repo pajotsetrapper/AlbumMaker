@@ -131,6 +131,7 @@ from .settings import (LoadedSettings, expand_user, SettingsError, default_setti
                        prepare_metadata_cache, prepare_tile_cache, save_settings, settings_path,
                        validate_settings, write_library_file)
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES
+from ..content import CONTENT_FILENAME, ContentFileError, parse_content_file, print_choices
 from ..print_formats import (DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
                              provider_makes_pdf)
 from ..timezones import (known_timezones, remember_recent_zone, timezone_dropdown_groups,
@@ -432,7 +433,9 @@ visible favourite photos, captions, day descriptions, route maps and covers. The
 selected <b>Site template</b> as its print theme. Only photos marked as favorites (&#9733;) are
 included; hidden photos and videos are left out. Choose a <b>Print service</b> and an
 <b>Album format</b>; the formats are grouped by cover type (hardcover, softcover, layflat, spiral)
-and run from small to large.
+and run from small to large. If you already chose a print service, book and panorama setting for the
+trip in the editor (the <b>Print album</b> panel next to the page counter), they are filled in when you
+select the trip; you can still change them here for this export.
 <ul>
 <li>Services marked <b>(PDF)</b> (Fotofabriek and CEWE) get a print-ready interior PDF and a cover
 PDF whose spine width is worked out from the final page count, besides the JPG pages in the
@@ -1920,7 +1923,36 @@ class MainWindow(QMainWindow):
 
     def _update_trip_selection(self) -> None:
         self.remove_trip_button.setEnabled(bool(self.trip_table.selectionModel().selectedRows()))
+        self._apply_trip_print_choices()
         self._update_workflow()
+
+    def _apply_trip_print_choices(self) -> None:
+        """Start the print album settings from the choice saved for the selected trip in the
+        editor's "Print album" panel (trip_content.json in the trip's folder). Nothing is
+        changed for a trip without one, or while a task is running."""
+        selected = self.trip_table.selectionModel().selectedRows()
+        if len(selected) != 1 or (
+                self._process and self._process.state() != QProcess.ProcessState.NotRunning):
+            return
+        item = self.trip_table.item(selected[0].row(), 0)
+        if item is None:
+            return
+        content_file = Path(str(item.data(Qt.ItemDataRole.UserRole))) / CONTENT_FILENAME
+        try:
+            saved = print_choices(parse_content_file(content_file)) if content_file.is_file() else {}
+        except (OSError, ValueError, ContentFileError):
+            return
+        provider = saved.get("provider")
+        if provider and self.album_provider_combo.findData(provider) >= 0:
+            if "format" in saved:
+                self._album_format_by_provider[provider] = saved["format"]
+            if self.album_provider_combo.currentData() == provider:
+                self._update_album_formats(self._album_format_by_provider.get(provider, ""))
+            else:
+                self.album_provider_combo.setCurrentIndex(self.album_provider_combo.findData(provider))
+        if saved.get("spreads"):
+            self.album_spreads_combo.setCurrentIndex(
+                max(0, self.album_spreads_combo.findData(saved["spreads"])))
 
     def _update_trip_count(self) -> None:
         count = self.trip_table.rowCount()

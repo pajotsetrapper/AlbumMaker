@@ -13,11 +13,11 @@ from typing import Optional
 from jinja2 import Environment, FunctionLoader, StrictUndefined  # noqa: F401
 from markupsafe import Markup  # noqa: F401
 
-from .content import _text, day_text, photo_entry, trip_title
+from .content import _text, day_text, photo_entry, print_choices, trip_title
 from .model import DAY_COLORS, UNKNOWN_DAY_COLOR, DayGroup, MediaItem
 from .offline import DEFAULT_TILE_URL
 from .places import ATTRIBUTION as PLACES_ATTRIBUTION
-from .print_formats import page_count_limits
+from .print_formats import editor_print_options, page_count_limits
 from .scan import format_long_date
 from .site_templates import DEFAULT_TEMPLATE, template_info
 from .util import read_resource, script_json
@@ -408,8 +408,12 @@ def build_day_context(days: list, i: int, content: dict, urls: SiteUrls,
         date_key=d.date_key,
         date_key_json=script_json(d.date_key),
         editable=editable,
-        print_counter_json=script_json({"tripFavorites": trip_favorites, "tripCoverSet": bool(content.get("cover")),
-                                        **page_count_limits()}),
+        print_counter_json=script_json({
+            "tripFavorites": trip_favorites, "tripCoverSet": bool(content.get("cover")),
+            **page_count_limits(),
+            # the "Print album" panel (editing only): the services and formats, and this trip's choice
+            **({"options": editor_print_options(), "choice": print_choices(content)} if editable else {}),
+        }),
         raw_title=day_text(content, d.date_key)[0],
         raw_description=day_text(content, d.date_key)[1],
         description=[p.strip() for p in desc.split("\n\n") if p.strip()],

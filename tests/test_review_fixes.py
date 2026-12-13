@@ -791,6 +791,22 @@ class DirectEditApiTests(TempDirTest):
                 self.assertEqual(reply["error"], "Unknown photo")
         self.assertNotIn("cover", self.saved())
 
+    def test_the_print_choices_are_saved_with_the_trip_and_checked(self):
+        status, reply = self.post("/api/print", {"provider": "albelli"})
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["print"], {"provider": "albelli", "format": "large-landscape"})
+        status, reply = self.post("/api/print", {"format": "medium-square", "spreads": "few"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.saved()["print"], {"provider": "albelli", "format": "medium-square", "spreads": "few"})
+        for bad in ({"provider": "nobody"}, {"format": "a4-portrait"}, {"spreads": "lots"}, {"provider": 3}, {}):
+            with self.subTest(bad=bad):
+                status, reply = self.post("/api/print", bad)
+                self.assertEqual(status, 400)
+                self.assertFalse(reply["ok"])
+        self.assertEqual(self.saved()["print"], {"provider": "albelli", "format": "medium-square", "spreads": "few"})
+        status, reply = self.post("/api/print", {"provider": ""})
+        self.assertEqual(self.saved()["print"], {"spreads": "few"})
+
     def test_a_hidden_photo_cannot_be_the_trip_cover(self):
         self.set_content(lambda c: c["photos"].update({"a/two.jpg": {"hidden": True},
                                                        "dup.jpg": {"hidden": True}}))

@@ -49,7 +49,7 @@ from .cli import (port_number, add_content_arg, add_date_check_args, add_locatio
                   large_thumb_size_arg, positive_thumb_size, resolve_date_range)
 from .content import (CAPTION_MAX, LAYOUTS, ContentFileError, day_text, default_content, hidden_rels, is_hidden,
                       load_or_init_content, photo_entry, parse_content_file, report_unknown_photo_keys,
-                      resolve_content_path, set_cover, set_day_text, set_photo_fields, set_trip_cover, set_trip_text,
+                      resolve_content_path, set_cover, set_day_text, set_photo_fields, set_print_choices, set_trip_cover, set_trip_text,
                       trip_subtitle, trip_title, write_content, DAY_DESCRIPTION_MAX, DAY_TITLE_MAX,
                       TRIP_SUBTITLE_MAX, TRIP_TITLE_MAX)
 from .imaging import display_jpeg_bytes, image_thumbnails, video_thumbnails
@@ -1233,7 +1233,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         else:
             self._app, path = self._select_trip(raw)
         if self._app is None or path not in ("/api/photo", "/api/cover", "/api/day", "/api/trip-cover",
-                                             "/api/trip", "/api/library-template"):
+                                             "/api/trip", "/api/print", "/api/library-template"):
             return self._fail(404, "Not found")
         if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
             return self._fail(415, "Expected application/json")
@@ -1258,6 +1258,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                 result = self._api_trip_cover(body)
             elif path == "/api/trip":
                 result = self._api_trip(body)
+            elif path == "/api/print":
+                result = self._api_print(body)
             elif path == "/api/library-template":
                 result = self._api_library_template(body)
             else:
@@ -1327,6 +1329,19 @@ class RequestHandler(BaseHTTPRequestHandler):
                 raise ValueError("That photo isn't from this day")
         self.app.content.update(lambda c: set_cover(c, date, rel))
         return {}
+
+    def _api_print(self, body: dict) -> dict:
+        """The print album choices of this trip: service, book format, panorama level."""
+        for key in ("provider", "format", "spreads"):
+            if key in body and not isinstance(body[key], str):
+                raise ValueError(f"{key} must be text")
+        if not any(key in body for key in ("provider", "format", "spreads")):
+            raise ValueError("Nothing to change")
+        out = {}
+        self.app.content.update(lambda c: out.update(print=set_print_choices(
+            c, provider=body.get("provider"), album_format=body.get("format"),
+            spreads=body.get("spreads"))))
+        return out
 
     def _api_library_template(self, body: dict) -> dict:
         """The template picked on the library page: used at once, and remembered."""

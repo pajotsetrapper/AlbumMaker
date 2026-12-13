@@ -23,7 +23,7 @@ from PIL import Image, ImageCms, ImageColor, ImageDraw, ImageFont
 
 from . import __version__
 from .cli import add_content_arg, add_date_check_args, add_location_args, add_timezone_arg, resolve_date_range
-from .content import ContentFileError, default_content, day_text, parse_content_file, photo_entry
+from .content import ContentFileError, default_content, day_text, parse_content_file, photo_entry, print_choices
 from .content import resolve_content_path, trip_subtitle, trip_title
 from .imaging import LANCZOS, open_upright
 from .locations import describe_days, localize_items, locate_items
@@ -36,6 +36,7 @@ from .print_formats import (
     AlbumFormat,
     DEFAULT_FORMATS,
     PROVIDERS,
+    SPREAD_CHOICES,
     album_format,
     cewe_spine_width_mm,
     fotofabriek_profile_spine_width_mm,
@@ -1303,7 +1304,7 @@ def _minimum_supported_page_count(profile: AlbumFormat, page_count: int) -> int:
     return page_count + (profile.page_increment - remainder) % profile.page_increment
 
 
-SPREAD_CHOICES = ("off", "few", "some", "many")
+# SPREAD_CHOICES comes from print_formats
 
 
 def _spread_level(value) -> str:
@@ -1744,14 +1745,30 @@ def _render_album_pages(image_plan, pdf_plan, image_geometry, pdf_geometry, page
     return pdf_pages, temporary_pdf_images
 
 
+def _use_saved_print_choices(args, content: dict) -> None:
+    """Fill in what the command line left open from the choices saved with the trip (the
+    editor's "Print album" panel), then from the defaults. What was typed always wins."""
+    saved = print_choices(content)
+    if getattr(args, "provider", None) is None:
+        args.provider = saved.get("provider", "fotofabriek")
+    if not getattr(args, "album_format", None):
+        args.album_format = saved["format"] if saved.get("provider") == args.provider and "format" in saved \
+            else DEFAULT_FORMATS[args.provider]
+    if getattr(args, "spreads", None) is None:
+        args.spreads = saved.get("spreads", "some")
+
+
 def export_album(args) -> tuple[int, int]:
     input_dir = args.input.resolve()
     output_dir = args.output.resolve()
-    format_key = args.album_format or DEFAULT_FORMATS[args.provider]
-    profile = album_format(args.provider, format_key)
     cover_only = bool(getattr(args, "cover_only", False))
     if not input_dir.is_dir():
         raise ValueError(f"Input folder not found: {input_dir}")
+    content_path = resolve_content_path(args.content, input_dir)
+    content = parse_content_file(content_path) if content_path.exists() else default_content()
+    _use_saved_print_choices(args, content)
+    format_key = args.album_format
+    profile = album_format(args.provider, format_key)
     if output_dir == input_dir or input_dir in output_dir.parents:
         raise ValueError("The output folder cannot be inside the photos folder.")
     if output_dir.exists() and not output_dir.is_dir():
@@ -1764,9 +1781,6 @@ def export_album(args) -> tuple[int, int]:
         first_new_folder = first_new_folder.parent
     output_dir.mkdir(parents=True, exist_ok=True)
     try:
-
-        content_path = resolve_content_path(args.content, input_dir)
-        content = parse_content_file(content_path) if content_path.exists() else default_content()
         items = build_index(input_dir, args.tz_offset, dedupe=not args.no_dedupe,
                             live_photos=not args.no_live_photos, timezone_name=args.timezone)
         if not items:
@@ -2058,10 +2072,11 @@ def build_parser() -> argparse.ArgumentParser:
     add_content_arg(parser)
     parser.add_argument("--template", type=template_arg, default="cinema",
                         help=f"Print design theme ({', '.join(template_names())}; default: cinema).")
-    parser.add_argument("--provider", choices=tuple(key for key, _ in PROVIDERS), default="fotofabriek",
-                        help="Print provider (default: fotofabriek).")
+    parser.add_argument("--provider", choices=tuple(key for key, _ in PROVIDERS), default=None,
+                        help="Print provider (default: the one saved for the trip in the editor, else fotofabriek).")
     parser.add_argument("--album-format", default=None,
-                        help="Service-specific book size (defaults to that provider's recommended format).")
+                        help="Service-specific book size (defaults to the one saved for the trip in the editor "
+                             "for that provider, else the provider's recommended format).")
     parser.add_argument("--dpi", type=int, default=DPI, help="Raster output resolution (default: 300 DPI).")
     parser.add_argument("--tz-offset", type=float, default=None, help="Fixed UTC offset for video timestamps.")
     add_timezone_arg(parser)
@@ -2074,9 +2089,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--min-dpi", type=int, default=200,
                         help="Warn about photos printed below this effective resolution "
                              "(default 200 DPI; 0 turns the warning off).")
-    parser.add_argument("--spreads", choices=SPREAD_CHOICES, default="some",
+    parser.add_argument("--spreads", choices=SPREAD_CHOICES, default=None,
                         help="How readily a panorama gets a double page across the fold: "
-                             "off, few, some (default) or many. The level also caps the "
+                             "off, few, some or many (default: the level saved for the trip, else some). "
+                             "The level also caps the "
                              "number of such pages in the album.")
     parser.add_argument("--no-spreads", dest="spreads", action="store_const", const="off",
                         default=argparse.SUPPRESS, help="Same as --spreads off.")

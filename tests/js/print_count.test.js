@@ -56,3 +56,49 @@ test('without a trip cover a hint says the first photo is the front cover; setti
   await sleep(400);
   assert.equal(hint.hidden, true);
 });
+
+const { readContent } = require('./lib');
+const change = (w, id, value) => {
+  const el = w.document.getElementById(id);
+  el.value = value;
+  el.dispatchEvent(new w.Event('change'));
+};
+
+test('the book choice is saved with the trip and the counter then uses that book\'s limits', async () => {
+  writeContent({ ...fixture.initialContent, print: undefined });
+  const { w } = await load(fixture.server, DAY);
+  const provider = w.document.getElementById('print-provider');
+  const format = w.document.getElementById('print-format');
+  assert.ok(provider && format);
+  assert.equal(provider.value, '');
+  assert.equal(format.disabled, true);
+  assert.ok([...provider.options].some((o) => o.value === 'fotofabriek' && /PDF/.test(o.textContent)));
+
+  change(w, 'print-provider', 'smartphoto');
+  await sleep(400);
+  assert.deepEqual(readContent().print, { provider: 'smartphoto', format: 'l-hardcover-landscape' });
+  assert.equal(format.disabled, false);
+  assert.equal(format.value, 'l-hardcover-landscape');
+  assert.ok(format.querySelector('optgroup[label="Spiral (rings)"]'));
+  assert.match(countText(w), /this book needs at least 20 pages/);
+
+  change(w, 'print-format', 'l-spiral-square');
+  change(w, 'print-spreads', 'few');
+  await sleep(600);
+  assert.deepEqual(readContent().print, { provider: 'smartphoto', format: 'l-spiral-square', spreads: 'few' });
+
+  change(w, 'print-provider', '');                       // forget the service; the rest stays
+  await sleep(400);
+  assert.deepEqual(readContent().print, { spreads: 'few' });
+  assert.equal(format.disabled, true);
+  assert.doesNotMatch(countText(w), /this book/);
+});
+
+test('a saved choice is shown when the page opens', async () => {
+  writeContent({ ...fixture.initialContent, print: { provider: 'cewe', format: 'large-portrait-hardcover', spreads: 'many' } });
+  const { w } = await load(fixture.server, DAY);
+  assert.equal(w.document.getElementById('print-provider').value, 'cewe');
+  assert.equal(w.document.getElementById('print-format').value, 'large-portrait-hardcover');
+  assert.equal(w.document.getElementById('print-spreads').value, 'many');
+  assert.match(countText(w), /this book needs at least 26 pages/);   // 1 favourite in the fixture
+});
