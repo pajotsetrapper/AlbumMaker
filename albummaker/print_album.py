@@ -38,6 +38,7 @@ from .print_formats import (
     PROVIDERS,
     SPREAD_CHOICES,
     album_format,
+    formats_that_fit,
     cewe_spine_width_mm,
     fotofabriek_profile_spine_width_mm,
 )
@@ -1758,6 +1759,32 @@ def _use_saved_print_choices(args, content: dict) -> None:
         args.spreads = saved.get("spreads", "some")
 
 
+def _too_many_pages_message(provider: str, profile: AlbumFormat, designed_pages: int,
+                            extra_pages: int, photos: int, reduced_spreads: bool = False) -> str:
+    """Why the album does not fit the chosen book, and what to do about it."""
+    needed = designed_pages + extra_pages
+    excess = needed - profile.max_pages
+    per_page = photos / max(1, designed_pages)
+    fewer = max(1, math.ceil(excess * per_page))
+    labels = dict(PROVIDERS)
+    lines = [f"{profile.label} takes at most {profile.max_pages} pages; this album needs "
+             f"{needed} ({excess} too many)"
+             + (", even with panorama double pages turned off." if reduced_spreads else "."),
+             "To make it fit, do one of these:",
+             f"  - Choose fewer favourites: about {fewer} fewer of the {photos} should do "
+             "(fewer photos marked Full page or Spread help most)."]
+    suggestions = formats_that_fit(designed_pages, profile)
+    if suggestions:
+        lines.append("  - Choose a book that holds more pages (the page count can change a little "
+                     "with the page size):")
+        for key, option in suggestions:
+            lines.append(f"      {labels.get(key, key)}: {option.label} (up to "
+                         f"{option.max_pages - (2 if option.first_page_left else 0)} pages)")
+    lines.append("In the editor's Print album panel the page counter shows the book you need "
+                 "while you choose photos.")
+    return "\n".join(lines)
+
+
 def export_album(args) -> tuple[int, int]:
     input_dir = args.input.resolve()
     output_dir = args.output.resolve()
@@ -1836,7 +1863,7 @@ def export_album(args) -> tuple[int, int]:
 
         # Decide every page first (cheap, no drawing), so limits are checked before
         # any slow work and each page is drawn exactly once.
-        spreads = _spread_level(getattr(args, "spreads", "some"))
+        spreads = spreads_requested = _spread_level(getattr(args, "spreads", "some"))
         # layout hints (photo -> "full" / "spread"); photo_entry only reports one for a
         # visible favourite, and `favourites` holds nothing else
         hints = {rel: layout for rel, item in favourites.items()
@@ -1847,20 +1874,44 @@ def export_album(args) -> tuple[int, int]:
         extra_pages = 2 if profile.first_page_left else 0
         plan_profile = (replace(profile, min_pages=profile.min_pages - extra_pages)
                         if extra_pages else profile)
-        image_plan = _plan_album(image_geometry, plan_profile, selected_days, favourites,
-                                 content, style, args.template, spreads, hints)
-        pdf_plan = (image_plan if pdf_geometry == image_geometry
-                    else _plan_album(pdf_geometry, plan_profile, selected_days, favourites,
-                                     content, style, args.template, spreads, hints))
+        def plan_with(level):
+            first = _plan_album(image_geometry, plan_profile, selected_days, favourites,
+                                content, style, args.template, level, hints)
+            second = (first if pdf_geometry == image_geometry
+                      else _plan_album(pdf_geometry, plan_profile, selected_days, favourites,
+                                       content, style, args.template, level, hints))
+            return first, second
+
+        def too_long(plan) -> bool:
+            return profile.max_pages is not None and len(plan) + extra_pages > profile.max_pages
+
+        image_plan, pdf_plan = plan_with(spreads)
+        if too_long(pdf_plan) and getattr(args, "auto_fit", True) and spreads != "off":
+            # Double pages cost pages: plan again with fewer of them, as few fewer as will do.
+            # Whether any level fits is decided by the strictest ("off") first.
+            levels = SPREAD_CHOICES[:SPREAD_CHOICES.index(spreads)]
+            fitted = {"off": plan_with("off")}
+            if not too_long(fitted["off"][1]):
+                chosen = "off"
+                for level in reversed(levels[1:]):
+                    fitted[level] = plan_with(level)
+                    if not too_long(fitted[level][1]):
+                        chosen = level
+                        break
+                print(f"The album was {len(pdf_plan) + extra_pages} pages, more than "
+                      f"{profile.label} takes ({profile.max_pages}). Panorama double pages were "
+                      f"reduced from '{spreads}' to '{chosen}' to make it fit "
+                      f"({len(fitted[chosen][1]) + extra_pages} pages).")
+                spreads = chosen
+                image_plan, pdf_plan = fitted[chosen]
         hint_notes = _hint_notes(hints, pdf_plan, pdf_geometry, 1 if extra_pages else 0)
         for line in hint_notes:
             print(line)
         book_pages = len(pdf_plan) + extra_pages
-        if profile.max_pages is not None and book_pages > profile.max_pages:
-            raise ValueError(
-                f"{profile.label} supports at most {profile.max_pages} pages; "
-                f"this album needs {book_pages}."
-            )
+        if too_long(pdf_plan):
+            raise ValueError(_too_many_pages_message(
+                args.provider, profile, len(pdf_plan), extra_pages, len(favourites),
+                reduced_spreads=getattr(args, "auto_fit", True) and spreads_requested != "off"))
 
         if cover_only:
             pdf_pages, temporary_pdf_images = [], []
@@ -2094,6 +2145,9 @@ def build_parser() -> argparse.ArgumentParser:
                              "off, few, some or many (default: the level saved for the trip, else some). "
                              "The level also caps the "
                              "number of such pages in the album.")
+    parser.add_argument("--no-auto-fit", dest="auto_fit", action="store_false",
+                        help="Do not reduce panorama double pages to make the album fit the book's "
+                             "page limit; fail instead.")
     parser.add_argument("--no-spreads", dest="spreads", action="store_const", const="off",
                         default=argparse.SUPPRESS, help="Same as --spreads off.")
     add_date_check_args(parser)

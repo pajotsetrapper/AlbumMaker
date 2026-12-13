@@ -739,6 +739,76 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         render_page.assert_not_called()
         self.assertFalse(output.exists())
 
+    def test_a_too_long_album_explains_what_to_do(self):
+        from albummaker.print_album import PagePlan
+        root = self.make_tmp()
+        args, output = self._story_export(
+            root, ["--provider", "cewe", "--album-format", "large-landscape-hardcover",
+                   "--no-auto-fit"])
+        with patch("albummaker.print_album.VersaTilesRenderer"), patch(
+                "albummaker.print_album._plan_album", return_value=[PagePlan("lined")] * 182):
+            with self.assertRaises(ValueError) as caught:
+                export_album(args)
+        message = str(caught.exception)
+        self.assertIn("at most 178 pages", message)
+        self.assertIn("182", message)
+        self.assertIn("4 too many", message)
+        self.assertIn("fewer favourites", message)
+        self.assertIn("Choose a book that holds more pages", message)
+        self.assertNotIn("Large landscape hardcover (28", message.split("holds more pages")[1])
+        self.assertFalse(output.exists())
+
+    def test_formats_that_fit_prefers_the_same_service_and_cover(self):
+        from albummaker.print_formats import formats_that_fit
+        current = album_format("cewe", "large-landscape-hardcover")
+        options = formats_that_fit(140, current)
+        self.assertTrue(options)
+        self.assertEqual(options[0][0], "cewe")
+        self.assertNotIn(current, [fmt for _key, fmt in options])
+        for key, fmt in options:
+            self.assertLessEqual(140 + (2 if fmt.first_page_left else 0), fmt.max_pages)
+        self.assertEqual(formats_that_fit(5000, current), [])
+        # only Fotofabriek takes 182 pages; CEWE's biggest book stops at 178
+        self.assertEqual({key for key, _fmt in formats_that_fit(182, current)}, {"fotofabriek"})
+
+    def test_an_album_that_is_too_long_is_planned_again_with_fewer_double_pages(self):
+        from albummaker.print_album import PagePlan
+        root = self.make_tmp()
+        args, output = self._story_export(
+            root, ["--provider", "fotofabriek", "--album-format", "a4-landscape",
+                   "--spreads", "many"])
+        limit = album_format("fotofabriek", "a4-landscape").max_pages
+        lengths = {"many": limit + 6, "some": limit + 2, "few": limit - 2, "off": limit - 4}
+        seen = []
+
+        def plan(_geometry, _profile, _days, _favourites, _content, _style, _theme,
+                 spreads="some", hints=None):
+            seen.append(spreads)
+            return [PagePlan("lined")] * lengths[spreads]
+
+        with patch("albummaker.print_album.VersaTilesRenderer"), patch(
+                "albummaker.print_album._plan_album", side_effect=plan), patch(
+                "albummaker.print_album._render_album_pages",
+                side_effect=RuntimeError("fits; stop before drawing")), patch(
+                "builtins.print") as printed:
+            with self.assertRaisesRegex(RuntimeError, "fits"):
+                export_album(args)
+        self.assertIn("few", seen)
+        self.assertNotIn("off", seen[seen.index("few"):][1:])   # the least reduction that fits wins
+        self.assertTrue(any("reduced from 'many' to 'few'" in str(call)
+                            for call in printed.call_args_list))
+
+    def test_nothing_fits_even_without_double_pages_gives_the_guidance(self):
+        from albummaker.print_album import PagePlan
+        root = self.make_tmp()
+        args, _output = self._story_export(
+            root, ["--provider", "fotofabriek", "--album-format", "a4-landscape",
+                   "--spreads", "some"])
+        with patch("albummaker.print_album.VersaTilesRenderer"), patch(
+                "albummaker.print_album._plan_album", return_value=[PagePlan("lined")] * 500):
+            with self.assertRaisesRegex(ValueError, "even with panorama double pages turned off"):
+                export_album(args)
+
     def test_photo_caption_does_not_invent_a_timestamp(self):
         with patch("albummaker.print_album.photo_entry", return_value={"caption": ""}):
             self.assertEqual(_caption(object(), {}), "")

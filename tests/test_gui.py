@@ -791,6 +791,23 @@ class MainWindowTests(unittest.TestCase):
         problem.assert_not_called()
         start.assert_not_called()
 
+    def test_the_print_albums_multi_line_error_reaches_the_problem_dialog(self):
+        window = self.make_window()
+        script = ("import sys; print('Indexing'); "
+                  "print('AlbumMaker print album: CEWE takes at most 178 pages; it needs 182.'); "
+                  "print('To make it fit, do one of these:'); print('  - Choose fewer favourites'); "
+                  "sys.exit(1)")
+        with mock.patch.object(window, "_show_problem") as problem:
+            window._launch("print album", [sys.executable, "-c", script])
+            process = window._process
+            self.assertTrue(process.waitForFinished(10000))
+            from PySide6.QtWidgets import QApplication
+            for _ in range(20):
+                QApplication.processEvents()
+        self.assertIn("182", window._last_problem)
+        self.assertIn("Choose fewer favourites", window._last_problem)
+        self.assertFalse(window._last_problem.startswith("AlbumMaker"))
+
     def test_a_task_that_asks_a_question_gets_no_input_instead_of_waiting(self):
         window = self.make_window()
         reader = "import sys; print('read', repr(sys.stdin.read()))"

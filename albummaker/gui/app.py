@@ -142,6 +142,7 @@ from ..util import project_dir, read_resource_bytes
 _startup.mark("AlbumMaker modules imported")
 
 PROJECT_ROOT = project_dir()
+ALBUM_ERROR_PREFIX = "AlbumMaker print album:"   # how the print album command starts its error
 _THEME_PROPERTY = "albummakerTheme"          # set on the application once a theme is in place
 _default_palette: Optional[QPalette] = None  # the platform's own palette, kept for the light theme
 
@@ -1090,6 +1091,7 @@ class MainWindow(QMainWindow):
         self._server_port = ""              # ... and the port it was started on
         self._server_editor_link_only = False   # ... and only editor-link browsers can edit (--editor-link-only)
         self._stopping = False
+        self._collecting_problem = False   # inside the print album's multi-line error
         self._last_problem = ""            # the last "! ..." line the task printed, for the problem pop-up
         self._progress: Optional[RunProgress] = None       # what the running task says it is doing
         self._preparing: Optional[PreparingDialog] = None  # the "please wait" pop-up (made on first use)
@@ -2596,6 +2598,8 @@ class MainWindow(QMainWindow):
         except (OSError, SettingsError, ValueError, KeyError) as exc:
             QMessageBox.warning(self, "Cannot export print album", str(exc))
             return
+        self._last_problem = ""
+        self._collecting_problem = False
         self._album_run = {
             "folder": output,
             "provider": self.album_provider_combo.currentData() or "fotofabriek",
@@ -2633,6 +2637,12 @@ class MainWindow(QMainWindow):
                 self._append_log(message)
                 if message.startswith("!"):
                     self._last_problem = message.lstrip("! ").strip()
+                elif message.startswith(ALBUM_ERROR_PREFIX):
+                    # the print album's explanation can run over several lines: keep all of them
+                    self._last_problem = message[len(ALBUM_ERROR_PREFIX):].strip()
+                    self._collecting_problem = True
+                elif self._collecting_problem and self._process_kind == "print album":
+                    self._last_problem += "\n" + message
                 if self._progress is not None and self._progress.feed(message) and self._preparing is not None:
                     self._preparing.update_progress(self._progress)
                 expected_url = f"http://127.0.0.1:{self._server_port}/"
