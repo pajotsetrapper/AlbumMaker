@@ -39,6 +39,7 @@ from .print_formats import (
     PROVIDERS,
     SPREAD_CHOICES,
     album_format,
+    BOOK_LINE,
     COVER_LABELS,
     formats_for_provider,
     cewe_spine_width_mm,
@@ -1993,6 +1994,9 @@ def export_album(args) -> tuple[int, int]:
             suggestions, checked, timed_out = _suggest_books(
                 profile, len(pdf_plan), plan_for, spreads_requested,
                 getattr(args, "auto_fit", True), args.dpi)
+            if getattr(args, "suggest_lines", False):
+                for item in suggestions:       # for the desktop app's "Use this book" buttons
+                    print(f"{BOOK_LINE}{item.provider}|{item.profile.key}|{item.pages}|{item.spreads}")
             raise ValueError(_too_many_pages_message(
                 profile, len(pdf_plan), extra_pages, len(favourites),
                 reduced_spreads=getattr(args, "auto_fit", True) and spreads_requested != "off",
@@ -2230,6 +2234,7 @@ def build_parser() -> argparse.ArgumentParser:
                              "off, few, some or many (default: the level saved for the trip, else some). "
                              "The level also caps the "
                              "number of such pages in the album.")
+    parser.add_argument("--suggest-lines", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--no-auto-fit", dest="auto_fit", action="store_false",
                         help="Do not reduce panorama double pages to make the album fit the book's "
                              "page limit; fail instead.")

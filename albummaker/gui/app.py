@@ -132,7 +132,7 @@ from .settings import (LoadedSettings, expand_user, SettingsError, default_setti
                        validate_settings, write_library_file)
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES
 from ..content import CONTENT_FILENAME, ContentFileError, parse_content_file, print_choices
-from ..print_formats import (DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
+from ..print_formats import (BOOK_LINE, DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
                              provider_makes_pdf)
 from ..timezones import (known_timezones, remember_recent_zone, timezone_dropdown_groups,
                          timezone_label)
@@ -1091,6 +1091,7 @@ class MainWindow(QMainWindow):
         self._server_port = ""              # ... and the port it was started on
         self._server_editor_link_only = False   # ... and only editor-link browsers can edit (--editor-link-only)
         self._stopping = False
+        self._suggested_books: list[tuple] = []   # (service, format, pages, panoramas) that fit
         self._collecting_problem = False   # inside the print album's multi-line error
         self._last_problem = ""            # the last "! ..." line the task printed, for the problem pop-up
         self._progress: Optional[RunProgress] = None       # what the running task says it is doing
@@ -2600,6 +2601,7 @@ class MainWindow(QMainWindow):
             return
         self._last_problem = ""
         self._collecting_problem = False
+        self._suggested_books = []
         self._album_run = {
             "folder": output,
             "provider": self.album_provider_combo.currentData() or "fotofabriek",
@@ -2634,6 +2636,11 @@ class MainWindow(QMainWindow):
         for line in lines:
             if line.endswith(("\n", "\r")):
                 message = line.rstrip("\r\n")
+                if message.startswith(BOOK_LINE):       # a book that fits: a button, not log text
+                    parts = message[len(BOOK_LINE):].split("|")
+                    if len(parts) == 4:
+                        self._suggested_books.append(tuple(parts))
+                    continue
                 self._append_log(message)
                 if message.startswith("!"):
                     self._last_problem = message.lstrip("! ").strip()
@@ -2903,10 +2910,35 @@ class MainWindow(QMainWindow):
             detail = "The map and font files could not be downloaded, so the server was not started."
             if self._last_problem:
                 detail += f"\n\n{self._last_problem}"
+        buttons = [("Show activity", lambda: self.activity_toggle.setChecked(True), None, True),
+                   ("Close", None, None, True)]
+        if kind == "print album":
+            use = []
+            for provider, key, pages, spreads in self._suggested_books[:3]:
+                try:
+                    name = album_format(provider, key).label
+                except ValueError:
+                    continue
+                use.append((f"Use {name} ({pages} pages)",
+                            lambda p=provider, k=key, s=spreads: QTimer.singleShot(
+                                0, lambda: self._use_suggested_book(p, k, s)),
+                            None, True))
+            buttons = use + buttons
         self._present_result(ResultDialog(
-            self, False, title, f"{detail}\n\nThe Activity log has the details.",
-            [("Show activity", lambda: self.activity_toggle.setChecked(True), None, True),
-             ("Close", None, None, True)]))
+            self, False, title, f"{detail}\n\nThe Activity log has the details.", buttons))
+
+    def _use_suggested_book(self, provider: str, format_key: str, spreads: str) -> None:
+        """Pick a book the album fits in (from the problem pop-up) and export again."""
+        if self.album_provider_combo.findData(provider) < 0:
+            return
+        self._album_format_by_provider[provider] = format_key
+        if self.album_provider_combo.currentData() == provider:
+            self._update_album_formats(format_key)
+        else:
+            self.album_provider_combo.setCurrentIndex(self.album_provider_combo.findData(provider))
+        self.album_spreads_combo.setCurrentIndex(
+            max(0, self.album_spreads_combo.findData(spreads)))
+        self._export_print_album()
 
     def _cleanup_process(self) -> None:
         if self._process:

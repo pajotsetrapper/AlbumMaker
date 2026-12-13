@@ -208,7 +208,7 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
         "-i", str(expand_user(trip_dir)), "-o", str(expand_user(output_dir)),
         "--template", template,
         "--provider", provider, "--album-format", album_format,
-        "--spreads", spreads,
+        "--spreads", spreads, "--suggest-lines",
     ]
     options = dict(build)
     if timezone:

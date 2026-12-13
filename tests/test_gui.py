@@ -808,6 +808,34 @@ class MainWindowTests(unittest.TestCase):
         self.assertIn("Choose fewer favourites", window._last_problem)
         self.assertFalse(window._last_problem.startswith("AlbumMaker"))
 
+    def test_books_that_fit_become_buttons_and_pick_the_book(self):
+        window = self.make_window()
+        script = ("print('@book fotofabriek|a4-landscape|154|few'); "
+                  "print('AlbumMaker print album: too long'); import sys; sys.exit(1)")
+        with mock.patch.object(window, "_show_problem") as problem:
+            window._launch("print album", [sys.executable, "-c", script])
+            self.assertTrue(window._process.waitForFinished(10000))
+            from PySide6.QtWidgets import QApplication
+            for _ in range(20):
+                QApplication.processEvents()
+        self.assertEqual(window._suggested_books, [("fotofabriek", "a4-landscape", "154", "few")])
+        self.assertEqual(sum("@book fotofabriek" in line for line in window.log_view.toPlainText().splitlines()), 1,
+                         "only the command line mentions it; the line itself is not logged")
+        with mock.patch.object(window, "_export_print_album") as export:
+            window._use_suggested_book("fotofabriek", "a4-landscape", "few")
+        self.assertEqual(window.album_provider_combo.currentData(), "fotofabriek")
+        self.assertEqual(window.album_format_combo.currentData(), "a4-landscape")
+        self.assertEqual(window.album_spreads_combo.currentData(), "few")
+        export.assert_called_once()
+        window._suggested_books = [("fotofabriek", "a4-landscape", "154", "few")]
+        with mock.patch.object(window, "_present_result"), \
+                mock.patch("albummaker.gui.app.ResultDialog") as dialog:
+            window._show_problem("print album", False)
+        buttons = dialog.call_args[0][4]
+        self.assertTrue(buttons[0][0].startswith("Use "), buttons[0][0])
+        self.assertIn("154 pages", buttons[0][0])
+        self.assertEqual([b[0] for b in buttons[-2:]], ["Show activity", "Close"])
+
     def test_a_task_that_asks_a_question_gets_no_input_instead_of_waiting(self):
         window = self.make_window()
         reader = "import sys; print('read', repr(sys.stdin.read()))"

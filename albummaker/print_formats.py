@@ -404,6 +404,8 @@ DEFAULT_FORMATS = {
 }
 
 
+# --suggest-lines output, one line per book the album fits: service|format|pages|panoramas
+BOOK_LINE = "@book "
 SPREAD_CHOICES = ("off", "few", "some", "many")
 SPREAD_LABELS = (("off", "Never"), ("few", "Few"), ("some", "Some"), ("many", "Many"))
 COVER_LABELS = {"hardcover": "Hardcover", "softcover": "Softcover",
