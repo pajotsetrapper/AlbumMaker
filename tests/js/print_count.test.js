@@ -32,3 +32,27 @@ test('the estimate is compared with what any book accepts', async () => {
   assert.equal(info(60, limits).warn, false);
   assert.match(info(1200, limits).text, /Too many: no book takes more than 178/);
 });
+
+test('the buttons explain what they do, and the trip cover button says it is the front cover', async () => {
+  writeContent(fixture.initialContent);
+  const { w } = await load(fixture.server, DAY);
+  const tip = (id) => w.document.getElementById(id).title;
+  assert.match(tip('edit-layout-full'), /alone on its own page/);
+  assert.match(tip('edit-layout-spread'), /both pages of a double page.*wide panoramas/);
+  assert.match(tip('edit-trip-cover'), /front cover of the print album/);
+  const thumb = thumbs(w)[0].querySelector('.layout-btn[data-layout="spread"]');
+  assert.match(thumb.title, /both pages of a double page/);
+});
+
+test('without a trip cover a hint says the first photo is the front cover; setting one removes it', async () => {
+  writeContent({ ...fixture.initialContent, cover: undefined });
+  const { w } = await load(fixture.server, DAY);
+  const hint = w.document.getElementById('print-cover-hint');
+  assert.ok(hint);
+  assert.equal(hint.hidden, false);
+  assert.match(hint.textContent, /first photo as its front cover/);
+  thumbs(w)[0].click();                                   // open the viewer on a photo
+  w.document.getElementById('edit-trip-cover').click();
+  await sleep(400);
+  assert.equal(hint.hidden, true);
+});

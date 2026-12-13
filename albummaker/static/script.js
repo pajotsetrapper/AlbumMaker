@@ -1134,6 +1134,9 @@ function updatePrintCount(){
   el.textContent = info.text;
   el.classList.toggle('warn', info.warn);
   el.style.color = info.warn ? '#b45309' : '';
+  // the trip cover is the front cover of the print album: say so while no cover is chosen
+  const hint = document.getElementById('print-cover-hint');
+  if(hint) hint.hidden = !!PRINT_COUNTER.tripCoverSet || count === 0;
 }
 
 function initPrintCount(){
@@ -1149,6 +1152,13 @@ function initPrintCount(){
   el.style.cssText = 'font-size:.85rem;opacity:.85;';
   const group = favBtn.parentNode;
   group.appendChild(el);
+  const hint = document.createElement('span');
+  hint.id = 'print-cover-hint';
+  hint.hidden = true;
+  hint.style.cssText = 'font-size:.85rem;opacity:.85;';
+  hint.textContent = 'No trip cover chosen yet: the print album uses the first photo as its front cover. ' +
+    'Open a photo and press \u201cSet trip cover\u201d to pick one.';
+  group.appendChild(hint);
 }
 
 function initLayoutFilters(){
@@ -1268,8 +1278,8 @@ async function sendSlide(fields, idx, item){
 }
 
 const LAYOUT_TIPS = {
-  full: 'Print album: this photo alone on a page (P)',
-  spread: 'Print album: this photo across a two-page spread (D)'
+  full: 'Full page (P): prints this photo alone on its own page. Click again to undo.',
+  spread: 'Two-page spread (D): prints this photo across both pages of a double page, with the fold through its middle. Best for wide panoramas. Click again to undo.'
 };
 
 // Print-album hint for a favorite: click the active one again to clear it. A photo
@@ -1310,7 +1320,11 @@ async function setTripCover(){
   const item = SLIDES[currentSlide];
   if(!item || !item.rel) return;
   const res = await apiPost('/api/trip-cover', {rel: item.rel});
-  if(res) showToast('Trip cover photo set');
+  if(res){
+    showToast('Trip cover photo set. It is also the front cover of the print album.');
+    if(PRINT_COUNTER) PRINT_COUNTER.tripCoverSet = true;
+    updatePrintCount();
+  }
 }
 
 // The star on each thumbnail (day pages, while editing): (un)favorite without opening the photo.
@@ -1338,7 +1352,7 @@ function initThumbLayoutButtons(){
       b.type = 'button';
       b.className = 'layout-btn';
       b.dataset.layout = mode;
-      b.title = LAYOUT_LABELS[mode] + ' in the print album';
+      b.title = LAYOUT_TIPS[mode];
       b.setAttribute('aria-label', LAYOUT_LABELS[mode] + ' in the print album');
       b.setAttribute('aria-pressed', item.layout === mode ? 'true' : 'false');
       b.innerHTML = LAYOUT_ICONS[mode];

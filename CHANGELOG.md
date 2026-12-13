@@ -7,6 +7,8 @@ All notable changes to AlbumMaker (formerly TripServer) are documented in this f
 ### Added
 - **Print album page counter:** While you edit, a line next to the Favorites filter shows how many favourites the whole trip has and about how many pages they make, for example "42 favourites → about 8–43 pages". It warns when the trip has too few favourites for any book (blank lined pages are then added) or too many for any print service. No book has to be chosen first; the estimate is a range, and the export gives the exact page count.
 
+- **Clearer print buttons and a cover hint:** The Full page and Spread buttons now explain what they do when you hover over them, for example that a spread prints across both pages with the fold through the photo and suits wide panoramas. The **Set trip cover** button says that the trip cover is also the front cover of the print album, and until you choose one a hint next to the page counter says the first photo is used.
+
 - **Spiral (ring) books:** The export note, the Help window and the finished dialog now say that a ring-bound smartphoto book has no spine, and that the rings cover part of the bound edge.
 
 ### Changed
