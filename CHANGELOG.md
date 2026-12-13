@@ -2,6 +2,11 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
+## [3.3.1] - Unreleased
+
+### Fixed
+- **Print albums with very tall or very wide photos:** An export could stop with the error "Width and height must be >= 0" when the album held an extreme panorama or a very narrow strip photo. Such photos now print as a thin strip in their place and the export completes.
+
 ## [3.3.0] - 2026-12-12 
 
 Printed photo books. AlbumMaker can now turn a trip's favourite photos, captions, day stories and route maps into a photo book, ready to order from Fotofabriek, CEWE, Albelli or smartphoto.
