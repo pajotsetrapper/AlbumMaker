@@ -139,6 +139,11 @@ The same programs are also available as one command, `python -m albummaker`
 
 ### Print a photo album
 
+> **Check before you print.** After uploading the files to a print service, review its
+> preview yourself (crop, margins, page order, spine and cover) to make sure the album
+> looks right. AlbumMaker prepares the files but cannot guarantee the printed result and
+> accepts no liability for printing, ordering or delivery.
+
 After marking the trip's favourite photos and choosing its cover in the live
 server, export the album from the same photos folder:
 

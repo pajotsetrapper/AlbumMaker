@@ -1,22 +1,7 @@
 # Best value first
+1. Deep investigation of the images, soe.g. persons can be detected so that they are not cut in half when putting on a spread.
 
-
-0. Update the planner, so that when I flag an image for a spread or full page candidate - and there is still space left, I'm ok that other pictures are on the same page(s). As long as the flagged pictures remain the highlight.
-Therefore, on spreads, it is OK if the image is not centered horizontally across two pages. It is OK if the spread image is not vertically centered on the page.
-
-0.1 Add the possibility to flag pictures so they are NOT taken into account for full screen or spread in any case (similar like the controls on the site that allow to flag them for that)
-
-I had the situation where the album export states there are not options left. By just selecting a different album type, it did work.
-
-Make the map in the Printed album optional.
-
-Optional: Put the text elsewhere
-
-1. Elevation and route extras. The GPX data would give an elevation profile on day pages, plus ascent, descent and speed. The library page could show a “countries visited” stat.
-
-2. Deep investigation of the images, soe.g. persons can be detected so that they are not cut in half when putting on a spread.
-
-3. A route replay: an animated line that travels the trip on the map, which would suit cinema.
+2. A route replay: an animated line that travels the trip on the map, which would suit cinema.
 
 2. Allow the browser to read the descriptions out loud, default language is the browser language, but let the user select the language from a selector in the website and persist that in the trip's json (and would be even better if language could be detected).
 

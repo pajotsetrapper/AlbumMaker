@@ -32,9 +32,21 @@
     .top .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 18px; }
     .brand { font: 700 1.3rem var(--serif); color: var(--cream); text-decoration: none; letter-spacing: -.01em; }
     .brand i { color: var(--amber); font-style: normal; }
-    nav { display: flex; align-items: center; gap: 26px; font-size: .94rem; color: var(--muted); }
+    nav { display: flex; align-items: center; gap: 22px; font-size: .94rem; color: var(--muted); white-space: nowrap; }
     nav a { text-decoration: none; }
+    .top .brand { flex: none; }
     nav a:hover { color: var(--cream); }
+    .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; font: 600 .76rem var(--sans); letter-spacing: .06em; }
+    .lang a, .lang span { padding: 5px 11px; text-decoration: none; line-height: 1.2; }
+    .lang span { background: var(--amber); color: var(--ink); }
+    .lang a { color: var(--muted); }
+    .lang a:hover { color: var(--cream); background: #ffffff14; }
+    nav a.guides-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; border: 1px solid #765b31; background: #e6a23c14; color: var(--amber); font-weight: 600; }
+    nav a.guides-link:hover { background: #e6a23c26; border-color: var(--amber); color: #f0b252; }
+    nav a.guides-link svg { width: 14px; height: 14px; }
+    nav a.sponsor-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: #9d4ba6; color: #fff; font-weight: 600; box-shadow: 0 0 0 0 #9d4ba688; }
+    nav a.sponsor-link:hover { background: #b05cb9; color: #fff; }
+    nav a.sponsor-link svg { width: 14px; height: 14px; color: #ffb3c8; }
     .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line); font: 600 1rem var(--sans); color: var(--cream); text-decoration: none; background: transparent; transition: background .15s, border-color .15s; }
     .btn:hover { border-color: var(--muted); background: #ffffff0d; }
     .btn.primary { background: var(--amber); border-color: var(--amber); color: var(--ink); }
@@ -65,6 +77,7 @@
     .trust ul { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 auto; padding: 0; list-style: none; }
     .trust li { padding: 22px 24px; border-left: 1px solid var(--line); font-size: .95rem; color: var(--muted); }
     .trust li:first-child { border-left: 0; padding-left: 0; }
+    .trust li a { color: #d79be0; }
     .trust strong { display: block; color: var(--cream); font: 600 1.12rem var(--serif); }
 
     section { padding: 96px 0 0; }
@@ -72,6 +85,7 @@
     .head h2 { font-size: clamp(2.1rem, 4.4vw, 3.3rem); line-height: 1.08; letter-spacing: -.03em; }
     .head p { margin: 16px 0 0; color: var(--muted); font-size: 1.1rem; }
 
+    .grid + .row { margin-top: 80px; }
     .row { display: grid; grid-template-columns: 1fr 1.25fr; gap: 56px; align-items: center; margin-bottom: 80px; }
     .row.flip { grid-template-columns: 1.25fr 1fr; }
     .row.flip .copy { order: 2; }
@@ -111,6 +125,10 @@
     .tplnote h3 { font-size: 1.1rem; margin-bottom: 6px; }
     .tplnote p { margin: 0; color: var(--muted); font-size: .95rem; }
 
+    .sub { margin: 56px 0 18px; font-size: clamp(1.4rem, 2.6vw, 1.9rem); text-align: center; }
+    .notice { max-width: 760px; margin: 22px auto 0; padding: 14px 18px; border: 1px solid #765b31; border-radius: 10px; background: #e6a23c12; color: var(--text); font-size: .95rem; }
+    .more { margin: 26px 0 0; text-align: center; color: var(--muted); font-size: .98rem; }
+    .more a { color: var(--teal); }
     .looks { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 22px auto 0; }
     .looks > span { color: var(--muted); font-size: .9rem; margin-right: 4px; }
     .look { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 16px 0 12px; border: 1px solid var(--line); border-radius: 999px; font: 600 .92rem var(--sans); color: var(--cream); text-decoration: none; transition: background .15s, border-color .15s; }
@@ -121,7 +139,7 @@
 
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
     .grid article { padding: 28px 26px; background: var(--bg); }
-    .grid.services { grid-template-columns: repeat(4, 1fr); margin: 44px 0 0; }
+    .grid.services { grid-template-columns: repeat(4, 1fr); margin: 0; }
     .grid h3 { font-size: 1.2rem; margin-bottom: 8px; }
     .grid p { margin: 0; color: var(--muted); font-size: .96rem; }
 
@@ -171,6 +189,9 @@
     .btn svg { width: 20px; height: 20px; flex: none; }
     .support .fine { max-width: 620px; margin: 28px auto 0; color: var(--muted); font-size: .88rem; }
     .support .fine a { color: var(--cream); }
+    .gentle { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 14px; border-top: 1px dashed var(--line); }
+    .mini-heart { width: 14px; height: 14px; color: #ff7b80; flex: none; }
+    .softlink { color: #d79be0; }
     footer .love { color: #ff9db8; }
 
     footer { margin-top: 110px; border-top: 1px solid var(--line); padding: 34px 0 46px; color: var(--muted); font-size: .88rem; }
@@ -178,8 +199,13 @@
     footer a:hover { color: var(--cream); }
     footer p { margin: 0 0 8px; max-width: 760px; }
 
+    @media (max-width: 1240px) { nav { gap: 16px; font-size: .9rem; } nav .btn { padding: 0 12px; } }
+    @media (max-width: 1060px) {
+      .top .wrap { flex-wrap: wrap; padding: 10px 0; row-gap: 8px; }
+      nav { flex-wrap: wrap; gap: 8px 18px; white-space: normal; }
+      nav a { white-space: nowrap; }
+    }
     @media (max-width: 860px) {
-      nav a:not(.btn) { display: none; }
       .hero { padding-top: 52px; }
       .float { position: static; width: 70%; margin: -34px 0 0 auto; }
       .trust ul { grid-template-columns: 1fr 1fr; }
@@ -206,9 +232,9 @@
         <a href="#how">How it works</a>
         <a href="#privacy">Privacy</a>
         <a href="#get">Get it</a>
-        <a href="guide/index.html">Guides</a>
-        <a href="#support">Support</a>
-        <a href="nl/index.html" hreflang="nl" lang="nl">Nederlands</a>
+        <a class="guides-link" href="guide/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1zm1 2v12.17A3 3 0 0 1 7 17h10V5H6zm1 14h10v-0H7a1 1 0 0 0 0 2h10v-2z"/></svg>Guides</a>
+        <a class="sponsor-link" href="#support"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Support</a>
+        <span class="lang" role="group" aria-label="Language"><span aria-current="true" lang="en" title="English">EN</span><a href="nl/index.html" hreflang="nl" lang="nl" title="Nederlands">NL</a></span>
         <a class="btn primary" href="#templates">Explore the demos</a>
       </nav>
     </div>
@@ -222,14 +248,7 @@
         <a class="btn primary" href="#templates">Explore the live demos</a>
         <a class="btn" href="#get">Get AlbumMaker</a>
       </div>
-      <div class="looks" aria-label="Open the same sample trip in each look">
-        <span>Explore the sample trip in four looks:</span>
-        <a class="look" href="demo-cinema/index.html"><span class="dot" style="background:linear-gradient(135deg,#0b0c10 50%,#ffb347 50%)"></span>Cinema <em>Default</em></a>
-        <a class="look" href="demo-journal/index.html"><span class="dot" style="background:linear-gradient(135deg,#ffffff 50%,#1f6feb 50%)"></span>Journal</a>
-        <a class="look" href="demo-scrapbook/index.html"><span class="dot" style="background:linear-gradient(135deg,#f3ead8 50%,#c4452d 50%)"></span>Scrapbook</a>
-        <a class="look" href="demo/index.html"><span class="dot" style="background:linear-gradient(135deg,#141c30 50%,#e6a23c 50%)"></span>Classic</a>
-      </div>
-      <p class="fine">Free for personal and other noncommercial use. Click a look to explore the same fictional sample trip. Desktop app for Windows and macOS.</p>
+      <p class="fine">Free for personal and other noncommercial use. Desktop app for Windows and macOS.</p>
       <div class="stage">
         <div class="browser">
           <div class="bar"><b></b><b></b><b></b><span>127.0.0.1:8000</span></div>
@@ -242,7 +261,7 @@
     <div class="trust">
       <ul class="wrap">
         <li><strong>No account</strong>No sign-up or AlbumMaker cloud storage.</li>
-        <li><strong>Your photos stay yours</strong>Originals stay on your computer and are never uploaded to AlbumMaker.</li>
+        <li><strong>Free to use</strong>Free for personal and other noncommercial use, on Windows and macOS. Support is always welcome, <a href="#support">if you like</a>.</li>
         <li><strong>Four looks</strong>Choose Cinema, Journal, Scrapbook or Classic.</li>
         <li><strong>Printed photo books</strong>Print-ready PDFs for Fotofabriek and CEWE, sized pages for Albelli and smartphoto.</li>
       </ul>
@@ -254,13 +273,22 @@
         <p>AlbumMaker reads the dates and locations already stored in your files, so you only type a title or a story if you want to.</p>
       </div>
 
+      <div class="grid">
+        <article><h3>A website and a printed book, from the same photos</h3><p>Write the story once. AlbumMaker turns it into a trip website and a print-ready photo book for Fotofabriek, CEWE, Albelli or smartphoto, with the pages planned for you. <a href="#print">See how</a>.</p></article>
+        <article><h3>Private by design</h3><p>No account, no cloud, no uploads. Your originals stay on your computer, and a site you share leaves out the photos you hid.</p></article>
+        <article><h3>Almost nothing to type</h3><p>Dates and places are read from your files and sorted into days. Place names are built in, time zones are one choice, and duplicates are skipped. Live Photos and videos are handled for you.</p></article>
+        <article><h3>Maps and routes that make sense</h3><p>Draw routes from a GPS track or from where your photos were taken, and place camera photos on the track by time. GPS jumps are filtered out and flights are drawn as arcs. Optionally show distance, climbing and descent.</p></article>
+        <article><h3>Edit right in the page</h3><p>Write day titles and stories, add captions, mark favourites, hide photos and pick covers on the live site itself. Edits are saved safely.</p></article>
+        <article><h3>No setup, works offline</h3><p>Install the desktop app for Windows or macOS and start; no command line needed. Keep fonts and map libraries on your computer, so pages work without a connection.</p></article>
+      </div>
+
       <div class="row">
         <div class="copy">
           <h3>One overview for the whole journey</h3>
           <p>The homepage shows the trip title, how many days, photos and kilometres it covers, and a map of where you went, with a scene or card for every day.</p>
           <ul>
-            <li>Routes drawn from a GPS track or from where your photos were taken, with the distance you covered</li>
-            <li>Card size from S to XL on the overview, and thumbnail size from S to XL on every day page, so big trips stay easy to scan</li>
+            <li>Routes drawn from a GPS track or from where your photos were taken, with the distance you covered, and optionally the metres climbed and descended</li>
+            <li>Adjustable card and thumbnail sizes, so even big trips stay easy to scan</li>
             <li>Several trips can share one library page</li>
           </ul>
         </div>
@@ -301,17 +329,6 @@
         </div>
       </div>
 
-      <div class="grid">
-        <article><h3>Links that look great in chat</h3><p>Paste a trip or day link into WhatsApp, iMessage, Telegram or Slack and friends see the cover photo, the title and the dates, in every look.</p></article>
-        <article><h3>A slideshow with a slow zoom</h3><p>Switch on the optional Ken Burns pan and zoom with one button or the <code>K</code> key. It is off by default, remembered by the browser and skips videos.</p></article>
-        <article><h3>Routes that make sense</h3><p>Stray GPS jumps are cut out of your track, and a flight between continents is drawn as two routes instead of one line straight across the map.</p></article>
-        <article><h3>Edit right in the page</h3><p>With the live server, write day titles and stories, add captions, mark favourites, hide photos and choose covers without opening a file.</p></article>
-        <article><h3>Photos and video together</h3><p>Handles common photo and video formats, pairs Live Photos, and skips duplicates and system clutter on its own.</p></article>
-        <article><h3>Place names built in</h3><p>Photos with GPS get a place name from a bundled database, so this step does not need the internet.</p></article>
-        <article><h3>Works offline</h3><p>Keep the map library and fonts on your computer, so pages and photos work without a connection. The live server also keeps the map tiles you have viewed; elsewhere the maps fall back to a simple land outline.</p></article>
-        <article><h3>Right time zone</h3><p>Pick a time zone for each trip, so videos that record UTC land on the correct day and photos match the right point on your GPS track.</p></article>
-        <article><h3>A site you can share</h3><p>Make a standalone copy of your trip to share or publish. Hidden photos are left out. Your photo files are unchanged, including any location details already stored in them.</p></article>
-      </div>
     </section>
 
     <section id="templates" class="wrap">
@@ -414,12 +431,7 @@
             <div class="float"><img src="assets/trip-day.png" width="1440" height="1600" alt="Classic template: a day page with the story, the route map and thumbnails" loading="lazy"></div>
           </div>
         </div>
-        <p class="caption">Screenshots of the sample trip, a fictional weekend at Lake Lucerne. Maps © OpenStreetMap contributors.</p>
-        <div class="tplnote">
-          <div><h3>Same trip, new look</h3><p>Your titles, stories, captions and favourite photos stay the same when you choose a different look.</p></div>
-          <div><h3>Choose your style</h3><p>Open any sample to see how the same trip feels in a different look.</p></div>
-          <div><h3>Works offline too</h3><p>Your photos and stories stay on your computer. When map tiles are unavailable, the map shows a simple outline.</p></div>
-        </div>
+        <p class="caption">Screenshots of the sample trip, a fictional weekend at Lake Lucerne. Maps © OpenStreetMap contributors. Switching look never touches your titles, stories, captions or favourites.</p>
       </div>
     </section>
 
@@ -433,6 +445,7 @@
         <li><h3>Choose what to make</h3><p>Choose <b>Run a live server</b> to browse and edit, <b>Create a static site</b> to share, or <b>Export a print album</b> from your favourites. Print services that make PDFs are marked <b>(PDF)</b>.</p></li>
         <li><h3>Start or export</h3><p>Click the button in AlbumMaker. Open your live site in a browser, or find your finished website or album files in the folder you chose.</p></li>
       </ol>
+      <p class="more">Want every click explained? Follow the <a href="guide/index.html">step-by-step guides</a>.</p>
       <div class="app">
         <div class="shot"><img src="assets/desktop-app.png" width="1160" height="900" alt="The AlbumMaker desktop app showing a trip folder with its time zone, the live server and static site choices, and a Start live server button" loading="lazy"></div>
         <p class="caption">Shown in the light theme. The desktop app opens in a dark theme by default, and you can switch in Options.</p>
@@ -444,33 +457,23 @@
         <h2>Turn your trip into a photo book.</h2>
         <p>After creating your travel website, AlbumMaker can automatically generate a photo book from the same photos, maps, routes, and stories. No copying and pasting, no manual page design. Your day stories, captions and route maps are laid out page by page, with a cover, a spine and a back cover with a map of the trip.</p>
       </div>
-      <ol class="steps print-steps">
-        <li>
-          <h3>Start the live server</h3>
-          <p>In AlbumMaker Desktop, select your trip and click <b>Start live server</b>. When it is ready, click <b>Open trip site</b>. Keep AlbumMaker open while you work.</p>
-          <p class="edit-note"><b>Editing from another device?</b> Use AlbumMaker's <b>Open editing link (private)</b> button first.</p>
-        </li>
-        <li>
-          <h3>Add or polish your story</h3>
-          <p>Edit the trip title and subtitle, add a title and description for each day, and caption photos on the live site. These saved details can appear in your printed album.</p>
-        </li>
-        <li>
-          <h3>Choose photos to print</h3>
-          <p>Click the star on each photo you want in your album. Only visible favourite photos are included; hidden photos and videos are left out.</p>
-        </li>
-        <li>
-          <h3>Choose a page for special photos</h3>
-          <p>Open a favourite and choose <b>Full page</b> to give it a page of its own, or <b>Spread</b> to run it across two facing pages. Other favourites are arranged automatically, and wide panoramas can run across two pages by themselves (you choose how often).</p>
-        </li>
-        <li>
-          <h3>Choose your book</h3>
-          <p>In the <b>Print album</b> panel next to the page counter, pick the print service and the book size and cover. The counter then shows how many pages your favourites make and whether that book accepts them. The choice is saved with the trip.</p>
-        </li>
-        <li>
-          <h3>Export, then order</h3>
-          <p>When your edits are finished, stop the live server. In AlbumMaker Desktop, select <b>Export a print album</b>, check the print service and book (they are filled in from your choice in the editor), and pick a folder for the files. Services marked <b>(PDF)</b> get print-ready PDFs; the others get page images. Upload them to that service and check its preview before ordering.</p>
-        </li>
+      <ol class="steps">
+        <li><h3>Star your favourites</h3><p>Mark the photos you want in the book. Give a special photo a page of its own with <b>Full page</b>, or run it across two pages with <b>Spread</b>. The rest is laid out for you.</p></li>
+        <li><h3>Choose your book</h3><p>Pick the print service, size and cover while you edit. A live page counter tells you whether your favourites fit, and if they do not, AlbumMaker suggests a book that does.</p></li>
+        <li><h3>Export and order</h3><p>Click <b>Export a print album</b> and upload the files to your print service. Check its preview, then place the order.</p></li>
       </ol>
+      <p class="more">Full walk-through: <a href="guide/make-book.html">Make a print-ready photo book</a> and <a href="guide/choose-photos.html">Choose photos for your book</a>.</p>
+      <h3 class="sub">Pages planned for you</h3>
+      <div class="grid planning">
+        <article><h3>Straight edges, nothing cropped</h3><p>Photos are arranged side by side or stacked so every page has straight edges and no blank corners. No photo is ever cropped or stretched.</p></article>
+        <article><h3>Planned as facing pairs</h3><p>Pages are laid out as left and right pairs, as in a real book. Text keeps clear of the page edge and the spine, and blank notes pages are added where a service needs a minimum page count.</p></article>
+        <article><h3>Panoramas across the fold</h3><p>A wide panorama can run across both pages of a double page. You choose how often that happens, from never to many.</p></article>
+        <article><h3>Fits the book you chose</h3><p>If the album has too many pages, AlbumMaker plans it again with fewer double pages. If it still does not fit, it tells you how many favourites to remove and lists the books it does fit in.</p></article>
+        <article><h3>Stories, captions and maps</h3><p>Day stories, captions and a route map for each day go on the page, with a front cover, a spine and a back cover with a map of the whole trip.</p></article>
+        <article><h3>Checks before you order</h3><p>Every export checks how sharp each photo will print and lists the soft ones, together with the page count and spine width.</p></article>
+      </div>
+
+      <h3 class="sub">Works with four print services</h3>
       <div class="grid services">
         <article>
           <h3>Fotofabriek <span class="badge">PDF</span></h3>
@@ -489,6 +492,7 @@
           <p>Numbered page images at the size of the book you pick, to upload in smartphoto's online editor. Hardcover, softcover and spiral, in M, L and XL.</p>
         </article>
       </div>
+      <p class="notice"><b>Please check before you print.</b> After you upload the files to your print service, review its preview yourself (crop, margins, page order, spine and cover) to make sure the book looks right. AlbumMaker prepares the files but cannot guarantee the printed result, and accepts no liability for printing, ordering or delivery.</p>
       <p class="fine">Every export also includes your front and back cover artwork and a short <b>EXPORT-INFO</b> note that lists the page count, spine width and any photos that would print soft. AlbumMaker prepares the files; you place the order with your chosen print service. <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md#print-a-photo-album">See every supported format.</a></p>
     </section>
 
@@ -516,7 +520,8 @@
           <li>Optional video support can be installed from the app</li>
         </ul>
         <a class="btn primary" href="https://github.com/pajotsetrapper/AlbumMaker/releases/latest">Download the latest release</a>
-        <p class="fine">On first launch, Windows or macOS may ask you to confirm the app. Linux users can <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">run AlbumMaker from source</a>.</p>
+        <p class="fine">On first launch, Windows or macOS may ask you to confirm the app. Need help? See <a href="guide/install.html">Install AlbumMaker</a>. Linux users can <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">run AlbumMaker from source</a>.</p>
+        <p class="fine gentle"><svg class="mini-heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>AlbumMaker is free and made in spare time. If it helps you, consider supporting it. <a class="softlink" href="#support">Support the project</a></p>
       </article>
       <details class="advanced">
         <summary>Advanced: run AlbumMaker from source</summary>

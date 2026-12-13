@@ -32,9 +32,21 @@
     .top .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 18px; }
     .brand { font: 700 1.3rem var(--serif); color: var(--cream); text-decoration: none; letter-spacing: -.01em; }
     .brand i { color: var(--amber); font-style: normal; }
-    nav { display: flex; align-items: center; gap: 26px; font-size: .94rem; color: var(--muted); }
+    nav { display: flex; align-items: center; gap: 22px; font-size: .94rem; color: var(--muted); white-space: nowrap; }
     nav a { text-decoration: none; }
+    .top .brand { flex: none; }
     nav a:hover { color: var(--cream); }
+    .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; font: 600 .76rem var(--sans); letter-spacing: .06em; }
+    .lang a, .lang span { padding: 5px 11px; text-decoration: none; line-height: 1.2; }
+    .lang span { background: var(--amber); color: var(--ink); }
+    .lang a { color: var(--muted); }
+    .lang a:hover { color: var(--cream); background: #ffffff14; }
+    nav a.guides-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; border: 1px solid #765b31; background: #e6a23c14; color: var(--amber); font-weight: 600; }
+    nav a.guides-link:hover { background: #e6a23c26; border-color: var(--amber); color: #f0b252; }
+    nav a.guides-link svg { width: 14px; height: 14px; }
+    nav a.sponsor-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: #9d4ba6; color: #fff; font-weight: 600; box-shadow: 0 0 0 0 #9d4ba688; }
+    nav a.sponsor-link:hover { background: #b05cb9; color: #fff; }
+    nav a.sponsor-link svg { width: 14px; height: 14px; color: #ffb3c8; }
     .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line); font: 600 1rem var(--sans); color: var(--cream); text-decoration: none; background: transparent; transition: background .15s, border-color .15s; }
     .btn:hover { border-color: var(--muted); background: #ffffff0d; }
     .btn.primary { background: var(--amber); border-color: var(--amber); color: var(--ink); }
@@ -65,6 +77,7 @@
     .trust ul { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 auto; padding: 0; list-style: none; }
     .trust li { padding: 22px 24px; border-left: 1px solid var(--line); font-size: .95rem; color: var(--muted); }
     .trust li:first-child { border-left: 0; padding-left: 0; }
+    .trust li a { color: #d79be0; }
     .trust strong { display: block; color: var(--cream); font: 600 1.12rem var(--serif); }
 
     section { padding: 96px 0 0; }
@@ -72,6 +85,7 @@
     .head h2 { font-size: clamp(2.1rem, 4.4vw, 3.3rem); line-height: 1.08; letter-spacing: -.03em; }
     .head p { margin: 16px 0 0; color: var(--muted); font-size: 1.1rem; }
 
+    .grid + .row { margin-top: 80px; }
     .row { display: grid; grid-template-columns: 1fr 1.25fr; gap: 56px; align-items: center; margin-bottom: 80px; }
     .row.flip { grid-template-columns: 1.25fr 1fr; }
     .row.flip .copy { order: 2; }
@@ -111,6 +125,10 @@
     .tplnote h3 { font-size: 1.1rem; margin-bottom: 6px; }
     .tplnote p { margin: 0; color: var(--muted); font-size: .95rem; }
 
+    .sub { margin: 56px 0 18px; font-size: clamp(1.4rem, 2.6vw, 1.9rem); text-align: center; }
+    .notice { max-width: 760px; margin: 22px auto 0; padding: 14px 18px; border: 1px solid #765b31; border-radius: 10px; background: #e6a23c12; color: var(--text); font-size: .95rem; }
+    .more { margin: 26px 0 0; text-align: center; color: var(--muted); font-size: .98rem; }
+    .more a { color: var(--teal); }
     .looks { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 22px auto 0; }
     .looks > span { color: var(--muted); font-size: .9rem; margin-right: 4px; }
     .look { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 16px 0 12px; border: 1px solid var(--line); border-radius: 999px; font: 600 .92rem var(--sans); color: var(--cream); text-decoration: none; transition: background .15s, border-color .15s; }
@@ -121,7 +139,7 @@
 
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
     .grid article { padding: 28px 26px; background: var(--bg); }
-    .grid.services { grid-template-columns: repeat(4, 1fr); margin: 44px 0 0; }
+    .grid.services { grid-template-columns: repeat(4, 1fr); margin: 0; }
     .grid h3 { font-size: 1.2rem; margin-bottom: 8px; }
     .grid p { margin: 0; color: var(--muted); font-size: .96rem; }
 
@@ -171,6 +189,9 @@
     .btn svg { width: 20px; height: 20px; flex: none; }
     .support .fine { max-width: 620px; margin: 28px auto 0; color: var(--muted); font-size: .88rem; }
     .support .fine a { color: var(--cream); }
+    .gentle { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 14px; border-top: 1px dashed var(--line); }
+    .mini-heart { width: 14px; height: 14px; color: #ff7b80; flex: none; }
+    .softlink { color: #d79be0; }
     footer .love { color: #ff9db8; }
 
     footer { margin-top: 110px; border-top: 1px solid var(--line); padding: 34px 0 46px; color: var(--muted); font-size: .88rem; }
@@ -178,8 +199,13 @@
     footer a:hover { color: var(--cream); }
     footer p { margin: 0 0 8px; max-width: 760px; }
 
+    @media (max-width: 1240px) { nav { gap: 16px; font-size: .9rem; } nav .btn { padding: 0 12px; } }
+    @media (max-width: 1060px) {
+      .top .wrap { flex-wrap: wrap; padding: 10px 0; row-gap: 8px; }
+      nav { flex-wrap: wrap; gap: 8px 18px; white-space: normal; }
+      nav a { white-space: nowrap; }
+    }
     @media (max-width: 860px) {
-      nav a:not(.btn) { display: none; }
       .hero { padding-top: 52px; }
       .float { position: static; width: 70%; margin: -34px 0 0 auto; }
       .trust ul { grid-template-columns: 1fr 1fr; }
@@ -206,9 +232,9 @@
         <a href="#how">Zo werkt het</a>
         <a href="#privacy">Privacy</a>
         <a href="#get">Downloaden</a>
-        <a href="#support">Steun</a>
-        <a href="guide/index.html">Handleidingen</a>
-        <a href="../index.html" hreflang="en" lang="en">English</a>
+        <a class="guides-link" href="guide/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1zm1 2v12.17A3 3 0 0 1 7 17h10V5H6zm1 14h10v-0H7a1 1 0 0 0 0 2h10v-2z"/></svg>Handleidingen</a>
+        <a class="sponsor-link" href="#support"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Steun</a>
+        <span class="lang" role="group" aria-label="Language"><a href="../index.html" hreflang="en" lang="en" title="English">EN</a><span aria-current="true" lang="nl" title="Nederlands">NL</span></span>
         <a class="btn primary" href="#templates">Bekijk de demo's</a>
       </nav>
     </div>
@@ -222,14 +248,7 @@
         <a class="btn primary" href="#templates">Bekijk de live demo's</a>
         <a class="btn" href="#get">Download AlbumMaker</a>
       </div>
-      <div class="looks" aria-label="Open dezelfde voorbeeldreis in elke look">
-        <span>Bekijk de voorbeeldreis in vier looks:</span>
-        <a class="look" href="../demo-cinema/index.html"><span class="dot" style="background:linear-gradient(135deg,#0b0c10 50%,#ffb347 50%)"></span>Cinema <em>Standaard</em></a>
-        <a class="look" href="../demo-journal/index.html"><span class="dot" style="background:linear-gradient(135deg,#ffffff 50%,#1f6feb 50%)"></span>Journal</a>
-        <a class="look" href="../demo-scrapbook/index.html"><span class="dot" style="background:linear-gradient(135deg,#f3ead8 50%,#c4452d 50%)"></span>Scrapbook</a>
-        <a class="look" href="../demo/index.html"><span class="dot" style="background:linear-gradient(135deg,#141c30 50%,#e6a23c 50%)"></span>Classic</a>
-      </div>
-      <p class="fine">Gratis voor persoonlijk en ander niet-commercieel gebruik. Klik op een look om dezelfde fictieve voorbeeldreis te bekijken. Desktop-app voor Windows en macOS.</p>
+      <p class="fine">Gratis voor persoonlijk en ander niet-commercieel gebruik. Desktop-app voor Windows en macOS.</p>
       <div class="stage">
         <div class="browser">
           <div class="bar"><b></b><b></b><b></b><span>127.0.0.1:8000</span></div>
@@ -242,7 +261,7 @@
     <div class="trust">
       <ul class="wrap">
         <li><strong>Geen account</strong>Geen registratie en geen AlbumMaker-cloudopslag.</li>
-        <li><strong>Je foto's blijven van jou</strong>Originelen blijven op je computer en worden nooit naar AlbumMaker geüpload.</li>
+        <li><strong>Gratis te gebruiken</strong>Gratis voor persoonlijk en ander niet-commercieel gebruik, op Windows en macOS. Steun is altijd welkom, <a href="#support">als je wilt</a>.</li>
         <li><strong>Vier looks</strong>Kies uit Cinema, Journal, Scrapbook of Classic.</li>
         <li><strong>Gedrukte fotoboeken</strong>Drukklare pdf's voor Fotofabriek en CEWE, pagina's op maat voor Albelli en smartphoto.</li>
       </ul>
@@ -254,13 +273,22 @@
         <p>AlbumMaker leest de datums en locaties die al in je bestanden zitten, dus een titel of een verhaal typ je alleen als je dat zelf wilt.</p>
       </div>
 
+      <div class="grid">
+        <article><h3>Een website en een gedrukt boek, van dezelfde foto's</h3><p>Schrijf je verhaal één keer. AlbumMaker maakt er een reiswebsite en een drukklaar fotoboek van voor Fotofabriek, CEWE, Albelli of smartphoto, met de pagina's automatisch ingedeeld. <a href="#print">Zie hoe</a>.</p></article>
+        <article><h3>Privé door ontwerp</h3><p>Geen account, geen cloud, geen uploads. Je originelen blijven op je computer, en een site die je deelt laat de foto's weg die je verborgen hebt.</p></article>
+        <article><h3>Bijna niets om te typen</h3><p>Datums en plaatsen worden uit je bestanden gelezen en per dag gesorteerd. Plaatsnamen zijn ingebouwd, de tijdzone is één keuze en duplicaten worden overgeslagen. Live Photos en video's worden voor je afgehandeld.</p></article>
+        <article><h3>Kaarten en routes die kloppen</h3><p>Teken routes vanaf een gps-track of vanaf waar je foto's genomen zijn, en plaats camerafoto's op de track op basis van de tijd. Gps-sprongen worden eruit gefilterd en vluchten worden als bogen getekend. Toon optioneel afstand, stijgen en dalen.</p></article>
+        <article><h3>Bewerk direct in de pagina</h3><p>Schrijf dagtitels en verhalen, voeg bijschriften toe, markeer favorieten, verberg foto's en kies omslagen op de live site zelf. Bewerkingen worden veilig opgeslagen.</p></article>
+        <article><h3>Geen installatiegedoe, werkt offline</h3><p>Installeer de desktop-app voor Windows of macOS en ga aan de slag; geen opdrachtregel nodig. Bewaar lettertypen en kaartbibliotheken op je computer, zodat pagina's zonder verbinding werken.</p></article>
+      </div>
+
       <div class="row">
         <div class="copy">
           <h3>Eén overzicht voor de hele reis</h3>
           <p>De startpagina toont de reistitel, hoeveel dagen, foto's en kilometers de reis omvat en een kaart van waar je geweest bent, met een scène of kaartje voor elke dag.</p>
           <ul>
-            <li>Routes getekend vanaf een gps-track of vanaf de plek waar je foto's genomen zijn, met de afstand die je aflegde</li>
-            <li>Kaartgrootte van S tot XL op het overzicht en miniatuurgrootte van S tot XL op elke dagpagina, zodat grote reizen overzichtelijk blijven</li>
+            <li>Routes getekend vanaf een gps-track of vanaf de plek waar je foto's genomen zijn, met de afstand die je aflegde, en optioneel de gestegen en gedaalde meters</li>
+            <li>Instelbare kaart- en miniatuurgroottes, zodat zelfs grote reizen overzichtelijk blijven</li>
             <li>Meerdere reizen kunnen één bibliotheekpagina delen</li>
           </ul>
         </div>
@@ -301,17 +329,6 @@
         </div>
       </div>
 
-      <div class="grid">
-        <article><h3>Links die er in chat prachtig uitzien</h3><p>Plak een link naar een reis of dag in WhatsApp, iMessage, Telegram of Slack en je vrienden zien de omslagfoto, de titel en de datums, in elke look.</p></article>
-        <article><h3>Een slideshow met trage zoom</h3><p>Zet de optionele Ken Burns-beweging aan met één knop of de toets <code>K</code>. Standaard staat ze uit, de browser onthoudt je keuze en video's worden overgeslagen.</p></article>
-        <article><h3>Routes die kloppen</h3><p>Losse gps-sprongen worden uit je track gehaald en een vlucht tussen continenten wordt als twee routes getekend in plaats van als één lijn dwars over de kaart.</p></article>
-        <article><h3>Bewerk direct in de pagina</h3><p>Met de live server schrijf je dagtitels en verhalen, voeg je bijschriften toe, markeer je favorieten, verberg je foto's en kies je omslagen zonder een bestand te openen.</p></article>
-        <article><h3>Foto's en video samen</h3><p>Ondersteunt gangbare foto- en videoformaten, koppelt Live Photos en slaat duplicaten en systeemrommel zelf over.</p></article>
-        <article><h3>Plaatsnamen ingebouwd</h3><p>Foto's met gps krijgen een plaatsnaam uit een meegeleverde database, dus voor deze stap heb je geen internet nodig.</p></article>
-        <article><h3>Werkt offline</h3><p>Bewaar de kaartbibliotheek en de lettertypen op je computer, zodat pagina's en foto's zonder verbinding werken. De live server onthoudt ook de kaarttegels die je bekeken hebt; elders valt de kaart terug op een eenvoudige landcontour.</p></article>
-        <article><h3>De juiste tijdzone</h3><p>Kies per reis een tijdzone, zodat video's die in UTC opnemen op de juiste dag terechtkomen en foto's op het juiste punt van je gps-track passen.</p></article>
-        <article><h3>Een site die je kunt delen</h3><p>Maak een zelfstandige kopie van je reis om te delen of te publiceren. Verborgen foto's worden weggelaten. Je fotobestanden blijven ongewijzigd, ook de locatiegegevens die er al in zitten.</p></article>
-      </div>
     </section>
 
     <section id="templates" class="wrap">
@@ -414,12 +431,7 @@
             <div class="float"><img src="../assets/trip-day.png" width="1440" height="1600" alt="Classic-template: een dagpagina met het verhaal, de routekaart en miniaturen" loading="lazy"></div>
           </div>
         </div>
-        <p class="caption">Schermafbeeldingen van de voorbeeldreis, een fictief weekend aan het Vierwoudstrekenmeer. Kaarten © OpenStreetMap contributors.</p>
-        <div class="tplnote">
-          <div><h3>Dezelfde reis, een nieuwe look</h3><p>Je titels, verhalen, bijschriften en favoriete foto's blijven hetzelfde als je een andere look kiest.</p></div>
-          <div><h3>Kies je stijl</h3><p>Open een voorbeeld om te zien hoe dezelfde reis aanvoelt in een andere look.</p></div>
-          <div><h3>Werkt ook offline</h3><p>Je foto's en verhalen blijven op je computer. Als er geen kaarttegels beschikbaar zijn, toont de kaart een eenvoudige contour.</p></div>
-        </div>
+        <p class="caption">Schermafbeeldingen van de voorbeeldreis, een fictief weekend aan het Vierwoudstrekenmeer. Kaarten © OpenStreetMap contributors. Een andere look kiezen verandert nooit je titels, verhalen, bijschriften of favorieten.</p>
       </div>
     </section>
 
@@ -433,6 +445,7 @@
         <li><h3>Kies wat je wilt maken</h3><p>Kies <b>Run a live server</b> om te bekijken en te bewerken, <b>Create a static site</b> om te delen, of <b>Export a print album</b> op basis van je favorieten. Drukdiensten die pdf's maken, zijn gemarkeerd met <b>(PDF)</b>.</p></li>
         <li><h3>Start of exporteer</h3><p>Klik op de knop in AlbumMaker. Open je live site in een browser, of vind je klare website of albumbestanden in de map die je gekozen hebt.</p></li>
       </ol>
+      <p class="more">Wil je elke klik uitgelegd zien? Volg de <a href="guide/index.html">stapsgewijze handleidingen</a>.</p>
       <div class="app">
         <div class="shot"><img src="../assets/desktop-app.png" width="1160" height="900" alt="De AlbumMaker-desktop-app met een reismap en de bijbehorende tijdzone, de keuzes voor live server en statische site, en een knop Start live server" loading="lazy"></div>
         <p class="caption">Getoond in het lichte thema. De desktop-app opent standaard in een donker thema; in Options kun je wisselen.</p>
@@ -444,33 +457,23 @@
         <h2>Maak van je reis een fotoboek.</h2>
         <p>Nadat je je reiswebsite gemaakt hebt, kan AlbumMaker automatisch een fotoboek genereren van dezelfde foto's, kaarten, routes en verhalen. Geen knip- en plakwerk, geen paginaontwerp met de hand. Je dagverhalen, bijschriften en routekaarten worden pagina voor pagina uitgelegd, met een omslag, een rug en een achterkant met een kaart van de reis.</p>
       </div>
-      <ol class="steps print-steps">
-        <li>
-          <h3>Start de live server</h3>
-          <p>Selecteer in AlbumMaker Desktop je reis en klik op <b>Start live server</b>. Als hij klaar is, klik je op <b>Open trip site</b>. Laat AlbumMaker open staan terwijl je werkt.</p>
-          <p class="edit-note"><b>Bewerken vanaf een ander toestel?</b> Gebruik eerst de knop <b>Open editing link (private)</b> in AlbumMaker.</p>
-        </li>
-        <li>
-          <h3>Voeg je verhaal toe of werk het bij</h3>
-          <p>Pas de titel en ondertitel van de reis aan, voeg een titel en beschrijving toe voor elke dag en schrijf bijschriften bij foto's op de live site. Deze opgeslagen gegevens kunnen in je gedrukte album verschijnen.</p>
-        </li>
-        <li>
-          <h3>Kies de foto's om te drukken</h3>
-          <p>Klik op de ster bij elke foto die je in je album wilt. Alleen zichtbare favoriete foto's worden opgenomen; verborgen foto's en video's blijven weg.</p>
-        </li>
-        <li>
-          <h3>Kies een pagina voor speciale foto's</h3>
-          <p>Open een favoriet en kies <b>Full page</b> om hem een eigen pagina te geven, of <b>Spread</b> om hem over twee tegenover elkaar liggende pagina's te laten lopen. De andere favorieten worden automatisch ingedeeld en brede panorama's kunnen zelf over twee pagina's lopen (jij bepaalt hoe vaak).</p>
-        </li>
-        <li>
-          <h3>Kies je boek</h3>
-          <p>Kies in het paneel <b>Print album</b> naast de paginateller de drukdienst, het boekformaat en de omslag. De teller toont dan hoeveel pagina's je favorieten opleveren en of dat boek ze accepteert. Je keuze wordt bij de reis bewaard.</p>
-        </li>
-        <li>
-          <h3>Exporteer en bestel</h3>
-          <p>Als je klaar bent met bewerken, stop je de live server. Selecteer in AlbumMaker Desktop <b>Export a print album</b>, controleer de drukdienst en het boek (die zijn ingevuld op basis van je keuze in de editor) en kies een map voor de bestanden. Diensten met <b>(PDF)</b> krijgen drukklare pdf's; de andere krijgen paginabeelden. Upload ze bij die dienst en controleer het voorbeeld voor je bestelt.</p>
-        </li>
+      <ol class="steps">
+        <li><h3>Kies je favorieten</h3><p>Markeer de foto's die in het boek moeten. Geef een bijzondere foto een eigen pagina met <b>Full page</b>, of laat hem over twee pagina's lopen met <b>Spread</b>. De rest wordt voor je ingedeeld.</p></li>
+        <li><h3>Kies je boek</h3><p>Kies drukdienst, formaat en omslag terwijl je bewerkt. Een paginateller toont meteen of je favorieten passen, en zo niet, dan stelt AlbumMaker een boek voor dat wel past.</p></li>
+        <li><h3>Exporteer en bestel</h3><p>Klik op <b>Export a print album</b> en upload de bestanden bij je drukdienst. Controleer het voorbeeld en plaats dan de bestelling.</p></li>
       </ol>
+      <p class="more">Volledige uitleg: <a href="guide/make-book.html">Maak een drukklaar fotoboek</a> en <a href="guide/choose-photos.html">Kies foto's voor je boek</a>.</p>
+      <h3 class="sub">Pagina's die zichzelf indelen</h3>
+      <div class="grid planning">
+        <article><h3>Rechte randen, niets bijgesneden</h3><p>Foto's worden naast of onder elkaar gezet zodat elke pagina rechte randen en geen lege hoeken heeft. Geen enkele foto wordt bijgesneden of uitgerekt.</p></article>
+        <article><h3>Ingedeeld als tegenover elkaar liggende pagina's</h3><p>Pagina's worden als linker- en rechterpaar ontworpen, zoals in een echt boek. Tekst blijft weg van de paginarand en de rug, en lege notitiepagina's komen erbij waar een dienst een minimum aantal pagina's vraagt.</p></article>
+        <article><h3>Panorama's over de vouw</h3><p>Een brede panoramafoto kan over beide pagina's van een dubbele pagina lopen. Jij kiest hoe vaak dat gebeurt, van nooit tot vaak.</p></article>
+        <article><h3>Past in het gekozen boek</h3><p>Heeft het album te veel pagina's, dan plant AlbumMaker het opnieuw met minder dubbele pagina's. Past het nog niet, dan hoor je hoeveel favorieten je moet schrappen en welke boeken wel passen.</p></article>
+        <article><h3>Verhalen, bijschriften en kaarten</h3><p>Dagverhalen, bijschriften en een routekaart per dag komen op de pagina, met een voorkant, een rug en een achterkant met een kaart van de hele reis.</p></article>
+        <article><h3>Controle voor je bestelt</h3><p>Elke export controleert hoe scherp elke foto afdrukt en toont de zachte foto's, samen met het aantal pagina's en de rugbreedte.</p></article>
+      </div>
+
+      <h3 class="sub">Werkt met vier drukdiensten</h3>
       <div class="grid services">
         <article>
           <h3>Fotofabriek <span class="badge">PDF</span></h3>
@@ -489,6 +492,7 @@
           <p>Genummerde paginabeelden op het formaat van het boek dat je kiest, om te uploaden in de online editor van smartphoto. Harde kaft, zachte kaft en spiraal, in M, L en XL.</p>
         </article>
       </div>
+      <p class="notice"><b>Controleer voor je laat drukken.</b> Bekijk na het uploaden bij je drukdienst zelf het voorbeeld (uitsnede, marges, paginavolgorde, rug en omslag) om zeker te zijn dat het boek er goed uitziet. AlbumMaker bereidt de bestanden voor maar kan het gedrukte resultaat niet garanderen en aanvaardt geen aansprakelijkheid voor het drukken, bestellen of leveren.</p>
       <p class="fine">Elke export bevat ook de ontwerpen voor je voor- en achteromslag en een korte <b>EXPORT-INFO</b>-notitie met het aantal pagina's, de rugbreedte en de foto's die zacht zouden afdrukken. AlbumMaker bereidt de bestanden voor; jij plaatst de bestelling bij de drukdienst van je keuze. <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md#print-a-photo-album">Bekijk alle ondersteunde formaten.</a></p>
     </section>
 
@@ -516,7 +520,8 @@
           <li>Optionele ondersteuning voor video kun je vanuit de app installeren</li>
         </ul>
         <a class="btn primary" href="https://github.com/pajotsetrapper/AlbumMaker/releases/latest">Download de nieuwste versie</a>
-        <p class="fine">Bij de eerste start kan Windows of macOS je vragen de app te bevestigen. Linux-gebruikers kunnen <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">AlbumMaker vanuit de broncode draaien</a>.</p>
+        <p class="fine">Bij de eerste start kan Windows of macOS je vragen de app te bevestigen. Hulp nodig? Zie <a href="guide/install.html">AlbumMaker installeren</a>. Linux-gebruikers kunnen <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">AlbumMaker vanuit de broncode draaien</a>.</p>
+        <p class="fine gentle"><svg class="mini-heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>AlbumMaker is gratis en wordt in de vrije tijd gemaakt. Helpt het je? Overweeg dan om het te steunen. <a class="softlink" href="#support">Steun het project</a></p>
       </article>
       <details class="advanced">
         <summary>Geavanceerd: AlbumMaker vanuit de broncode draaien</summary>
