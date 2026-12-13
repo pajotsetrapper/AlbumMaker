@@ -432,7 +432,8 @@ Its required setup is in Options &rarr; Live server.</li>
 need the live-server setup. Its maps need the site to be served over http(s); see the note below.</li>
 <li><b>Print album:</b> select exactly one trip row, choose an empty output folder, and export its
 visible favourite photos, captions, day descriptions, route maps and covers. The album uses the
-selected <b>Site template</b> as its print theme. Only photos marked as favorites (&#9733;) are
+<b>Print design</b> you choose (Classic, Journal, Scrapbook or Cinema; by default the <b>Site
+template</b>) as its print theme. Only photos marked as favorites (&#9733;) are
 included; hidden photos and videos are left out. Choose a <b>Print service</b> and an
 <b>Album format</b>; the formats are grouped by cover type (hardcover, softcover, layflat, spiral)
 and run from small to large. If you already chose a print service, book and panorama setting for the
@@ -1406,10 +1407,22 @@ class MainWindow(QMainWindow):
         )
         album_spreads_layout.addWidget(_label("Panoramas across two pages"))
         album_spreads_layout.addWidget(self.album_spreads_combo)
+        self.album_template_combo = QComboBox()
+        self.album_template_combo.addItem("Same as site template", "")
+        for info in TEMPLATES.values():
+            self.album_template_combo.addItem(info.label, info.name)
+        self.album_template_combo.setToolTip(
+            "The colours and look of the printed pages: the cover, page backgrounds and text.\n"
+            "'Same as site template' uses the template of your trips site.\n"
+            + "\n".join(f"{info.label}: {info.description}" for info in TEMPLATES.values())
+        )
+        album_spreads_layout.addWidget(_label("Print design"))
+        album_spreads_layout.addWidget(self.album_template_combo)
         album_spreads_layout.addStretch(1)
         layout.addWidget(self.album_spreads_row)
         self.album_spreads_row.setVisible(False)
         self.album_spreads_combo.currentIndexChanged.connect(self._schedule_save)
+        self.album_template_combo.currentIndexChanged.connect(self._schedule_save)
         self.album_provider_combo.currentIndexChanged.connect(self._album_provider_changed)
         self.album_format_combo.currentIndexChanged.connect(self._album_format_changed)
 
@@ -1431,8 +1444,8 @@ class MainWindow(QMainWindow):
         self.site_map_note.setVisible(False)
 
         self.album_note = _label(
-            "Select exactly one trip row above. The export includes visible favourites and uses the "
-            "Site template setting for its print design.",
+            "Select exactly one trip row above. The export includes the visible favourites. "
+            "Print design chooses its look; by default it follows the Site template setting.",
             "muted",
         )
         self.album_note.setWordWrap(True)
@@ -1735,7 +1748,7 @@ class MainWindow(QMainWindow):
         status once, with _update_actions(), when everything is in place."""
         with _signals_blocked(self.theme_combo, self.template_combo,
                               self.album_provider_combo, self.album_format_combo,
-                              self.album_spreads_combo,
+                              self.album_spreads_combo, self.album_template_combo,
                               self.index_cache, self.tile_cache):
             self._fill_widgets_from_settings()
 
@@ -1763,6 +1776,9 @@ class MainWindow(QMainWindow):
             self.settings["library"].get("album_provider", "fotofabriek"):
                 self.settings["library"].get("album_format", "a4-portrait")}
         self._update_album_formats(self.settings["library"].get("album_format", "a4-portrait"))
+        self.album_template_combo.setCurrentIndex(
+            max(0, self.album_template_combo.findData(
+                self.settings["library"].get("album_template", ""))))
         self.album_spreads_combo.setCurrentIndex(
             max(0, self.album_spreads_combo.findData(
                 self.settings["library"].get("album_spreads", "some")))
@@ -2058,6 +2074,7 @@ class MainWindow(QMainWindow):
         self.album_provider_combo.setEnabled(album_settings_enabled)
         self.album_format_combo.setEnabled(album_settings_enabled)
         self.album_spreads_combo.setEnabled(album_settings_enabled)
+        self.album_template_combo.setEnabled(album_settings_enabled)
 
         if running:
             preparing = self._process_kind == "server" and not self._server_ready
@@ -2162,7 +2179,8 @@ class MainWindow(QMainWindow):
                         "album_format": (self.album_format_combo.currentData()
                                          or DEFAULT_FORMATS[self.album_provider_combo.currentData()
                                                             or "fotofabriek"]),
-                        "album_spreads": self.album_spreads_combo.currentData() or "some"},
+                        "album_spreads": self.album_spreads_combo.currentData() or "some",
+                        "album_template": self.album_template_combo.currentData() or ""},
             "trips": [
                 {
                     "path": str(self.trip_table.item(row, 0).data(Qt.ItemDataRole.UserRole)),
@@ -2599,6 +2617,7 @@ class MainWindow(QMainWindow):
                 album_format=self.album_format_combo.currentData() or "a4-portrait",
                 library_file=library_file,
                 spreads=self.album_spreads_combo.currentData() or "some",
+                album_template=self.album_template_combo.currentData() or "",
             )
         except (OSError, SettingsError, ValueError, KeyError) as exc:
             QMessageBox.warning(self, "Cannot export print album", str(exc))

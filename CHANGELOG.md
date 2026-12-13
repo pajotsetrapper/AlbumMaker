@@ -5,6 +5,7 @@ All notable changes to AlbumMaker (formerly TripServer) are documented in this f
 ## [3.3.1] - Unreleased
 
 ### Added
+- **Print design in the desktop app:** Choose Classic, Journal, Scrapbook or Cinema for the printed album next to the panorama setting. The default, *Same as site template*, keeps the old behaviour. The choice is remembered.
 - A print album that has more pages than the chosen book takes is now planned again with fewer panorama double pages, as few fewer as will do, and the log says so. `--no-auto-fit` turns this off.
 - When the album still does not fit, the message says how many pages are too many, roughly how many favourites to remove, and which other books really take it: it plans your album for the likeliest formats (same service, same cover, similar size first, bigger pages included) and lists the ones that fit with their exact page counts. The desktop app now shows this message in its problem pop-up, with a **Use …** button for each book that fits that picks it and exports again.
 - **Step-by-step guides, in English and Dutch:** The product site has ten new guides: installing the app, adding your photo folders, starting the live server and writing your story, exploring a trip, choosing photos for a book, making a print-ready book, sharing a trip, backing up and moving trips, troubleshooting and a command-line cheat sheet. The whole product site, including the guides, is also available in Dutch (Nederlands), and the pages link to each other. The guides are written in `tools/docs_guides.py` and built with `python tools/build_docs.py`.

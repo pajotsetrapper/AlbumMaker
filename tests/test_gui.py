@@ -836,6 +836,27 @@ class MainWindowTests(unittest.TestCase):
         self.assertIn("154 pages", buttons[0][0])
         self.assertEqual([b[0] for b in buttons[-2:]], ["Show activity", "Close"])
 
+    def test_the_print_design_is_chosen_for_the_album_and_remembered(self):
+        from albummaker.gui.commands import print_album_command
+        from albummaker.gui.settings import default_settings, validate_settings, SettingsError
+        window = self.make_window()
+        self.assertEqual(window.album_template_combo.currentData(), "")     # follows the site template
+        names = [window.album_template_combo.itemData(i) for i in range(window.album_template_combo.count())]
+        self.assertEqual(names, ["", "classic", "journal", "scrapbook", "cinema"])
+        window.album_template_combo.setCurrentIndex(window.album_template_combo.findData("journal"))
+        self.assertEqual(window._settings_from_ui()["library"]["album_template"], "journal")
+        settings = default_settings()
+        settings["library"]["template"] = "cinema"
+        command = print_album_command("python", Path("trip"), "out", settings)
+        self.assertEqual(command[command.index("--template") + 1], "cinema")
+        command = print_album_command("python", Path("trip"), "out", settings, album_template="scrapbook")
+        self.assertEqual(command[command.index("--template") + 1], "scrapbook")
+        settings["library"]["album_template"] = "neon"
+        with self.assertRaisesRegex(SettingsError, "album_template"):
+            validate_settings(settings)
+        del settings["library"]["album_template"]
+        self.assertEqual(validate_settings(settings)["library"]["album_template"], "")
+
     def test_a_task_that_asks_a_question_gets_no_input_instead_of_waiting(self):
         window = self.make_window()
         reader = "import sys; print('read', repr(sys.stdin.read()))"

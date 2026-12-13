@@ -194,13 +194,14 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
                         provider: str = "fotofabriek",
                         album_format: str = "a4-portrait",
                         library_file: Optional[Path] = None,
-                        spreads: str = "some") -> list[str]:
+                        spreads: str = "some", album_template: str = "") -> list[str]:
     build = settings["build"]
     _validate_common(build)
     if timezone and str(build.get("tz_offset", "")).strip():
         raise ValueError("Choose either the trip's time zone or a fixed video UTC offset, not both.")
     date_range = _validate_date_range(build)
-    template = effective_library_template(
+    # the print design: the one chosen for the album, else the site template
+    template = album_template or effective_library_template(
         library_file,
         settings["library"].get("template") or DEFAULT_TEMPLATE,
     )

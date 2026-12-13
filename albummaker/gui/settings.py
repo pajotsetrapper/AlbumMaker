@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Optional
 from ..app_paths import config_dir, settings_path
-from ..site_templates import DEFAULT_TEMPLATE, template_info
+from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES, template_info
 from ..timezones import clean_recent_zones, get_timezone
 from ..print_formats import DEFAULT_FORMATS, PROVIDERS, album_format
 
@@ -36,6 +36,7 @@ def default_settings() -> dict:
             "album_provider": "fotofabriek",
             "album_format": "a4-portrait",
             "album_spreads": "some",
+            "album_template": "",      # "" = the site template
         },
         "server": {
             "port": 8000,
@@ -156,6 +157,9 @@ def _merge_defaults(saved: object) -> dict:
     if merged["library"].get("album_spreads", "some") not in ("off", "few", "some", "many"):
         raise SettingsError("'library.album_spreads' must be 'off', 'few', 'some' or 'many'.")
     merged["library"].setdefault("album_spreads", "some")
+    if merged["library"].get("album_template", "") not in ("", *TEMPLATES):
+        raise SettingsError(f"'library.album_template' must be empty or one of: {', '.join(TEMPLATES)}.")
+    merged["library"].setdefault("album_template", "")
     for key in ("port", "large_thumb_size", "memory_cache_mb"):
         value = merged["server"][key]
         if not isinstance(value, int) or isinstance(value, bool):

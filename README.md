@@ -156,16 +156,17 @@ an incomplete map. The renderer is experimental; inspect the maps before
 ordering a printed album.
 
 In the desktop app, select one trip row, choose **Export a print album**, and
-select an empty output folder. Its print design follows the **Site template**
-setting.
+select an empty output folder. Choose its look with **Print design** (Classic,
+Journal, Scrapbook or Cinema); the default, *Same as site template*, follows the
+**Site template** setting.
 
 The export uses `trip_content.json` without changing it. It includes visible
 favourite photos and their captions, day titles and descriptions, route maps
 from GPS/GPX data, a selected-photo front cover and a matching back cover.
 Emoji in album text use the operating system's emoji font when available. The
 photos are scaled to fit without cropping or distorting their original aspect
-ratio. The print design follows the chosen site theme: `classic`, `journal`,
-`scrapbook` or `cinema`. Photo pages are planned in consecutive batches: nearby
+ratio. The print design is `classic`, `journal`,
+`scrapbook` or `cinema` (`--template`, by default the site theme). Photo pages are planned in consecutive batches: nearby
 days without story pages can share a page, while story pages keep their place in
 the sequence. Each page is laid out as a tidy block: photos sit side by side
 (equal heights) or stacked (equal widths), so every page has straight outer
