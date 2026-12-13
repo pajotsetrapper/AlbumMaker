@@ -24,7 +24,7 @@ use a GPS track from a watch or phone app to put camera photos on the map
 and draw the route you travelled, and can gather all your trips on one
 page, wherever their folders are.
 
-🌐 **[Explore the Live Sample Trip](https://pajotsetrapper.github.io/AlbumMaker/demo-cinema/index.html)** · 📖 **[Official Product Page](https://pajotsetrapper.github.io/AlbumMaker/)**
+🌐 **[Explore the Live Sample Trip](https://pajotsetrapper.github.io/AlbumMaker/demo-cinema/index.html)** · 📖 **[Official Product Page](https://pajotsetrapper.github.io/AlbumMaker/)** · 🧭 **[Step-by-step guides](https://pajotsetrapper.github.io/AlbumMaker/guide/index.html)** ([Nederlands](https://pajotsetrapper.github.io/AlbumMaker/nl/guide/index.html))
 
 The same sample trip in every template: [Cinema (default)](https://pajotsetrapper.github.io/AlbumMaker/demo-cinema/index.html) · [Journal](https://pajotsetrapper.github.io/AlbumMaker/demo-journal/index.html) · [Scrapbook](https://pajotsetrapper.github.io/AlbumMaker/demo-scrapbook/index.html) · [Classic](https://pajotsetrapper.github.io/AlbumMaker/demo/index.html)
 
@@ -397,7 +397,7 @@ python album_gui.py
 
 ## Step by step
 
-1. **Get the programs ready (once):** Install Python 3.14+ and run `python -m pip install -r requirements.txt`. Install FFmpeg via `python -m albummaker install-ffmpeg` (only needed for videos).
+1. **Get the programs ready (once):** Install Python 3.9 or newer and run `python -m pip install -r requirements.txt`. Install FFmpeg via `python -m albummaker install-ffmpeg` (only needed for videos).
 2. **Put a trip in one folder:** Copy photos/videos into one folder. Optionally drop a `.gpx` track file there.
 3. **Look at it:** Run `python album_server.py -i "/path/to/your/photos"` and open <http://127.0.0.1:8000/>. Add `--template journal` (or `scrapbook`, `cinema`) for another look.
 4. **Tell the story:** Use the in-browser live editor to write titles, descriptions, captions, pick covers, mark favorites, or hide photos.
@@ -571,6 +571,7 @@ The browser-behaviour tests (viewer, editing, maps) are skipped unless Node.js 1
 * `python tools/build_zipapp.py` builds `dist/albummaker.pyz`.
 * `python tools/build_demo.py [TEMPLATE ...]` rebuilds the sample trip from `docs/demo-source` in every template (`docs/demo`, `docs/demo-journal`, `docs/demo-scrapbook`, `docs/demo-cinema`) or only the ones you name.
 * `python tools/build_screenshots.py [--offline]` takes the template screenshots on the product page from those sample sites (needs `pip install playwright` and `python -m playwright install chromium`; needs internet for map tiles unless `--offline`).
+* `python tools/build_docs.py` writes the step-by-step guides (`docs/guide`, `docs/nl/guide`) from `tools/docs_guides.py`; `tests/test_docs.py` fails when the pages are out of date or the English and Dutch versions differ.
 * `python tools/build_places.py` rebuilds the offline town list from GeoNames.
 * `python tools/check_version.py vX.Y.Z` checks a release tag against `albummaker.__version__` (used by CI).
 

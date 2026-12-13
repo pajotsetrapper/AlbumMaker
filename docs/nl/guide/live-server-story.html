@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Open je reis in de browser en voeg titels, verhalen, bijschriften en omslagen toe.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="De live server starten en je verhaal schrijven · AlbumMaker-handleidingen">
+  <meta property="og:description" content="Open je reis in de browser en voeg titels, verhalen, bijschriften en omslagen toe.">
+  <meta property="og:image" content="../../assets/template-cinema-home.webp">
+  <title>De live server starten en je verhaal schrijven · AlbumMaker-handleidingen</title>
+  <link rel="alternate" hreflang="nl" href="live-server-story.html">
+  <link rel="alternate" hreflang="en" href="../../guide/live-server-story.html">
+  <link rel="stylesheet" href="../../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Ga naar de handleiding</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../../nl/index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../../nl/index.html">Home</a>
+        <a href="index.html" aria-current="page">Handleidingen</a>
+        <a href="../../nl/index.html#get">Download de app</a>
+        <a href="../../guide/live-server-story.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Handleidingen</a> / Vertellen en bekijken</p>
+    <h1>De live server starten en je verhaal schrijven</h1>
+    <p class="lead">De live server maakt van je mappen een website op je eigen computer. Je bewerkt ze rechtstreeks in de pagina en alles wordt bewaard terwijl je typt.</p>
+    <dl class="facts"><div><dt>Duur</dt><dd>15 minuten</dd></div><div><dt>Wat je nodig hebt</dt><dd><ul><li>Een of meer reizen in de lijst (zie <a href="add-trips.html">Je fotomappen toevoegen</a>)</li></ul></dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>Start de server</h2>
+<p>Kies bij <b>Step 2</b> voor <b>Live server</b> en klik bij <b>Step 3</b> op <b>Start live server</b>. Een venster <b>Please wait</b> toont wat er gebeurt; de eerste keer kan het bij grote reizen even duren. Laat AlbumMaker open staan.</p></li>
+      <li><h2>Open je reizen</h2>
+<p>Zodra het venster <b>Your trips are ready!</b> verschijnt, klik je op <b>Open trip site</b>. De site opent in je browser, standaard op <code>http://127.0.0.1:8000/</code>. Je ziet een kaart per reis en een kaart van alle reizen. Klik op een reis om de startpagina te openen: een overzichtskaart en een kaart per dag.</p></li>
+      <li><h2>Kies een look</h2>
+<p>Onderaan de pagina met de reislijst wisselt het menu <b>Template</b> tussen Cinema, Journal, Scrapbook en Classic. Alle vier tonen dezelfde inhoud. Je keuze wordt onthouden.</p></li>
+      <li><h2>Geef de reis een titel en een ondertitel</h2>
+<p>Druk op de startpagina van de reis op <b>Edit title &amp; subtitle</b>, typ en bewaar. Een nieuwe reis start met de naam van de map als titel.</p></li>
+      <li><h2>Schrijf het verhaal van een dag</h2>
+<p>Open een dag en druk op <b>Edit title &amp; description</b>. Een dag zonder titel stelt de plaatsen voor die je bezocht. Schrijf een paar alinea's; scheid alinea's met een lege regel. <b>Preview as visitor</b> toont de pagina zoals anderen ze zullen zien, zonder de bewerkknoppen.</p></li>
+      <li><h2>Voeg bijschriften toe</h2>
+<p>Klik op een foto om de slideshow te openen, typ in het bijschriftvak onder de foto en druk op Enter of klik ergens anders. Bijschriften staan ook onder de foto's in een gedrukt album, dus hou ze kort.</p></li>
+      <li><h2>Kies omslagen</h2>
+<p>In de slideshow maakt <b>Set as cover</b> van de foto de kaart van die dag op de startpagina van de reis, en <b>Set trip cover</b> maakt er het omslag van de hele reis van. Het reisomslag is ook de voorkant van een gedrukt album.</p></li>
+      <li><h2>Verberg wat privé is</h2>
+<p><b>Hide</b> houdt een foto weg van bezoekers en van elke statische site; jij ziet ze nog wel, gedimd, en <b>Unhide</b> haalt ze terug. Je bestanden worden nooit gewijzigd of verwijderd.</p></li>
+      <li><h2>Stop de server als je klaar bent</h2>
+<p>Klik op <b>Stop server</b> (of sluit AlbumMaker). Er hoeft niets bewaard te worden: elke wijziging werd meteen weggeschreven naar <code>trip_content.json</code> in de fotomap van de reis.</p></li>
+    </ol>
+    <aside class="see"><h2>Wat je zou moeten zien</h2><p>Een startpagina van de reis met je titel, een kaart per dag en een overzichtskaart. Op een dagpagina zie je <b>Edit title &amp; description</b> en <b>Preview as visitor</b> boven het verhaal, en een ★ op elke foto.</p></aside>
+    <section class="more"><h3>Toon het op andere toestellen thuis</h3>
+<p>Zet in <b>Options → Live server</b> de optie <b>Allow other devices on my network to connect</b> aan. Telefoons en computers op je wifi kunnen dan het adres openen dat in het venster <b>Your trips are ready!</b> staat. Er is geen wachtwoord, dus gebruik dit alleen op een netwerk dat je vertrouwt. Andere toestellen kunnen kijken maar niet bewerken, tenzij ze de privé-bewerkingslink openen die het venster aanbiedt.</p></section>
+    <section class="trouble"><h2>Als het er anders uitziet</h2>
+      <details><summary>Ik kan niet bewerken</summary><p>Bewerken staat uit als <b>Disable all in-page editing</b> aan staat, of als <b>Only browsers with the editor link can edit</b> aan staat en je het gewone adres opende. Open <b>Open editing link (private)</b> in het venster, of controleer deze twee opties in <b>Options → Live server</b>.</p></details>
+      <details><summary>De server start niet omdat de poort in gebruik is</summary><p>Een ander programma gebruikt poort 8000. Kies een ander nummer bij <b>Port</b> in <b>Options → Live server</b>.</p></details>
+      <details><summary>De kaartachtergrond is leeg</summary><p>Kaarttegels komen van het internet de eerste keer dat je een gebied bekijkt. Eens gezien, worden ze in de tegelcache bewaard en werken ze offline.</p></details>
+      <details><summary>Ik heb foto&#x27;s toegevoegd maar ze verschijnen niet</summary><p>Start de server opnieuw. Hij leest de mappen bij het opstarten.</p></details>
+    </section>
+    <nav class="nextrow" aria-label="Volgende"><a class="next" href="explore.html"><span>Volgende</span>Je reis verkennen</a><a class="next" href="choose-photos.html"><span>Volgende</span>Foto&#x27;s kiezen voor je boek</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Hou je reisverhalen dichtbij.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Broncode</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentatie</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">Licentie</a></p>
+    </div>
+  </footer>
+</body>
+</html>

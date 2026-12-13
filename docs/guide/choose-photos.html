@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Mark favourites, pick a book, and decide which photos get a page or a double page.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Choose photos for your book · AlbumMaker guides">
+  <meta property="og:description" content="Mark favourites, pick a book, and decide which photos get a page or a double page.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>Choose photos for your book · AlbumMaker guides</title>
+  <link rel="alternate" hreflang="en" href="choose-photos.html">
+  <link rel="alternate" hreflang="nl" href="../nl/guide/choose-photos.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="index.html" aria-current="page">Guides</a>
+        <a href="../index.html#get">Get the app</a>
+        <a href="../nl/guide/choose-photos.html" hreflang="nl" lang="nl">Nederlands</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Guides</a> / Print a photo book</p>
+    <h1>Choose photos for your book</h1>
+    <p class="lead">A printed album is made from your favourite photos. In the editor you pick them, choose the book, and give special photos a page of their own or a double page, with a counter that shows how the book is taking shape.</p>
+    <dl class="facts"><div><dt>Time</dt><dd>20 minutes</dd></div><div><dt>What you need</dt><dd><ul><li>The live server running with editing allowed (see <a href="live-server-story.html">Start the live server</a>)</li></ul></dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>Mark your favourites</h2>
+<p>On a day page, click the ☆ on a thumbnail, or press <kbd>S</kbd> in the slideshow. The star turns solid. Only visible favourite photos go in the album; hidden photos and videos are left out. The <b>★ Favorites</b> button shows only your favourites.</p></li>
+      <li><h2>Watch the page counter</h2>
+<p>Next to the favourites filter, a line shows how many favourites the whole trip has and about how many pages they make, for example <em>42 favourites → about 8–43 pages</em>. It is a range because the exact layout is decided at export. It turns amber when you have too few photos for any book (blank lined pages would be added) or too many for any print service.</p></li>
+      <li><h2>Choose the book</h2>
+<p>The <b>Print album</b> panel next to the counter has three choices:</p>
+<ul><li><b>Print album:</b> the print service. Fotofabriek and CEWE are marked <b>(PDF)</b>: they get print-ready PDFs. Albelli and smartphoto get page images for their online editor.</li>
+<li><b>Book:</b> the size and cover, grouped as hardcover, softcover, layflat or spiral and ordered from small to large.</li>
+<li><b>Panoramas across two pages:</b> how readily a wide panorama runs across both pages of a double page (Never, Few, Some, Many).</li></ul>
+<p>The choice is saved with the trip. Once a book is chosen the counter uses its own limits, for example <em>34 favourites → about 7–35 pages · this book takes 24–140</em>, and warns precisely.</p></li>
+      <li><h2>Give special photos a page of their own</h2>
+<p>Under the star of every favourite are two small buttons. <b>Full page</b> (<kbd>P</kbd>) prints the photo alone on a page. <b>Spread</b> (<kbd>D</kbd>) prints it alone across two facing pages; the fold runs through the middle of the photo, so choose it for wide panoramas. Photos are never cropped. A photo has at most one of the two, and clicking the active one clears it. They only work on visible favourites, and the buttons next to <b>★ Favorites</b> count and show the marked photos.</p></li>
+      <li><h2>Let the rest arrange itself</h2>
+<p>All other favourites are arranged automatically: side by side or stacked so that every page has straight edges, with captions in a strip under each photo. Wide panoramas can run across two pages by themselves, depending on your panorama setting.</p></li>
+      <li><h2>Add stories and captions</h2>
+<p>A day with a story gets its own page, with the route map beside the text. Captions go under the photos; a caption that does not fit moves to a notes page, so shorter captions give a cleaner book.</p></li>
+      <li><h2>Choose the cover</h2>
+<p>Open a photo and press <b>Set trip cover</b>. That photo is the front cover of the book. Until you choose one, a hint next to the counter says that the first photo is used.</p></li>
+    </ol>
+    <aside class="see"><h2>What you should see</h2><p>A line of text next to the favourites filter, such as “34 favourites → about 7–35 pages”, a <b>Print album</b> panel with three drop-down menus, and gold <b>Full page</b> / <b>Spread</b> icons on the photos you marked.</p></aside>
+    <section class="more"><h3>Tips</h3>
+<ul><li>Photos with a low resolution print soft. The export warns about photos below 200 DPI; a big photo on a full page needs more pixels than a small one in a collage.</li>
+<li>Days with GPS data get route maps in the book. Maps are drawn from online map data when you export, so you need internet then.</li>
+<li>A double page always starts on a left page. If the pages before it would put it on a right page, AlbumMaker rearranges earlier photos and, only if needed, adds one blank lined page. The export tells you.</li></ul></section>
+    <section class="trouble"><h2>If something looks different</h2>
+      <details><summary>The Full page and Spread buttons are greyed out</summary><p>They only work on a photo that is a visible favourite. Mark it with ★ first; hidden photos and videos cannot have a layout.</p></details>
+      <details><summary>The counter says I have too few photos</summary><p>That is a hint, not an error. Books have a minimum number of pages, and the export fills the gap with blank lined pages for notes. Add favourites if you would rather have photos there.</p></details>
+      <details><summary>I do not see the Print album panel or the counter</summary><p>They only show while you are editing, on a day page of the live server. A static site or the visitor preview does not have them.</p></details>
+    </section>
+    <nav class="nextrow" aria-label="Next"><a class="next" href="make-book.html"><span>Next</span>Make a print-ready photo book</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Keep your trip stories close.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Source code</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentation</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">License</a></p>
+    </div>
+  </footer>
+</body>
+</html>

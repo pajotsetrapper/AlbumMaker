@@ -393,7 +393,8 @@ create a static site, or export a print album, then start. Your choices are save
 defaults; less common settings are under <b>Options</b>. The General tab applies to both workflows;
 the Live server and Static site tabs apply only to their named workflow. The version number is shown
 under the app name and at the bottom of this window; please include it when reporting a problem
-(see <b>Reporting a problem</b> at the end).</p>
+(see <b>Reporting a problem</b> at the end). Step-by-step guides, in English and Dutch, are at
+<a href="https://pajotsetrapper.github.io/AlbumMaker/guide/index.html">pajotsetrapper.github.io/AlbumMaker/guide</a>.</p>
 
 <h3>Main window</h3>
 <ul>
@@ -768,11 +769,11 @@ makes it the cover of the whole trip in the trip list.</li>
 static site entirely; you still see them, dimmed, so you can unhide them. Your files are never
 changed or deleted.</li>
 </ul>
-<p><b>Trip title and subtitle</b> cannot be edited in the browser. They are stored, together with the
-day texts, captions, favorites, hidden photos and covers, in <code>trip_content.json</code> in the
-trip's photos folder. A new file starts with the folder's name as the title; edit the
-<code>"title"</code> and <code>"subtitle"</code> lines with a text editor, then refresh the live
-page or create the static site again.</p>
+<p><b>Trip title and subtitle:</b> use <b>Edit title &amp; subtitle</b> on the trip's homepage. They
+are stored, together with the day texts, captions, favorites, hidden photos and covers, in
+<code>trip_content.json</code> in the trip's photos folder. A new file starts with the folder's name
+as the title. You can also edit the <code>"title"</code> and <code>"subtitle"</code> lines with a text
+editor, then refresh the live page or create the static site again.</p>
 
 <h3>Only from the command line</h3>
 <p>The app covers the common settings. These need the command-line scripts (see the README):</p>

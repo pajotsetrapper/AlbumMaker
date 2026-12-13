@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Open your trip in the browser, then add titles, stories, captions and covers.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Start the live server and write your story · AlbumMaker guides">
+  <meta property="og:description" content="Open your trip in the browser, then add titles, stories, captions and covers.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>Start the live server and write your story · AlbumMaker guides</title>
+  <link rel="alternate" hreflang="en" href="live-server-story.html">
+  <link rel="alternate" hreflang="nl" href="../nl/guide/live-server-story.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="index.html" aria-current="page">Guides</a>
+        <a href="../index.html#get">Get the app</a>
+        <a href="../nl/guide/live-server-story.html" hreflang="nl" lang="nl">Nederlands</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Guides</a> / Tell and explore</p>
+    <h1>Start the live server and write your story</h1>
+    <p class="lead">The live server turns your folders into a website on your own computer. You edit it right in the page, and everything is saved as you type.</p>
+    <dl class="facts"><div><dt>Time</dt><dd>15 minutes</dd></div><div><dt>What you need</dt><dd><ul><li>One or more trips in the list (see <a href="add-trips.html">Add your photo folders</a>)</li></ul></dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>Start the server</h2>
+<p>In <b>Step 2</b> choose <b>Live server</b>, then click <b>Start live server</b> in <b>Step 3</b>. A <b>Please wait</b> window shows what is happening; the first time can take a while for large trips. Keep AlbumMaker open.</p></li>
+      <li><h2>Open your trips</h2>
+<p>When the <b>Your trips are ready!</b> window appears, click <b>Open trip site</b>. The site opens in your browser, by default at <code>http://127.0.0.1:8000/</code>. You see a card per trip and a map of all trips. Click a trip to open its homepage: an overview map and a card per day.</p></li>
+      <li><h2>Pick a look</h2>
+<p>At the bottom of the trip list page, the <b>Template</b> menu switches between Cinema, Journal, Scrapbook and Classic. All four show the same content. The choice is remembered.</p></li>
+      <li><h2>Give the trip a title and subtitle</h2>
+<p>On the trip's homepage press <b>Edit title &amp; subtitle</b>, type, and save. A new trip starts with the folder's name as its title.</p></li>
+      <li><h2>Write the story of a day</h2>
+<p>Open a day and press <b>Edit title &amp; description</b>. A day without a title suggests the towns you visited. Write a few paragraphs; separate paragraphs with a blank line. <b>Preview as visitor</b> shows the page the way others will see it, without the editing controls.</p></li>
+      <li><h2>Add captions</h2>
+<p>Click a photo to open the slideshow, type in the caption box under the photo, and press Enter or click away. Captions also appear under the photos in a printed album, so keep them short.</p></li>
+      <li><h2>Choose covers</h2>
+<p>In the slideshow, <b>Set as cover</b> makes the photo the card of that day on the trip homepage, and <b>Set trip cover</b> makes it the cover of the whole trip. The trip cover is also the front cover of a printed album.</p></li>
+      <li><h2>Hide what is private</h2>
+<p><b>Hide</b> keeps a photo from visitors and from any static site; you still see it, dimmed, and <b>Unhide</b> brings it back. Your files are never changed or deleted.</p></li>
+      <li><h2>Stop the server when you are done</h2>
+<p>Click <b>Stop server</b> (or close AlbumMaker). Nothing needs saving: every change was written to <code>trip_content.json</code> in the trip's photo folder the moment you made it.</p></li>
+    </ol>
+    <aside class="see"><h2>What you should see</h2><p>A trip homepage with your title, a card per day and an overview map. On a day page you see <b>Edit title &amp; description</b> and <b>Preview as visitor</b> above the story, and a ★ on every photo.</p></aside>
+    <section class="more"><h3>Show it on other devices at home</h3>
+<p>In <b>Options → Live server</b>, switch on <b>Allow other devices on my network to connect</b>. Phones and computers on your Wi-Fi can then open the address shown in the <b>Your trips are ready!</b> window. There is no password, so use this only on a network you trust. Other devices can look but not edit, unless they open the private editing link that the window offers.</p></section>
+    <section class="trouble"><h2>If something looks different</h2>
+      <details><summary>I cannot edit</summary><p>Editing is off if <b>Disable all in-page editing</b> is on, or if <b>Only browsers with the editor link can edit</b> is on and you opened the normal address. Open <b>Open editing link (private)</b> from the window, or check these two settings in <b>Options → Live server</b>.</p></details>
+      <details><summary>The server will not start because the port is in use</summary><p>Another program uses port 8000. Choose another number under <b>Port</b> in <b>Options → Live server</b>.</p></details>
+      <details><summary>The map background is empty</summary><p>Map tiles come from the internet the first time you view an area. Once seen, they are kept in the tile cache and work offline.</p></details>
+      <details><summary>I added photos but they do not show</summary><p>Restart the server. It reads the folders when it starts.</p></details>
+    </section>
+    <nav class="nextrow" aria-label="Next"><a class="next" href="explore.html"><span>Next</span>Explore your trip</a><a class="next" href="choose-photos.html"><span>Next</span>Choose photos for your book</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Keep your trip stories close.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Source code</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentation</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">License</a></p>
+    </div>
+  </footer>
+</body>
+</html>

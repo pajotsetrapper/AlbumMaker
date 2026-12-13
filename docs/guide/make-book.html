@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Export the album, read the export note and upload it to your print service.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Make a print-ready photo book · AlbumMaker guides">
+  <meta property="og:description" content="Export the album, read the export note and upload it to your print service.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>Make a print-ready photo book · AlbumMaker guides</title>
+  <link rel="alternate" hreflang="en" href="make-book.html">
+  <link rel="alternate" hreflang="nl" href="../nl/guide/make-book.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="index.html" aria-current="page">Guides</a>
+        <a href="../index.html#get">Get the app</a>
+        <a href="../nl/guide/make-book.html" hreflang="nl" lang="nl">Nederlands</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Guides</a> / Print a photo book</p>
+    <h1>Make a print-ready photo book</h1>
+    <p class="lead">The export turns your favourites, captions, stories, maps and covers into files for Fotofabriek, CEWE, Albelli or smartphoto. It can take several minutes.</p>
+    <dl class="facts"><div><dt>Time</dt><dd>15 minutes plus export time</dd></div><div><dt>What you need</dt><dd><ul><li>Favourites chosen (see <a href="choose-photos.html">Choose photos for your book</a>)</li><li>A new or empty folder to save the album in</li><li>An internet connection, for the route maps of days with GPS data</li></ul></dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>Finish your edits</h2>
+<p>Stop the live server so that everything is saved and no other task is running. Only one task runs at a time.</p></li>
+      <li><h2>Select one trip</h2>
+<p>In <b>Step 1</b> select exactly one trip row. If you chose a print service and book in the editor, they are filled in when you select the trip.</p></li>
+      <li><h2>Choose Export a print album</h2>
+<p>In <b>Step 2</b> choose <b>Export a print album</b>. Check the <b>Print service</b>, the <b>Album format</b> and <b>Panoramas across two pages</b>; you can still change them for this export. The look of the pages follows the <b>Site template</b> in <b>Options → General</b>.</p></li>
+      <li><h2>Choose where to save</h2>
+<p>Next to <b>Save album to</b>, click <b>Browse…</b> and choose a new or empty folder. It cannot be inside your photo folder.</p></li>
+      <li><h2>Start the export</h2>
+<p>Click <b>Export print album</b>. A <b>Please wait</b> window shows progress, and <b>Cancel</b> stops it. If the export fails, the partly written folder is removed so that you can use it again.</p></li>
+      <li><h2>Open the result</h2>
+<p>When <b>Your print album is ready!</b> appears, click <b>Show album folder</b>. It contains:</p>
+<ul><li><code>pages/</code>: numbered high-resolution JPG pages</li>
+<li><code>covers/</code>: <code>front.jpg</code> and <code>back.jpg</code></li>
+<li>for Fotofabriek and CEWE: an interior PDF and a cover PDF (with the spine width worked out from your page count)</li>
+<li><code>EXPORT-INFO.txt</code>: a note about this export</li></ul></li>
+      <li><h2>Read EXPORT-INFO.txt</h2>
+<p>It lists the page count, the spine width, lined notes pages added to meet the service's page rules, photos that would print soft (below 200 DPI), and what to check before ordering. Read it before you upload anything.</p></li>
+      <li><h2>Upload and order</h2>
+<ul><li><b>Fotofabriek (PDF):</b> in its PDF uploader, upload <code>fotofabriek-interior.pdf</code> and <code>fotofabriek-cover.pdf</code> for the same product, paper and page count.</li>
+<li><b>CEWE (PDF):</b> upload the interior and cover PDFs. The sizes come from an archived 2020 CEWE template and CEWE has not confirmed that it accepts the PDFs directly, so check its current workflow first.</li>
+<li><b>Albelli and smartphoto:</b> upload the numbered JPGs from <code>pages/</code>, in order, to the online editor, choose the same book size there (and for smartphoto the same cover type), and pick the cover and binding in the editor.</li></ul></li>
+      <li><h2>Check the preview</h2>
+<p>Always check the print service's own preview (crop, bleed, page count and spine) before you order.</p></li>
+    </ol>
+    <aside class="see"><h2>What you should see</h2><p>A window saying <b>Your print album is ready!</b> and a folder with <code>pages</code>, <code>covers</code>, <code>EXPORT-INFO.txt</code> and, for Fotofabriek and CEWE, two PDF files.</p></aside>
+    <section class="more"><h3>Good to know</h3>
+<ul><li><b>Layflat books</b> (<em>vlakliggend</em>) start on a left page, so the Fotofabriek interior PDF has one extra blank page at the start and one at the end: two more than the pages in <code>pages/</code>.</li>
+<li><b>Spiral (ring) books</b> have no spine, so no spine text is made. The rings cover part of the bound edge; check in the preview that nothing important sits close to it.</li>
+<li><b>Redo only the cover</b> (command line): <code>--cover-only</code> makes just the cover for the same album, for example when the page count is final.</li></ul></section>
+    <section class="trouble"><h2>If something looks different</h2>
+      <details><summary>“No visible favourite photos found”</summary><p>Mark photos with ★ in the live server first. Hidden photos and videos do not count.</p></details>
+      <details><summary>“Output folder is not empty”</summary><p>Choose a new or empty folder. The folder cannot be inside your photo folder either.</p></details>
+      <details><summary>The export says maps need internet</summary><p>Route maps are drawn from online map data while exporting; your photos are not uploaded. Check your connection and run the export again.</p></details>
+      <details><summary>The export lists photos that print soft</summary><p>They have too few pixels for the size they print at. Use a smaller place for them (a collage cell instead of a full page), or accept the softer print.</p></details>
+    </section>
+    <nav class="nextrow" aria-label="Next"><a class="next" href="troubleshooting.html"><span>Next</span>Troubleshooting</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Keep your trip stories close.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Source code</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentation</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">License</a></p>
+    </div>
+  </footer>
+</body>
+</html>

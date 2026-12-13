@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="The same things from a terminal, for people who do not use the app.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Command-line cheat sheet · AlbumMaker guides">
+  <meta property="og:description" content="The same things from a terminal, for people who do not use the app.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>Command-line cheat sheet · AlbumMaker guides</title>
+  <link rel="alternate" hreflang="en" href="command-line.html">
+  <link rel="alternate" hreflang="nl" href="../nl/guide/command-line.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="index.html" aria-current="page">Guides</a>
+        <a href="../index.html#get">Get the app</a>
+        <a href="../nl/guide/command-line.html" hreflang="nl" lang="nl">Nederlands</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Guides</a> / When you need help</p>
+    <h1>Command-line cheat sheet</h1>
+    <p class="lead">Everything the app does is also available as a command. These are the commands and options you will use most; <code>--help</code> on any command lists the rest.</p>
+    <dl class="facts"><div><dt>What you need</dt><dd><ul><li>AlbumMaker installed from source (see the <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">README</a>) or the zipapp</li></ul></dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>The commands</h2>
+<table>
+<tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>python -m albummaker serve -i PHOTOS</code></td><td>Live server on <code>http://127.0.0.1:8000/</code> (same as <code>album_server.py</code>)</td></tr>
+<tr><td><code>python -m albummaker build -i PHOTOS -o SITE</code></td><td>Static site in a folder (same as <code>generate_site.py</code>)</td></tr>
+<tr><td><code>python -m albummaker album -i PHOTOS -o ALBUM</code></td><td>Print album export</td></tr>
+<tr><td><code>python -m albummaker gui</code></td><td>The desktop app</td></tr>
+<tr><td><code>python -m albummaker install-ffmpeg</code></td><td>Install FFmpeg with winget or Homebrew</td></tr>
+<tr><td><code>python -m albummaker --version</code></td><td>Show the version</td></tr>
+</table></li>
+      <li><h2>Handy options</h2>
+<table>
+<tr><th>Option</th><th>For</th><th>What it does</th></tr>
+<tr><td><code>--template NAME</code></td><td>all</td><td><code>cinema</code>, <code>journal</code>, <code>scrapbook</code> or <code>classic</code></td></tr>
+<tr><td><code>-c FILE</code></td><td>all</td><td>Use another <code>trip_content.json</code></td></tr>
+<tr><td><code>--timezone ZONE</code></td><td>all</td><td>Time zone for the trip, such as <code>Europe/Paris</code></td></tr>
+<tr><td><code>--gpx FILE</code> / <code>--no-gpx</code></td><td>all</td><td>Add a track, or ignore tracks</td></tr>
+<tr><td><code>--library LIST</code></td><td>serve, build</td><td>Several trips on one page (see below)</td></tr>
+<tr><td><code>--port N</code></td><td>serve</td><td>Another port than 8000</td></tr>
+<tr><td><code>--lan</code></td><td>serve</td><td>Let other devices on the network connect (no password)</td></tr>
+<tr><td><code>--read-only</code></td><td>serve</td><td>Switch editing off</td></tr>
+<tr><td><code>--editor-link-only</code></td><td>serve</td><td>Only the private editor link can edit</td></tr>
+<tr><td><code>--provider NAME</code></td><td>album</td><td><code>fotofabriek</code>, <code>cewe</code>, <code>albelli</code> or <code>smartphoto</code></td></tr>
+<tr><td><code>--album-format KEY</code></td><td>album</td><td>The book size; <code>--help</code> lists the keys</td></tr>
+<tr><td><code>--spreads LEVEL</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> or <code>many</code> panoramas across two pages</td></tr>
+<tr><td><code>--cover-only</code></td><td>album</td><td>Redo just the cover files</td></tr>
+<tr><td><code>--min-dpi N</code></td><td>album</td><td>Limit for the soft-photo warning (default 200)</td></tr>
+</table>
+<p>When you leave out <code>--provider</code>, <code>--album-format</code> or <code>--spreads</code>, <code>album</code> uses the choice saved for the trip in the editor's <b>Print album</b> panel, and otherwise its defaults.</p></li>
+      <li><h2>Several trips on one page</h2>
+<p>Write a text file with one photo folder per line, then pass it with <code>--library</code>:</p>
+<pre># trips.txt: '#' starts a comment
+/Volumes/Photos/2024 Japan
+~/Pictures/Italy 2025 | italy
+/Volumes/NAS/Iceland | iceland | --timezone Atlantic/Reykjavik</pre>
+<p>After the folder, <code>| name</code> sets the name in web addresses, and a second <code>|</code> can carry options for that trip only. <code>python -m albummaker serve --library trips.txt</code> serves them all.</p></li>
+    </ol>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Keep your trip stories close.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Source code</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentation</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">License</a></p>
+    </div>
+  </footer>
+</body>
+</html>

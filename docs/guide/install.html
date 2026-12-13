@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Download the desktop app and open it for the first time.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Install AlbumMaker · AlbumMaker guides">
+  <meta property="og:description" content="Download the desktop app and open it for the first time.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>Install AlbumMaker · AlbumMaker guides</title>
+  <link rel="alternate" hreflang="en" href="install.html">
+  <link rel="alternate" hreflang="nl" href="../nl/guide/install.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="index.html" aria-current="page">Guides</a>
+        <a href="../index.html#get">Get the app</a>
+        <a href="../nl/guide/install.html" hreflang="nl" lang="nl">Nederlands</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Guides</a> / Get started</p>
+    <h1>Install AlbumMaker</h1>
+    <p class="lead">Download the desktop app, open it once and check that it works. You do not need Python or the command line.</p>
+    <dl class="facts"><div><dt>Time</dt><dd>5 minutes</dd></div><div><dt>What you need</dt><dd><ul><li>A Windows 10 or 11 (64-bit) computer, or a Mac</li><li>An internet connection for the download</li></ul></dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>Download the app</h2>
+<p>Open the <a href="https://github.com/pajotsetrapper/AlbumMaker/releases/latest">latest release page</a> and download the file that fits your computer:</p>
+<table>
+<tr><th>Your computer</th><th>File</th></tr>
+<tr><td>Windows 10 or 11 (64-bit)</td><td><code>AlbumMaker-&lt;version&gt;-windows-x64.zip</code></td></tr>
+<tr><td>Mac with Apple silicon (M1 or later)</td><td><code>AlbumMaker-&lt;version&gt;-macos-arm64.zip</code></td></tr>
+<tr><td>Mac with an Intel processor</td><td><code>AlbumMaker-&lt;version&gt;-macos-intel.zip</code></td></tr>
+</table>
+<p>Each download holds the app and everything it needs, including the map library and fonts.</p></li>
+      <li><h2>Unpack it</h2>
+<p><b>Windows:</b> unzip the file, open the <code>AlbumMaker</code> folder and run <code>AlbumMaker.exe</code>. Keep the folder together; the app needs the files next to it.</p>
+<p><b>Mac:</b> unzip the file and drag <code>AlbumMaker.app</code> to your Applications folder.</p></li>
+      <li><h2>Open it for the first time</h2>
+<p>The app is not signed with a paid developer certificate, so your computer asks you to confirm it once.</p>
+<ul><li><b>Windows:</b> choose <b>More info</b>, then <b>Run anyway</b>.</li>
+<li><b>Mac:</b> close the warning, open <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.</li></ul></li>
+      <li><h2>Add video support (optional)</h2>
+<p>Photos work straight away. To read dates and locations from videos, and to make video previews, AlbumMaker needs FFmpeg, a free program that is installed separately. If it cannot find FFmpeg, the app offers to install it when it starts: choose <b>Install FFmpeg</b> and follow the progress in the activity log. You can do this later from the main window.</p></li>
+      <li><h2>Check that it works</h2>
+<p>The main window shows three steps: <b>Step 1 · Choose your trip folders</b>, <b>Step 2 · Choose what to do</b> and <b>Step 3 · Run</b>. At the top right the status reads <b>Ready</b>, and the version number is under the app name. Mention that number if you ever report a problem.</p></li>
+    </ol>
+    <aside class="see"><h2>What you should see</h2><p>The AlbumMaker window with an empty trip list and the status <b>Ready</b>.</p></aside>
+    <section class="trouble"><h2>If something looks different</h2>
+      <details><summary>My computer will not open the app</summary><p>That is the first-launch confirmation from step 3. On a Mac you can also run this in Terminal: <code>xattr -dr com.apple.quarantine /Applications/AlbumMaker.app</code></p></details>
+      <details><summary>I use Linux</summary><p>There is no ready-made download for Linux. Run AlbumMaker from source: install Python, then <code>python -m pip install -r requirements.txt</code> and <code>python -m pip install -r requirements-gui.txt</code>, and start the app with <code>python album_gui.py</code>. If the window does not open, install the libraries Qt needs, for example <code>sudo apt install libxcb-cursor0 libxkbcommon-x11-0 libegl1</code>. The <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">README</a> has the details.</p></details>
+      <details><summary>Where does AlbumMaker keep its settings?</summary><p>In one folder per user: <code>%APPDATA%\AlbumMaker</code> on Windows, <code>~/Library/Application Support/AlbumMaker</code> on a Mac and <code>~/.config/albummaker</code> on Linux. Your photo folders are only read; the one file written there is <code>trip_content.json</code>.</p></details>
+    </section>
+    <nav class="nextrow" aria-label="Next"><a class="next" href="add-trips.html"><span>Next</span>Add your photo folders</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Keep your trip stories close.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Source code</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentation</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">License</a></p>
+    </div>
+  </footer>
+</body>
+</html>

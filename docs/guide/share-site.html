@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Show it on your home network, or publish a standalone copy.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Share your trip · AlbumMaker guides">
+  <meta property="og:description" content="Show it on your home network, or publish a standalone copy.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>Share your trip · AlbumMaker guides</title>
+  <link rel="alternate" hreflang="en" href="share-site.html">
+  <link rel="alternate" hreflang="nl" href="../nl/guide/share-site.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="index.html" aria-current="page">Guides</a>
+        <a href="../index.html#get">Get the app</a>
+        <a href="../nl/guide/share-site.html" hreflang="nl" lang="nl">Nederlands</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Guides</a> / Share and look after</p>
+    <h1>Share your trip</h1>
+    <p class="lead">There are two ways to let others see a trip: let devices on your home Wi-Fi open your live server, or make a standalone copy of the site that you can publish anywhere.</p>
+    <dl class="facts"><div><dt>Time</dt><dd>10 minutes</dd></div><div><dt>What you need</dt><dd><ul><li>A trip you have edited (see <a href="live-server-story.html">Start the live server</a>)</li></ul></dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>Show it at home</h2>
+<p>In <b>Options → Live server</b> switch on <b>Allow other devices on my network to connect</b> and start the live server. Others on your Wi-Fi can open the address in the <b>Your trips are ready!</b> window. There is no password, so use this only on a network you trust. They can look but not edit.</p></li>
+      <li><h2>Make a standalone copy</h2>
+<p>In <b>Step 2</b> choose <b>Static site</b>, click <b>Browse…</b> next to <b>Save site to</b> and choose a folder, then click <b>Create static site</b>. The look follows the <b>Site template</b> in <b>Options → General</b>.</p></li>
+      <li><h2>Know what is in the copy</h2>
+<p>The folder holds the pages, thumbnails and copies of your visible photos and videos. Hidden photos are left out entirely. The copies are your untouched originals, so the information inside them, including GPS positions, is part of the site. Think before you publish a trip with private locations.</p></li>
+      <li><h2>Publish the folder</h2>
+<p>Copy the folder to any web host, such as GitHub Pages or Netlify, so that it opens through an <code>https://</code> address. Maps need this: browsers that open a page straight from disk send no referer, and OpenStreetMap then refuses the map tiles. Do not make the host send a <code>Referrer-Policy: no-referrer</code> header.</p></li>
+      <li><h2>Update the copy later</h2>
+<p>Run <b>Create static site</b> again after you change something. Only new or changed files are processed. <b>Regenerate all static site media</b> in <b>Options → Static site</b> redoes everything.</p></li>
+    </ol>
+    <aside class="see"><h2>What you should see</h2><p>A folder with an <code>index.html</code> and your trip's pages. Once it is online, the link opens your trip, and pasting it into a chat shows the title and dates.</p></aside>
+    <section class="trouble"><h2>If something looks different</h2>
+      <details><summary>The maps show “Access blocked” when I double-click index.html</summary><p>That is the referer rule above. Publish the folder, or use the live server, which fetches and caches the tiles itself.</p></details>
+      <details><summary>A link preview has no picture</summary><p>A static site cannot know where it will be published, so it has no preview picture. The live server adds the cover photo when it is reachable under the address you share.</p></details>
+    </section>
+    <nav class="nextrow" aria-label="Next"><a class="next" href="backup.html"><span>Next</span>Back up and move your trips</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Keep your trip stories close.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Source code</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentation</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">License</a></p>
+    </div>
+  </footer>
+</body>
+</html>

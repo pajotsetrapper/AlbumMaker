@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Maak van je reisfoto's een website per dag, met je verhalen, kaarten en galerijen, gehost op je eigen computer. De inhoud van je reis blijft lokaal; exporteer wanneer je wilt bestanden voor een fotoboek, klaar om te uploaden.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="AlbumMaker: jouw reizen, verteld door je foto's">
+  <meta property="og:description" content="Bekijk je reisverhalen, kaarten en galerijen op een website die op je eigen computer draait. De inhoud van je reis blijft lokaal, met optionele fotoboekexport voor Fotofabriek, CEWE, Albelli en smartphoto.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>AlbumMaker: jouw reizen, verteld door je foto's</title>
+  <link rel="alternate" hreflang="en" href="../index.html">
+  <link rel="alternate" hreflang="nl" href="index.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #141c30; --bg2: #1a2440; --line: #2b3858; --cream: #efe6d6; --text: #d3d9e6; --muted: #98a3bb;
+      --amber: #e6a23c; --teal: #5cc1b4; --ink: #141c30;
+      --serif: Fraunces, Georgia, "Times New Roman", serif;
+      --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 400 1.04rem/1.65 var(--sans); -webkit-font-smoothing: antialiased; }
+    a { color: inherit; }
+    a:focus-visible, .btn:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; border-radius: 6px; }
+    .wrap { width: min(1140px, calc(100% - 44px)); margin: 0 auto; }
+    h1, h2, h3 { font-family: var(--serif); color: var(--cream); font-weight: 600; margin: 0; }
+
+    .top { position: sticky; top: 0; z-index: 5; background: #141c30ee; backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+    .top .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 18px; }
+    .brand { font: 700 1.3rem var(--serif); color: var(--cream); text-decoration: none; letter-spacing: -.01em; }
+    .brand i { color: var(--amber); font-style: normal; }
+    nav { display: flex; align-items: center; gap: 26px; font-size: .94rem; color: var(--muted); }
+    nav a { text-decoration: none; }
+    nav a:hover { color: var(--cream); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line); font: 600 1rem var(--sans); color: var(--cream); text-decoration: none; background: transparent; transition: background .15s, border-color .15s; }
+    .btn:hover { border-color: var(--muted); background: #ffffff0d; }
+    .btn.primary { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+    .btn.primary:hover { background: #f0b252; }
+    nav .btn { min-height: 40px; padding: 0 16px; font-size: .92rem; color: var(--ink); }
+
+    .hero { padding: 76px 0 0; text-align: center; }
+    .hero h1 { max-width: 880px; margin: 0 auto; font-size: clamp(2.9rem, 7vw, 5.6rem); line-height: 1; letter-spacing: -.035em; font-weight: 700; }
+    .hero h1 em { display: block; color: var(--amber); font-style: italic; font-weight: 500; }
+    .lead { max-width: 640px; margin: 26px auto 0; font-size: 1.2rem; color: var(--text); }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 32px; }
+    .fine { margin: 16px auto 0; max-width: 620px; color: var(--muted); font-size: .86rem; }
+
+    .stage { position: relative; margin: 54px auto 0; max-width: 1040px; }
+    .browser { border: 1px solid var(--line); border-radius: 14px; background: var(--bg2); overflow: hidden; box-shadow: 0 40px 90px #05091a88; }
+    .bar { display: flex; align-items: center; gap: 7px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
+    .bar b { width: 10px; height: 10px; border-radius: 50%; background: #3a4766; }
+    .bar span { margin-left: 12px; padding: 3px 14px; border-radius: 6px; background: var(--bg); color: var(--muted); font-size: .78rem; }
+    .browser img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9.4; object-fit: cover; object-position: top; }
+    .float { position: absolute; right: -26px; bottom: -44px; width: 31%; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 60px #05091acc; background: var(--bg2); }
+    .float img { display: block; width: 100%; height: auto; border-radius: 11px; }
+    @media (prefers-reduced-motion: no-preference) {
+      .stage { animation: rise .9s cubic-bezier(.2, .7, .2, 1) both; }
+      @keyframes rise { from { opacity: 0; transform: translateY(26px); } }
+    }
+
+    .trust { margin-top: 96px; border-block: 1px solid var(--line); }
+    .trust ul { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 auto; padding: 0; list-style: none; }
+    .trust li { padding: 22px 24px; border-left: 1px solid var(--line); font-size: .95rem; color: var(--muted); }
+    .trust li:first-child { border-left: 0; padding-left: 0; }
+    .trust strong { display: block; color: var(--cream); font: 600 1.12rem var(--serif); }
+
+    section { padding: 96px 0 0; }
+    .head { max-width: 700px; margin-bottom: 44px; }
+    .head h2 { font-size: clamp(2.1rem, 4.4vw, 3.3rem); line-height: 1.08; letter-spacing: -.03em; }
+    .head p { margin: 16px 0 0; color: var(--muted); font-size: 1.1rem; }
+
+    .row { display: grid; grid-template-columns: 1fr 1.25fr; gap: 56px; align-items: center; margin-bottom: 80px; }
+    .row.flip { grid-template-columns: 1.25fr 1fr; }
+    .row.flip .copy { order: 2; }
+    .row h3 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.02em; margin-bottom: 12px; }
+    .row p { margin: 0; color: var(--muted); }
+    .row p + p { margin-top: 12px; }
+    .row ul { margin: 18px 0 0; padding: 0; list-style: none; }
+    .row li { position: relative; padding: 7px 0 7px 22px; }
+    .row li::before { content: ""; position: absolute; left: 0; top: 1.05em; width: 9px; height: 2px; background: var(--amber); }
+    .shot { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg2); box-shadow: 0 30px 70px #05091a77; }
+    .shot img { display: block; width: 100%; height: auto; }
+    .shot.crop img { aspect-ratio: 4 / 3.1; object-fit: cover; object-position: top; }
+    .caption { margin: 10px 0 0; font-size: .8rem; color: var(--muted); }
+
+
+    .tabs { display: none; flex-wrap: wrap; gap: 10px; margin: 0 0 40px; }
+    .tpl.js .tabs { display: flex; }
+    .tab { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 20px 0 16px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); font: 600 1rem var(--sans); cursor: pointer; transition: background .15s, border-color .15s; }
+    .tab:hover { border-color: var(--muted); background: #ffffff0d; }
+    .tab[aria-selected="true"] { background: var(--cream); border-color: var(--cream); color: var(--ink); }
+    .tab:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+    .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #ffffff55; flex: none; }
+    .tplpanel { display: grid; grid-template-columns: 1fr 1.3fr; gap: 56px; align-items: center; }
+    .tplpanel[hidden] { display: none; }
+    .tplpanel > * { min-width: 0; }
+    .tpl:not(.js) .tplpanel + .tplpanel { margin-top: 96px; }
+    .tplpanel h3 { font-size: 1.9rem; line-height: 1.15; letter-spacing: -.02em; margin-bottom: 12px; }
+    .tplpanel p { margin: 0; color: var(--muted); }
+    .tplpanel ul { margin: 18px 0 0; padding: 0; list-style: none; }
+    .tplpanel li { position: relative; padding: 7px 0 7px 22px; }
+    .tplpanel li::before { content: ""; position: absolute; left: 0; top: 1.05em; width: 9px; height: 2px; background: var(--amber); }
+    .tplpanel .actions { justify-content: flex-start; margin-top: 26px; }
+    .tplstage { position: relative; margin-bottom: 52px; }
+    .tplstage .browser img { aspect-ratio: 1440 / 1150; }
+    .tplstage .float { right: -14px; bottom: -44px; width: 34%; }
+    .tplnote { margin-top: 64px; padding: 26px 30px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg2); display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+    .tplnote h3 { font-size: 1.1rem; margin-bottom: 6px; }
+    .tplnote p { margin: 0; color: var(--muted); font-size: .95rem; }
+
+    .looks { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 22px auto 0; }
+    .looks > span { color: var(--muted); font-size: .9rem; margin-right: 4px; }
+    .look { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 16px 0 12px; border: 1px solid var(--line); border-radius: 999px; font: 600 .92rem var(--sans); color: var(--cream); text-decoration: none; transition: background .15s, border-color .15s; }
+    .look:hover { border-color: var(--muted); background: #ffffff0d; }
+    .look .dot { width: 12px; height: 12px; }
+    .look em { font: 600 .68rem var(--sans); font-style: normal; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); background: var(--amber); border-radius: 999px; padding: 2px 8px; }
+    .badge { display: inline-block; margin-left: 10px; vertical-align: middle; font: 600 .68rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); background: var(--amber); border-radius: 999px; padding: 3px 10px; }
+
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+    .grid article { padding: 28px 26px; background: var(--bg); }
+    .grid.services { grid-template-columns: repeat(4, 1fr); margin: 44px 0 0; }
+    .grid h3 { font-size: 1.2rem; margin-bottom: 8px; }
+    .grid p { margin: 0; color: var(--muted); font-size: .96rem; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin: 0 0 44px; padding: 0; list-style: none; counter-reset: s; }
+    .steps li { counter-increment: s; padding-top: 18px; border-top: 2px solid var(--amber); }
+    .steps li::before { content: counter(s); display: block; margin-bottom: 6px; font: 700 2.4rem var(--serif); color: var(--amber); }
+    .steps h3 { font-size: 1.25rem; margin-bottom: 6px; }
+    .steps p { margin: 0; color: var(--muted); font-size: .97rem; }
+    .app { max-width: 900px; margin: 0 auto; }
+    .edit-note { margin-top: 14px !important; padding: 12px 14px; border: 1px solid #765b31; border-radius: 8px; background: #e6a23c12; color: var(--text) !important; }
+
+    .privacy { display: grid; grid-template-columns: 1fr 1.2fr; gap: 56px; align-items: start; padding: 44px; border: 1px solid #2f6b66; border-radius: 16px; background: linear-gradient(160deg, #173238, var(--bg)); }
+    .privacy h2 { font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.1; letter-spacing: -.03em; }
+    .privacy p { margin: 0 0 14px; font-size: .98rem; }
+    .privacy p:last-child { margin: 0; }
+    .good { color: var(--teal); font-weight: 600; }
+
+    .card { min-width: 0; padding: 30px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg2); }
+    .card h3 { font-size: 1.4rem; margin-bottom: 12px; }
+    .card ul { margin: 0 0 22px; padding-left: 20px; color: var(--muted); font-size: .96rem; }
+    .card li { margin: 6px 0; }
+    .card p { margin: 0 0 14px; color: var(--muted); font-size: .96rem; }
+    .card p:last-child { margin-bottom: 0; }
+    .download-card { max-width: 760px; }
+    .download-card .fine { max-width: none; margin: 18px 0 0; }
+    .advanced { max-width: 760px; margin-top: 20px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); color: var(--muted); }
+    .advanced summary { color: var(--cream); font-weight: 600; cursor: pointer; }
+    .advanced p { margin: 14px 0 0; }
+    code { padding: 2px 7px; border-radius: 5px; background: var(--bg); border: 1px solid var(--line); font: .86em "IBM Plex Mono", ui-monospace, Consolas, monospace; color: var(--cream); }
+    pre { margin: 0 0 22px; padding: 16px 18px; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font: .84rem/1.7 "IBM Plex Mono", ui-monospace, Consolas, monospace; color: var(--cream); }
+    pre span { color: var(--muted); }
+
+    .support { position: relative; overflow: hidden; margin-top: 90px; padding: 52px 44px; text-align: center; border: 1px solid #5c3343; border-radius: 18px; background: radial-gradient(120% 140% at 50% 0%, #3a2230 0%, #241a2c 45%, var(--bg) 100%); }
+    .support::before { content: ""; position: absolute; inset: -40% 30% auto; height: 260px; background: radial-gradient(closest-side, #e0565b33, transparent); pointer-events: none; }
+    .support .heart { display: block; margin: 0 auto 10px; width: 54px; height: 54px; color: #ff7b80; filter: drop-shadow(0 6px 18px #e0565b66); animation: beat 2.8s ease-in-out infinite; }
+    @keyframes beat { 0%, 100% { transform: scale(1); } 8% { transform: scale(1.12); } 16% { transform: scale(1); } 24% { transform: scale(1.08); } 32% { transform: scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .support .heart { animation: none; } }
+    .support h2 { font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.1; letter-spacing: -.03em; margin-bottom: 14px; }
+    .support .lead { max-width: 640px; margin: 0 auto 30px; color: var(--text); }
+    .support .ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+    .support .way { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .support .way small { color: var(--muted); font-size: .84rem; }
+    .btn.kofi { background: #e0565b; border-color: #e0565b; color: #fff; gap: 10px; }
+    .btn.kofi:hover { background: #ec6a6f; border-color: #ec6a6f; }
+    .btn.sponsors { background: #9d4ba6; border-color: #9d4ba6; color: #fff; gap: 10px; }
+    .btn.sponsors:hover { background: #b05cb9; border-color: #b05cb9; }
+    .btn svg { width: 20px; height: 20px; flex: none; }
+    .support .fine { max-width: 620px; margin: 28px auto 0; color: var(--muted); font-size: .88rem; }
+    .support .fine a { color: var(--cream); }
+    footer .love { color: #ff9db8; }
+
+    footer { margin-top: 110px; border-top: 1px solid var(--line); padding: 34px 0 46px; color: var(--muted); font-size: .88rem; }
+    footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 30px; }
+    footer a:hover { color: var(--cream); }
+    footer p { margin: 0 0 8px; max-width: 760px; }
+
+    @media (max-width: 860px) {
+      nav a:not(.btn) { display: none; }
+      .hero { padding-top: 52px; }
+      .float { position: static; width: 70%; margin: -34px 0 0 auto; }
+      .trust ul { grid-template-columns: 1fr 1fr; }
+      .trust li:nth-child(odd) { border-left: 0; padding-left: 0; }
+      .trust li:nth-child(n+3) { border-top: 1px solid var(--line); }
+      .row, .row.flip, .privacy, .two, .tplpanel, .tplnote { grid-template-columns: 1fr; gap: 28px; }
+      .tplstage .float { width: 60%; }
+      .row.flip .copy { order: 0; }
+      .grid, .grid.services, .steps { grid-template-columns: 1fr; }
+      .privacy { padding: 28px; }
+      .support { padding: 40px 22px; }
+    }
+    @media (max-width: 480px) { .actions .btn, .support .way, .support .btn { width: 100%; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="#top">Album<i>Maker</i></a>
+      <nav aria-label="Hoofdmenu">
+        <a href="#features">Functies</a>
+        <a href="#print">Gedrukte albums</a>
+        <a href="#templates">Vier looks</a>
+        <a href="#how">Zo werkt het</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#get">Downloaden</a>
+        <a href="#support">Steun</a>
+        <a href="guide/index.html">Handleidingen</a>
+        <a href="../index.html" hreflang="en" lang="en">English</a>
+        <a class="btn primary" href="#templates">Bekijk de demo's</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero wrap">
+      <h1>Jouw reizen, <em>verteld door je foto's.</em></h1>
+      <p class="lead">AlbumMaker verandert je reisfoto's en video's in een reiswebsite per dag, met verhalen, kaarten, routes en galerijen. Alles blijft op je eigen computer, niet in de cloud. Bekijk je reis in elke webbrowser, deel hem op je thuisnetwerk en exporteer drukklare fotoboeken als je er een blijvend aandenken van wilt maken.</p>
+      <div class="actions">
+        <a class="btn primary" href="#templates">Bekijk de live demo's</a>
+        <a class="btn" href="#get">Download AlbumMaker</a>
+      </div>
+      <div class="looks" aria-label="Open dezelfde voorbeeldreis in elke look">
+        <span>Bekijk de voorbeeldreis in vier looks:</span>
+        <a class="look" href="../demo-cinema/index.html"><span class="dot" style="background:linear-gradient(135deg,#0b0c10 50%,#ffb347 50%)"></span>Cinema <em>Standaard</em></a>
+        <a class="look" href="../demo-journal/index.html"><span class="dot" style="background:linear-gradient(135deg,#ffffff 50%,#1f6feb 50%)"></span>Journal</a>
+        <a class="look" href="../demo-scrapbook/index.html"><span class="dot" style="background:linear-gradient(135deg,#f3ead8 50%,#c4452d 50%)"></span>Scrapbook</a>
+        <a class="look" href="../demo/index.html"><span class="dot" style="background:linear-gradient(135deg,#141c30 50%,#e6a23c 50%)"></span>Classic</a>
+      </div>
+      <p class="fine">Gratis voor persoonlijk en ander niet-commercieel gebruik. Klik op een look om dezelfde fictieve voorbeeldreis te bekijken. Desktop-app voor Windows en macOS.</p>
+      <div class="stage">
+        <div class="browser">
+          <div class="bar"><b></b><b></b><b></b><span>127.0.0.1:8000</span></div>
+          <img src="../assets/template-cinema-home.webp" width="1440" height="1400" alt="Een weekend aan het Vierwoudstrekenmeer in de Cinema-look: een openingsscène op volledig scherm met de reistitel, totalen en een minikaart, en daaronder de scène van de eerste dag">
+        </div>
+        <div class="float"><img src="../assets/template-cinema-day.webp" width="1440" height="1600" alt="Een Cinema-dagpagina met een foto op volledig scherm, een grote titel, een verhaal met sierinitiaal, de gloeiende gps-route en een fotogalerij" loading="lazy"></div>
+      </div>
+    </section>
+
+    <div class="trust">
+      <ul class="wrap">
+        <li><strong>Geen account</strong>Geen registratie en geen AlbumMaker-cloudopslag.</li>
+        <li><strong>Je foto's blijven van jou</strong>Originelen blijven op je computer en worden nooit naar AlbumMaker geüpload.</li>
+        <li><strong>Vier looks</strong>Kies uit Cinema, Journal, Scrapbook of Classic.</li>
+        <li><strong>Gedrukte fotoboeken</strong>Drukklare pdf's voor Fotofabriek en CEWE, pagina's op maat voor Albelli en smartphoto.</li>
+      </ul>
+    </div>
+
+    <section id="features" class="wrap">
+      <div class="head">
+        <h2>Alles wat een reis nodig heeft, voor je geregeld.</h2>
+        <p>AlbumMaker leest de datums en locaties die al in je bestanden zitten, dus een titel of een verhaal typ je alleen als je dat zelf wilt.</p>
+      </div>
+
+      <div class="row">
+        <div class="copy">
+          <h3>Eén overzicht voor de hele reis</h3>
+          <p>De startpagina toont de reistitel, hoeveel dagen, foto's en kilometers de reis omvat en een kaart van waar je geweest bent, met een scène of kaartje voor elke dag.</p>
+          <ul>
+            <li>Routes getekend vanaf een gps-track of vanaf de plek waar je foto's genomen zijn, met de afstand die je aflegde</li>
+            <li>Kaartgrootte van S tot XL op het overzicht en miniatuurgrootte van S tot XL op elke dagpagina, zodat grote reizen overzichtelijk blijven</li>
+            <li>Meerdere reizen kunnen één bibliotheekpagina delen</li>
+          </ul>
+        </div>
+        <div>
+          <div class="shot crop"><a href="../demo-cinema/index.html"><img src="../assets/template-cinema-home.webp" width="1440" height="1400" alt="Cinema-reisoverzicht met de titel, totalen, een minikaart en de scène van de eerste dag" loading="lazy"></a></div>
+          <p class="caption">Getoond in de Cinema-look. Kaarttegels © OpenStreetMap contributors.</p>
+        </div>
+      </div>
+
+      <div class="row flip">
+        <div class="copy">
+          <h3>Een pagina voor elke dag</h3>
+          <p>Foto's en video's worden gegroepeerd op het moment waarop ze genomen zijn, met boven de galerij de plaatsnamen, jouw verhaal van de dag en de route van die dag.</p>
+          <ul>
+            <li>Slideshow op volledig scherm met toetsenbord, vegen, automatisch afspelen en een optionele trage Ken Burns-zoom</li>
+            <li>Bijschriften, favorieten en cameragegevens bij elke foto</li>
+          </ul>
+        </div>
+        <div>
+          <div class="shot crop"><a href="../demo-scrapbook/days/2025-05-15.html"><img src="../assets/template-scrapbook-day.webp" width="1440" height="1600" alt="Scrapbook-dagpagina met polaroidfoto's, gelinieerd schriftpapier voor het verhaal en een kaart met punaises voor de route" loading="lazy"></a></div>
+          <p class="caption">Getoond in de Scrapbook-look.</p>
+        </div>
+      </div>
+      <div class="row">
+        <div class="copy">
+          <h3>Vertel het verhaal, volg de route</h3>
+          <p>Geef de reis en elke dag een titel en schrijf er een paar alinea's bij over wat er gebeurd is. Pas alles direct aan op de live site; AlbumMaker slaat het voor je op.</p>
+          <p>Je route opgenomen met een horloge of telefoon? Voeg de gps-track toe om te tonen waar je geweest bent en om foto's van je camera op de route te plaatsen, ook als ze zelf geen locatie hebben.</p>
+          <ul>
+            <li>Alinea's, bijschriften en favorieten, veilig opgeslagen: een wijziging overschrijft nooit tekst die elders is aangepast</li>
+            <li>Gps-tracks van een horloge, telefoon of fietscomputer</li>
+            <li>Plaatsnamen voor elke dag met een locatie, offline opgezocht</li>
+          </ul>
+        </div>
+        <div>
+          <div class="shot crop"><a href="../demo-journal/days/2025-05-14.html"><img src="../assets/template-journal-day.webp" width="1440" height="1600" alt="Journal-dagpagina met de titel Bridges and the old town, een omslagfoto, het verhaal van de dag en de wandeling door Luzern getekend vanaf een GPX-track" loading="lazy"></a></div>
+          <p class="caption">Getoond in de Journal-look.</p>
+        </div>
+      </div>
+
+      <div class="grid">
+        <article><h3>Links die er in chat prachtig uitzien</h3><p>Plak een link naar een reis of dag in WhatsApp, iMessage, Telegram of Slack en je vrienden zien de omslagfoto, de titel en de datums, in elke look.</p></article>
+        <article><h3>Een slideshow met trage zoom</h3><p>Zet de optionele Ken Burns-beweging aan met één knop of de toets <code>K</code>. Standaard staat ze uit, de browser onthoudt je keuze en video's worden overgeslagen.</p></article>
+        <article><h3>Routes die kloppen</h3><p>Losse gps-sprongen worden uit je track gehaald en een vlucht tussen continenten wordt als twee routes getekend in plaats van als één lijn dwars over de kaart.</p></article>
+        <article><h3>Bewerk direct in de pagina</h3><p>Met de live server schrijf je dagtitels en verhalen, voeg je bijschriften toe, markeer je favorieten, verberg je foto's en kies je omslagen zonder een bestand te openen.</p></article>
+        <article><h3>Foto's en video samen</h3><p>Ondersteunt gangbare foto- en videoformaten, koppelt Live Photos en slaat duplicaten en systeemrommel zelf over.</p></article>
+        <article><h3>Plaatsnamen ingebouwd</h3><p>Foto's met gps krijgen een plaatsnaam uit een meegeleverde database, dus voor deze stap heb je geen internet nodig.</p></article>
+        <article><h3>Werkt offline</h3><p>Bewaar de kaartbibliotheek en de lettertypen op je computer, zodat pagina's en foto's zonder verbinding werken. De live server onthoudt ook de kaarttegels die je bekeken hebt; elders valt de kaart terug op een eenvoudige landcontour.</p></article>
+        <article><h3>De juiste tijdzone</h3><p>Kies per reis een tijdzone, zodat video's die in UTC opnemen op de juiste dag terechtkomen en foto's op het juiste punt van je gps-track passen.</p></article>
+        <article><h3>Een site die je kunt delen</h3><p>Maak een zelfstandige kopie van je reis om te delen of te publiceren. Verborgen foto's worden weggelaten. Je fotobestanden blijven ongewijzigd, ook de locatiegegevens die er al in zitten.</p></article>
+      </div>
+    </section>
+
+    <section id="templates" class="wrap">
+      <div class="head">
+        <h2>Eén reis. Vier looks.</h2>
+        <p>Kies de look die bij de reis past. Elke template toont dezelfde dagen, foto's, kaarten en verhalen, met dezelfde viewer op volledig scherm en dezelfde bewerking in de pagina. Alleen de sfeer verandert. Klik op een tabblad en open het live voorbeeld.</p>
+      </div>
+      <div class="tpl" id="tpl">
+        <div class="tabs" role="tablist" aria-label="Templates">
+        <button class="tab" role="tab" id="tab-cinema" aria-controls="panel-cinema" aria-selected="true"><span class="dot" style="background:linear-gradient(135deg,#0b0c10 50%,#ffb347 50%)"></span>Cinema<span class="badge" style="margin:0">Standaard</span></button>
+        <button class="tab" role="tab" id="tab-journal" aria-controls="panel-journal" aria-selected="false" tabindex="-1"><span class="dot" style="background:linear-gradient(135deg,#ffffff 50%,#1f6feb 50%)"></span>Journal</button>
+        <button class="tab" role="tab" id="tab-scrapbook" aria-controls="panel-scrapbook" aria-selected="false" tabindex="-1"><span class="dot" style="background:linear-gradient(135deg,#f3ead8 50%,#c4452d 50%)"></span>Scrapbook</button>
+        <button class="tab" role="tab" id="tab-classic" aria-controls="panel-classic" aria-selected="false" tabindex="-1"><span class="dot" style="background:linear-gradient(135deg,#141c30 50%,#e6a23c 50%)"></span>Classic</button>
+        </div>
+        <div class="tplpanel" role="tabpanel" id="panel-cinema" aria-labelledby="tab-cinema">
+          <div class="copy">
+            <h3>Cinema: elke dag een scène op volledig scherm <span class="badge">Standaard</span></h3>
+            <p>Donker en filmisch. Elke dag is een scène op volledig scherm met een grote foto, een omlijnd dagnummer en een filmstrip met meer foto's, die infaden terwijl je scrolt.</p>
+            <ul>
+            <li>Een minikaart die naar de dag vliegt die je leest en dan uitzoomt om de hele route te tonen</li>
+            <li>Dagpagina's met een verhaal met sierinitiaal en een gloeiende route</li>
+            <li>Galerijen in rijen die de vorm van elke foto volgen</li>
+            </ul>
+            <div class="actions">
+              <a class="btn primary" href="../demo-cinema/index.html">Open het Cinema-voorbeeld</a>
+              <a class="btn" href="../demo-cinema/days/2025-05-14.html">Dagpagina</a>
+            </div>
+          </div>
+          <div class="tplstage">
+            <div class="browser">
+              <div class="bar"><b></b><b></b><b></b><span>127.0.0.1:8000</span></div>
+              <img src="../assets/template-cinema-home.webp" width="1440" height="1400" alt="Cinema-template: een donkere openingsscène op volledig scherm met een grote titel, reisstatistieken, een minikaart en de filmstrip van de eerste dag" loading="lazy">
+            </div>
+            <div class="float"><img src="../assets/template-cinema-day.webp" width="1440" height="1600" alt="Cinema-template: een dagpagina met een foto op volledig scherm, een grote titel, een verhaal met sierinitiaal, een gloeiende routekaart en een fotogalerij" loading="lazy"></div>
+          </div>
+        </div>
+        <div class="tplpanel" role="tabpanel" id="panel-journal" aria-labelledby="tab-journal">
+          <div class="copy">
+            <h3>Journal: een helder reisdagboek</h3>
+            <p>Een lichte, luchtige look. Een omslagfoto over de volle breedte, een zwevende statistiekenkaart en een tijdlijn van genummerde stappen, één per dag, naast een kaart die meescrolt.</p>
+            <ul>
+            <li>Fotocollages bij elke stap van de tijdlijn</li>
+            <li>Dagpagina's met het verhaal, een fotoraster en de route van de dag</li>
+            <li>Een bijpassende overzichtspagina voor al je reizen</li>
+            </ul>
+            <div class="actions">
+              <a class="btn primary" href="../demo-journal/index.html">Open het Journal-voorbeeld</a>
+              <a class="btn" href="../demo-journal/days/2025-05-14.html">Dagpagina</a>
+            </div>
+          </div>
+          <div class="tplstage">
+            <div class="browser">
+              <div class="bar"><b></b><b></b><b></b><span>127.0.0.1:8000</span></div>
+              <img src="../assets/template-journal-home.webp" width="1440" height="1400" alt="Journal-template: een lichte reispagina met een omslagfoto, een statistiekenkaart, een tijdlijn van dagen met fotocollages en een kaart" loading="lazy">
+            </div>
+            <div class="float"><img src="../assets/template-journal-day.webp" width="1440" height="1600" alt="Journal-template: een dagpagina met een omslagfoto, het verhaal van de dag, een routekaart en een fotoraster" loading="lazy"></div>
+          </div>
+        </div>
+        <div class="tplpanel" role="tabpanel" id="panel-scrapbook" aria-labelledby="tab-scrapbook">
+          <div class="copy">
+            <h3>Scrapbook: een papieren album om doorheen te scrollen</h3>
+            <p>Warme papieren pagina's met opgeplakte polaroidfoto's, statistieken in rubberstempels, een kaart met punaises en een stippellijnroute, en gelinieerd schriftpapier voor het verhaal van elke dag.</p>
+            <ul>
+            <li>Polaroids verspreid over de pagina van elke dag</li>
+            <li>Warm schreeflettertype uit de systeemlettertypen, zonder iets te downloaden</li>
+            <li>Een gezellige look voor familiealbums</li>
+            </ul>
+            <div class="actions">
+              <a class="btn primary" href="../demo-scrapbook/index.html">Open het Scrapbook-voorbeeld</a>
+              <a class="btn" href="../demo-scrapbook/days/2025-05-14.html">Dagpagina</a>
+            </div>
+          </div>
+          <div class="tplstage">
+            <div class="browser">
+              <div class="bar"><b></b><b></b><b></b><span>127.0.0.1:8000</span></div>
+              <img src="../assets/template-scrapbook-home.webp" width="1440" height="1400" alt="Scrapbook-template: een reispagina in papierstijl met een opgeplakte polaroid als omslag, statistieken in rubberstempels, een kaart met punaises en een schriftpagina voor elke dag" loading="lazy">
+            </div>
+            <div class="float"><img src="../assets/template-scrapbook-day.webp" width="1440" height="1600" alt="Scrapbook-template: een dagpagina met polaroidfoto's, gelinieerd schriftpapier voor het verhaal en een routekaart met punaises" loading="lazy"></div>
+          </div>
+        </div>
+        <div class="tplpanel" role="tabpanel" id="panel-classic" aria-labelledby="tab-classic">
+          <div class="copy">
+            <h3>Classic: donker, rustig en gefocust</h3>
+            <p>De oorspronkelijke look en nog altijd een favoriet: donkerblauwe pagina's, perkamentkleurige tekstvlakken en een kaartje voor elke dag, met een kaart van de hele route.</p>
+            <ul>
+            <li>Een kaartje per dag, met een eigen kleur voor elke dag op de kaart</li>
+            <li>Meegeleverde lettertypen die offline werken</li>
+            <li>Een rustige stijl die de aandacht bij je foto's en verhalen houdt</li>
+            </ul>
+            <div class="actions">
+              <a class="btn primary" href="../demo/index.html">Open het Classic-voorbeeld</a>
+              <a class="btn" href="../demo/days/2025-05-14.html">Dagpagina</a>
+            </div>
+          </div>
+          <div class="tplstage">
+            <div class="browser">
+              <div class="bar"><b></b><b></b><b></b><span>127.0.0.1:8000</span></div>
+              <img src="../assets/trip-library.png" width="1440" height="1400" alt="Classic-template: de startpagina van de reis met de titel, totalen, een kaart met de routes van beide dagen en een kaartje voor elke dag" loading="lazy">
+            </div>
+            <div class="float"><img src="../assets/trip-day.png" width="1440" height="1600" alt="Classic-template: een dagpagina met het verhaal, de routekaart en miniaturen" loading="lazy"></div>
+          </div>
+        </div>
+        <p class="caption">Schermafbeeldingen van de voorbeeldreis, een fictief weekend aan het Vierwoudstrekenmeer. Kaarten © OpenStreetMap contributors.</p>
+        <div class="tplnote">
+          <div><h3>Dezelfde reis, een nieuwe look</h3><p>Je titels, verhalen, bijschriften en favoriete foto's blijven hetzelfde als je een andere look kiest.</p></div>
+          <div><h3>Kies je stijl</h3><p>Open een voorbeeld om te zien hoe dezelfde reis aanvoelt in een andere look.</p></div>
+          <div><h3>Werkt ook offline</h3><p>Je foto's en verhalen blijven op je computer. Als er geen kaarttegels beschikbaar zijn, toont de kaart een eenvoudige contour.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="wrap">
+      <div class="head">
+        <h2>Begin in drie eenvoudige stappen.</h2>
+        <p>De desktop-app begeleidt je van je fotomap naar een reiswebsite of gedrukt album. Geen opdrachtregel nodig.</p>
+      </div>
+      <ol class="steps">
+        <li><h3>Kies je foto's</h3><p>Selecteer de map waarin je je reisfoto's en video's bewaart. AlbumMaker sorteert ze voor je per dag.</p></li>
+        <li><h3>Kies wat je wilt maken</h3><p>Kies <b>Run a live server</b> om te bekijken en te bewerken, <b>Create a static site</b> om te delen, of <b>Export a print album</b> op basis van je favorieten. Drukdiensten die pdf's maken, zijn gemarkeerd met <b>(PDF)</b>.</p></li>
+        <li><h3>Start of exporteer</h3><p>Klik op de knop in AlbumMaker. Open je live site in een browser, of vind je klare website of albumbestanden in de map die je gekozen hebt.</p></li>
+      </ol>
+      <div class="app">
+        <div class="shot"><img src="../assets/desktop-app.png" width="1160" height="900" alt="De AlbumMaker-desktop-app met een reismap en de bijbehorende tijdzone, de keuzes voor live server en statische site, en een knop Start live server" loading="lazy"></div>
+        <p class="caption">Getoond in het lichte thema. De desktop-app opent standaard in een donker thema; in Options kun je wisselen.</p>
+      </div>
+    </section>
+
+    <section id="print" class="wrap">
+      <div class="head">
+        <h2>Maak van je reis een fotoboek.</h2>
+        <p>Nadat je je reiswebsite gemaakt hebt, kan AlbumMaker automatisch een fotoboek genereren van dezelfde foto's, kaarten, routes en verhalen. Geen knip- en plakwerk, geen paginaontwerp met de hand. Je dagverhalen, bijschriften en routekaarten worden pagina voor pagina uitgelegd, met een omslag, een rug en een achterkant met een kaart van de reis.</p>
+      </div>
+      <ol class="steps print-steps">
+        <li>
+          <h3>Start de live server</h3>
+          <p>Selecteer in AlbumMaker Desktop je reis en klik op <b>Start live server</b>. Als hij klaar is, klik je op <b>Open trip site</b>. Laat AlbumMaker open staan terwijl je werkt.</p>
+          <p class="edit-note"><b>Bewerken vanaf een ander toestel?</b> Gebruik eerst de knop <b>Open editing link (private)</b> in AlbumMaker.</p>
+        </li>
+        <li>
+          <h3>Voeg je verhaal toe of werk het bij</h3>
+          <p>Pas de titel en ondertitel van de reis aan, voeg een titel en beschrijving toe voor elke dag en schrijf bijschriften bij foto's op de live site. Deze opgeslagen gegevens kunnen in je gedrukte album verschijnen.</p>
+        </li>
+        <li>
+          <h3>Kies de foto's om te drukken</h3>
+          <p>Klik op de ster bij elke foto die je in je album wilt. Alleen zichtbare favoriete foto's worden opgenomen; verborgen foto's en video's blijven weg.</p>
+        </li>
+        <li>
+          <h3>Kies een pagina voor speciale foto's</h3>
+          <p>Open een favoriet en kies <b>Full page</b> om hem een eigen pagina te geven, of <b>Spread</b> om hem over twee tegenover elkaar liggende pagina's te laten lopen. De andere favorieten worden automatisch ingedeeld en brede panorama's kunnen zelf over twee pagina's lopen (jij bepaalt hoe vaak).</p>
+        </li>
+        <li>
+          <h3>Kies je boek</h3>
+          <p>Kies in het paneel <b>Print album</b> naast de paginateller de drukdienst, het boekformaat en de omslag. De teller toont dan hoeveel pagina's je favorieten opleveren en of dat boek ze accepteert. Je keuze wordt bij de reis bewaard.</p>
+        </li>
+        <li>
+          <h3>Exporteer en bestel</h3>
+          <p>Als je klaar bent met bewerken, stop je de live server. Selecteer in AlbumMaker Desktop <b>Export a print album</b>, controleer de drukdienst en het boek (die zijn ingevuld op basis van je keuze in de editor) en kies een map voor de bestanden. Diensten met <b>(PDF)</b> krijgen drukklare pdf's; de andere krijgen paginabeelden. Upload ze bij die dienst en controleer het voorbeeld voor je bestelt.</p>
+        </li>
+      </ol>
+      <div class="grid services">
+        <article>
+          <h3>Fotofabriek <span class="badge">PDF</span></h3>
+          <p>Een pdf voor de binnenkant en een pdf voor de omslag, met de rugbreedte berekend op basis van je aantal pagina's. Boeken met harde of zachte kaft en vlakliggende boeken in A4, A5, A6 en vierkante formaten.</p>
+        </article>
+        <article>
+          <h3>CEWE <span class="badge">PDF</span></h3>
+          <p>Een pdf voor de binnenkant en een pdf voor de omslag in de formaten van CEWE's eigen template, van Compact tot XXL. Harde en zachte kaft.</p>
+        </article>
+        <article>
+          <h3>Albelli</h3>
+          <p>Genummerde paginabeelden op het formaat van het boek dat je kiest, om te uploaden in de online editor van Albelli. Harde kaft, zachte kaft en vlakliggend, van klein tot XL.</p>
+        </article>
+        <article>
+          <h3>smartphoto</h3>
+          <p>Genummerde paginabeelden op het formaat van het boek dat je kiest, om te uploaden in de online editor van smartphoto. Harde kaft, zachte kaft en spiraal, in M, L en XL.</p>
+        </article>
+      </div>
+      <p class="fine">Elke export bevat ook de ontwerpen voor je voor- en achteromslag en een korte <b>EXPORT-INFO</b>-notitie met het aantal pagina's, de rugbreedte en de foto's die zacht zouden afdrukken. AlbumMaker bereidt de bestanden voor; jij plaatst de bestelling bij de drukdienst van je keuze. <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md#print-a-photo-album">Bekijk alle ondersteunde formaten.</a></p>
+    </section>
+
+    <section id="privacy" class="wrap">
+      <div class="privacy">
+        <h2>Je originelen blijven op je computer.</h2>
+        <div>
+          <p><span class="good">Geen account. Geen foto-uploads.</span> AlbumMaker verwerkt je bibliotheek lokaal en stuurt je foto's niet naar een AlbumMaker-dienst.</p>
+          <p>De live server luistert standaard alleen op je eigen computer. Als je toegang via het lokale netwerk aanzet, kunnen andere toestellen op je netwerk foto's bekijken die niet verborgen zijn, en heeft de server geen login.</p>
+          <p>Kaarttegels en, indien nodig, offline bestanden komen van hun vermelde aanbieders, dus die aanbieders kunnen netwerkverzoeken ontvangen. Een statische site bevat kopieën van de zichtbare media die je wilt delen. Dat zijn je originele bestanden, dus metadata die erin zit, zoals gps-posities, wordt meegenomen.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="get" class="wrap">
+      <div class="head">
+        <h2>Download AlbumMaker.</h2>
+        <p>Download de desktop-app: de gemakkelijkste manier om je reizen te bekijken, te bewerken en te laten drukken. Geen opdrachtregel nodig.</p>
+      </div>
+      <article class="card download-card">
+        <h3>AlbumMaker Desktop</h3>
+        <ul>
+          <li>Kant-en-klare apps voor Windows en macOS</li>
+          <li>Geen Python-installatie of opdrachtregel nodig</li>
+          <li>Optionele ondersteuning voor video kun je vanuit de app installeren</li>
+        </ul>
+        <a class="btn primary" href="https://github.com/pajotsetrapper/AlbumMaker/releases/latest">Download de nieuwste versie</a>
+        <p class="fine">Bij de eerste start kan Windows of macOS je vragen de app te bevestigen. Linux-gebruikers kunnen <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">AlbumMaker vanuit de broncode draaien</a>.</p>
+      </article>
+      <details class="advanced">
+        <summary>Geavanceerd: AlbumMaker vanuit de broncode draaien</summary>
+        <p>Voor installatie via de opdrachtregel en gedetailleerde opties volg je de <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">README</a>.</p>
+      </details>
+    </section>
+
+    <section id="support" class="wrap">
+      <div class="support">
+        <svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+        <h2>Fan van AlbumMaker?</h2>
+        <p class="lead">AlbumMaker wordt in de vrije tijd gemaakt en is gratis voor persoonlijk en ander niet-commercieel gebruik. Heeft het je geholpen om van je reizen iets te maken waar je graag op terugkijkt, dan kun je bedanken met een donatie. Zo blijft het project draaien: nieuwe functies, fixes en tests op Windows, macOS en Linux.</p>
+        <div class="ways">
+          <div class="way">
+            <a class="btn kofi" href="https://ko-fi.com/pietercoppens">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 5h13a4 4 0 0 1 0 8h-.35A6 6 0 0 1 11 17H8a6 6 0 0 1-6-6V6a1 1 0 0 1 1-1zm13 2v4a2 2 0 0 0 0-4zM3 19h15a1 1 0 0 1 0 2H3a1 1 0 0 1 0-2z"/></svg>
+              Trakteer me op een koffie via Ko-fi
+            </a>
+            <small>Eenmalig, geen account nodig</small>
+          </div>
+          <div class="way">
+            <a class="btn sponsors" href="https://github.com/sponsors/pajotsetrapper">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+              Sponsor via GitHub
+            </a>
+            <small>Eenmalig of maandelijks, met je GitHub-account</small>
+          </div>
+        </div>
+        <p class="fine">Kun je niet doneren? Een ster op <a href="https://github.com/pajotsetrapper/AlbumMaker">GitHub</a>, een duidelijke bugmelding of het aan een reislustige vriend vertellen helpt ook. Donaties zijn vrijwillig: ze kopen geen functies, ondersteuning of commerciële licentie, en AlbumMaker werkt hoe dan ook precies hetzelfde.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <div>
+        <p><strong style="color:var(--cream)">AlbumMaker.</strong> Houd je reisverhalen dichtbij.</p>
+        <p>De broncode van de applicatie is gelicentieerd onder de PolyForm Noncommercial License 1.0.0 (gratis voor niet-commercieel gebruik). Meegeleverde onderdelen van derden behouden hun eigen licenties en FFmpeg is niet inbegrepen. Lees de <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/THIRD_PARTY_NOTICES.md">vermeldingen van derden</a> voor je binaire bestanden verspreidt.</p>
+      </div>
+      <div>
+        <a href="https://github.com/pajotsetrapper/AlbumMaker">Broncode</a> &nbsp;·&nbsp;
+        <a href="guide/index.html">Handleidingen</a> &nbsp;·&nbsp;
+        <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentatie</a> &nbsp;·&nbsp;
+        <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">Licentie</a> &nbsp;·&nbsp;
+        <a href="../index.html" hreflang="en" lang="en">English</a> &nbsp;·&nbsp;
+        <a class="love" href="#support">&#9829; Steun</a>
+      </div>
+    </div>
+  </footer>
+  <script>
+    (function () {
+      var root = document.getElementById("tpl");
+      if (!root) return;
+      var tabs = Array.prototype.slice.call(root.querySelectorAll('[role="tab"]'));
+      var panels = Array.prototype.slice.call(root.querySelectorAll('[role="tabpanel"]'));
+      function select(i, focus) {
+        tabs.forEach(function (tab, j) {
+          var on = i === j;
+          tab.setAttribute("aria-selected", on ? "true" : "false");
+          tab.tabIndex = on ? 0 : -1;
+          panels[j].hidden = !on;
+        });
+        if (focus) tabs[i].focus();
+      }
+      tabs.forEach(function (tab, i) {
+        tab.addEventListener("click", function () { select(i); });
+        tab.addEventListener("keydown", function (e) {
+          var n = tabs.length, to = null;
+          if (e.key === "ArrowRight") to = (i + 1) % n;
+          else if (e.key === "ArrowLeft") to = (i + n - 1) % n;
+          else if (e.key === "Home") to = 0;
+          else if (e.key === "End") to = n - 1;
+          if (to !== null) { e.preventDefault(); select(to, true); }
+        });
+      });
+      root.classList.add("js");
+      select(0);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="What to keep safe, and how to move a trip to a new computer.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Back up and move your trips · AlbumMaker guides">
+  <meta property="og:description" content="What to keep safe, and how to move a trip to a new computer.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>Back up and move your trips · AlbumMaker guides</title>
+  <link rel="alternate" hreflang="en" href="backup.html">
+  <link rel="alternate" hreflang="nl" href="../nl/guide/backup.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="index.html" aria-current="page">Guides</a>
+        <a href="../index.html#get">Get the app</a>
+        <a href="../nl/guide/backup.html" hreflang="nl" lang="nl">Nederlands</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Guides</a> / Share and look after</p>
+    <h1>Back up and move your trips</h1>
+    <p class="lead">Everything you wrote lives in one small file next to your photos. Keep that file and the photos safe and you can rebuild everything else.</p>
+    <dl class="facts"><div><dt>Time</dt><dd>5 minutes</dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>Back up the photo folder with its trip_content.json</h2>
+<p>In each trip's photo folder, <code>trip_content.json</code> holds your titles, stories, captions, favourites, hidden photos, covers and print choices. It is plain text. Copy the whole photo folder, including this file, to your backup. Your originals are never changed by AlbumMaker.</p></li>
+      <li><h2>Know what you can rebuild</h2>
+<p>Thumbnails, the metadata cache, the map tile cache and the downloaded offline assets are created again when needed. Static sites and print albums can be generated again from the folder.</p></li>
+      <li><h2>Keep the app settings if you like</h2>
+<p>The app's settings (trip list, time zones, options) are in one folder: <code>%APPDATA%\AlbumMaker</code> on Windows, <code>~/Library/Application Support/AlbumMaker</code> on a Mac or <code>~/.config/albummaker</code> on Linux. If you skip this, add your folders again on the new computer.</p></li>
+      <li><h2>Move to a new computer</h2>
+<p>Install AlbumMaker, copy the photo folders (with <code>trip_content.json</code>), then add the folders in <b>Step 1</b>. Your titles, captions and favourites are there again. Set a trip's time zone again if you had chosen one.</p></li>
+      <li><h2>Do not rename photos inside the folder</h2>
+<p>A photo's captions and choices are tied to its path inside the trip folder. If you rename or move photos within the folder, those photos lose their caption and favourite mark. Renaming the folder itself is fine.</p></li>
+    </ol>
+    <aside class="see"><h2>What you should see</h2><p>A <code>trip_content.json</code> file in every photo folder you edited.</p></aside>
+    <section class="trouble"><h2>If something looks different</h2>
+      <details><summary>AlbumMaker says it cannot read trip_content.json</summary><p>The file has a mistake, for example from a hand edit. AlbumMaker reports it and never overwrites it. Fix the line the message points to, or restore your backup copy.</p></details>
+      <details><summary>My captions are missing after I reorganised the folder</summary><p>Photos are identified by their path inside the folder. Put the photos back at their old paths, or edit the keys in <code>trip_content.json</code> to the new paths.</p></details>
+    </section>
+    <nav class="nextrow" aria-label="Next"><a class="next" href="troubleshooting.html"><span>Next</span>Troubleshooting</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Keep your trip stories close.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Source code</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentation</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">License</a></p>
+    </div>
+  </footer>
+</body>
+</html>

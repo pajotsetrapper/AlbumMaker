@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Veelvoorkomende meldingen en wat je eraan kan doen.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Problemen oplossen · AlbumMaker-handleidingen">
+  <meta property="og:description" content="Veelvoorkomende meldingen en wat je eraan kan doen.">
+  <meta property="og:image" content="../../assets/template-cinema-home.webp">
+  <title>Problemen oplossen · AlbumMaker-handleidingen</title>
+  <link rel="alternate" hreflang="nl" href="troubleshooting.html">
+  <link rel="alternate" hreflang="en" href="../../guide/troubleshooting.html">
+  <link rel="stylesheet" href="../../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Ga naar de handleiding</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../../nl/index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../../nl/index.html">Home</a>
+        <a href="index.html" aria-current="page">Handleidingen</a>
+        <a href="../../nl/index.html#get">Download de app</a>
+        <a href="../../guide/troubleshooting.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Handleidingen</a> / Hulp nodig?</p>
+    <h1>Problemen oplossen</h1>
+    <p class="lead">Zoek je situatie in de lijst. Staat ze er niet bij, dan zegt het laatste deel wat je meestuurt als je een probleem meldt.</p>
+    <ol class="steps-list">
+      <li><h2>De app wil de eerste keer niet openen</h2>
+<p>Dat is de bevestiging bij het eerste gebruik. Windows: <b>More info</b>, dan <b>Run anyway</b>. Mac: <b>Systeeminstellingen → Privacy en beveiliging → Open Anyway</b>. Zie <a href="install.html">AlbumMaker installeren</a>.</p></li>
+      <li><h2>Foto&#x27;s staan op de pagina “Unsorted”</h2>
+<p>Ze hebben geen opnamedatum, of een datum die er verkeerd uitziet. Video's hebben zonder FFmpeg geen datum. In <b>Options → General</b> kan je een datumbereik instellen waarin je foto's moeten vallen, of <b>Trust all captured dates</b> aanzetten.</p></li>
+      <li><h2>Video&#x27;s hebben geen voorbeeld of datum</h2>
+<p>Installeer FFmpeg met <b>Install FFmpeg</b> in het hoofdvenster, of zelf (<code>winget install Gyan.FFmpeg</code> op Windows, <code>brew install ffmpeg</code> op een Mac), start AlbumMaker opnieuw en start de server opnieuw.</p></li>
+      <li><h2>De route ontbreekt voor een dag</h2>
+<p>Foto's van een camera zonder UTC-verschil kunnen niet op een GPS-track geplaatst worden. Stel bij <b>Step 1</b> de tijdzone van de reis in op de zone waarin je was. Controleer dat <b>Ignore GPS tracks</b> uit staat.</p></li>
+      <li><h2>De kaartachtergrond is leeg of zegt “Access blocked”</h2>
+<p>Wacht op de live server tot de tegels geladen zijn en controleer je internet. Publiceer voor een statische site die vanaf schijf geopend wordt de map, of gebruik de live server. Zie <a href="share-site.html">Je reis delen</a>.</p></li>
+      <li><h2>Ik kan niet bewerken in de browser</h2>
+<p>Controleer <b>Disable all in-page editing</b> en <b>Only browsers with the editor link can edit</b> in <b>Options → Live server</b>. Open op een ander toestel de privé-bewerkingslink uit het venster <b>Your trips are ready!</b>.</p></li>
+      <li><h2>“Address already in use” of de server start niet</h2>
+<p>Kies een andere <b>Port</b> in <b>Options → Live server</b>, of stop het andere programma dat hem gebruikt.</p></li>
+      <li><h2>“No visible favourite photos found”</h2>
+<p>Markeer foto's met ★ in de live server en zorg dat ze niet verborgen zijn. Zie <a href="choose-photos.html">Foto's kiezen voor je boek</a>.</p></li>
+      <li><h2>“Output folder is not empty” of “cannot be inside the photos folder”</h2>
+<p>Kies voor het album of de site een nieuwe of lege map buiten je fotomap.</p></li>
+      <li><h2>De kaarten voor het drukalbum mislukken</h2>
+<p>De routekaarten hebben internettoegang nodig tijdens het exporteren. Controleer je verbinding en exporteer opnieuw. De downloadbare app bevat al wat nodig is om ze te tekenen.</p></li>
+      <li><h2>Foto&#x27;s drukken zacht af</h2>
+<p>De export vermeldt foto's onder 200 DPI in <code>EXPORT-INFO.txt</code> en in het activiteitenlogboek. Geef ze een kleiner vak in de indeling, of kies een kleiner boek.</p></li>
+      <li><h2>Een probleem melden</h2>
+<p>Open <b>Help</b> in de app en noteer het versienummer onderaan. Klik op <b>Show activity</b> om het activiteitenlogboek met de fout te zien. <a href="https://github.com/pajotsetrapper/AlbumMaker/issues">Open dan een issue op GitHub</a> met de versie, wat je deed en de regels uit het logboek. Laat foto's of locaties die je privé wilt houden weg.</p></li>
+    </ol>
+    <nav class="nextrow" aria-label="Volgende"><a class="next" href="command-line.html"><span>Volgende</span>Spiekbriefje voor de opdrachtregel</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Hou je reisverhalen dichtbij.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Broncode</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentatie</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">Licentie</a></p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="How AlbumMaker reads a folder, and how to add one or more trips.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Add your photo folders · AlbumMaker guides">
+  <meta property="og:description" content="How AlbumMaker reads a folder, and how to add one or more trips.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>Add your photo folders · AlbumMaker guides</title>
+  <link rel="alternate" hreflang="en" href="add-trips.html">
+  <link rel="alternate" hreflang="nl" href="../nl/guide/add-trips.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="index.html" aria-current="page">Guides</a>
+        <a href="../index.html#get">Get the app</a>
+        <a href="../nl/guide/add-trips.html" hreflang="nl" lang="nl">Nederlands</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Guides</a> / Get started</p>
+    <h1>Add your photo folders</h1>
+    <p class="lead">AlbumMaker works from folders: one folder is one trip. It reads the dates and places already stored in your photos and sorts them by day.</p>
+    <dl class="facts"><div><dt>Time</dt><dd>5 minutes</dd></div><div><dt>What you need</dt><dd><ul><li>A folder with the photos and videos of one trip (subfolders are fine)</li><li>Optional: a <code>.gpx</code> track file from a watch or phone app, placed in the same folder</li></ul></dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>Put each trip in its own folder</h2>
+<p>Copy or keep the photos and videos of one trip together in a folder. Subfolders are searched too. JPEG, PNG, WebP, BMP, TIFF and HEIC photos (iPhone) work, and so do MP4, MOV, M4V, AVI, MKV and 3GP videos (videos need FFmpeg, see <a href="install.html">Install AlbumMaker</a>).</p>
+<p>If you recorded a route with a watch or phone app, drop the <code>.gpx</code> file in the same folder. AlbumMaker finds it by itself and uses it to put photos without a location on the map and to draw your route.</p></li>
+      <li><h2>Add the folder</h2>
+<p>In <b>Step 1 · Choose your trip folders</b>, click <b>Add folders</b> and pick the folder. Hold Ctrl (Windows) or Command (Mac), or Shift, to pick several at once. A folder that is already in the list is skipped. Each row in the list is one trip.</p></li>
+      <li><h2>Set a time zone only if you need one</h2>
+<p>The <b>Time zone</b> column says <b>Automatic</b>, and for most trips that is right: AlbumMaker works out the time difference from your own files. Double-click the cell to choose a zone such as <code>Europe/Paris</code> only when:</p>
+<ul><li>you use a GPS track and your camera does not record a UTC offset (many standalone cameras), or</li>
+<li>your videos only store a UTC time and this computer is not in the trip's time zone.</li></ul>
+<p>Leave it on Automatic for trips that cross several time zones.</p></li>
+      <li><h2>Add more trips if you like</h2>
+<p>Every extra folder becomes another row. In the live server they appear together on one overview page, with a card per trip and a map of all trips.</p></li>
+      <li><h2>Remove a trip from the list</h2>
+<p>Select the row and click <b>Remove</b>. This only takes the folder out of the list; it never deletes photos or anything you generated.</p></li>
+    </ol>
+    <aside class="see"><h2>What you should see</h2><p>A row per trip in the list, with the folder name and <b>Automatic</b> in the time zone column. The counter below the list says how many folders you added.</p></aside>
+    <section class="more"><h3>What AlbumMaker does with your files</h3>
+<ul><li>It reads dates, locations and camera details from the files. You only type titles and stories if you want them.</li>
+<li>Files without a usable date go to an <b>Unsorted</b> page. Dates that look wrong are checked and treated the same way.</li>
+<li>Exact duplicate files are skipped, and the video clip of a Live Photo is attached to its photo.</li>
+<li>Your originals are only read. The one file AlbumMaker writes in your photo folder is <code>trip_content.json</code>, with your titles, stories, captions and choices.</li></ul></section>
+    <section class="trouble"><h2>If something looks different</h2>
+      <details><summary>A row says “Folder not found”</summary><p>The folder was moved, renamed or is on a drive that is not connected. Remove the row and add the folder again.</p></details>
+      <details><summary>Many photos end up under “Unsorted”</summary><p>Their files have no capture date, or a date that looks wrong. Videos have no date at all without FFmpeg. Install FFmpeg, or see <a href="troubleshooting.html">Troubleshooting</a>.</p></details>
+      <details><summary>HEIC photos from my iPhone do not appear (running from source)</summary><p>On Python 3.15 an extra package is needed; the <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">README</a> explains it. The downloadable app already handles HEIC.</p></details>
+    </section>
+    <nav class="nextrow" aria-label="Next"><a class="next" href="live-server-story.html"><span>Next</span>Start the live server and write your story</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Keep your trip stories close.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Source code</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentation</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">License</a></p>
+    </div>
+  </footer>
+</body>
+</html>

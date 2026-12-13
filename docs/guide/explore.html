@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Galleries, the slideshow, the details panel, maps and keyboard shortcuts.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Explore your trip · AlbumMaker guides">
+  <meta property="og:description" content="Galleries, the slideshow, the details panel, maps and keyboard shortcuts.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>Explore your trip · AlbumMaker guides</title>
+  <link rel="alternate" hreflang="en" href="explore.html">
+  <link rel="alternate" hreflang="nl" href="../nl/guide/explore.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="index.html" aria-current="page">Guides</a>
+        <a href="../index.html#get">Get the app</a>
+        <a href="../nl/guide/explore.html" hreflang="nl" lang="nl">Nederlands</a>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Guides</a> / Tell and explore</p>
+    <h1>Explore your trip</h1>
+    <p class="lead">Everything you see in the browser works the same on the live server and on a shared static site. Here is how to get around.</p>
+    <dl class="facts"><div><dt>Time</dt><dd>10 minutes</dd></div><div><dt>What you need</dt><dd><ul><li>A running live server, or a static site (see <a href="live-server-story.html">Start the live server</a>)</li></ul></dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>Move from trip to day</h2>
+<p>The trip list shows a card per trip and a map of all trips. Click a card or a point on the map to open a trip. A trip's homepage has an overview map and a card per day; click a card to open the day. Files without a usable date are on the <b>Unsorted</b> page.</p></li>
+      <li><h2>Read a day page</h2>
+<p>A day page has the story, a route map and the photos. Press <kbd>←</kbd> or <kbd>→</kbd> to go to the previous or next day, and <kbd>Esc</kbd> to go back to the trip homepage.</p></li>
+      <li><h2>Change the size of cards and thumbnails</h2>
+<p>The <b>Card size</b> and <b>Thumbnail size</b> buttons (<b>S</b>, <b>M</b>, <b>L</b>, <b>XL</b>) make them smaller or bigger. Your browser remembers the choice.</p></li>
+      <li><h2>Open the slideshow</h2>
+<p>Click a photo to open it full-screen. Use <kbd>←</kbd> and <kbd>→</kbd> to step through the photos. <b>Play</b> (or <kbd>Space</kbd>) advances by itself, and the speed button next to it sets the time per photo. Zoom with <kbd>+</kbd>, <kbd>-</kbd> and <kbd>0</kbd>. <kbd>F</kbd> switches to true full-screen.</p></li>
+      <li><h2>Add a slow pan and zoom</h2>
+<p>The <b>Ken Burns</b> button (or <kbd>K</kbd>) gives each photo a slow pan and zoom while the slideshow plays. It is off by default, skips videos and stops when you zoom by hand.</p></li>
+      <li><h2>Open the details panel</h2>
+<p>Press <kbd>I</kbd> in the slideshow to see camera settings, the place, a small map of where the photo was taken and a link to download the original file. Photos with a Live Photo clip have a <b>Live</b> button (<kbd>L</kbd>) that plays the clip.</p></li>
+      <li><h2>Look at favourites only</h2>
+<p>Once photos are marked with ★, the <b>★ Favorites</b> button above the thumbnails shows only those, and the slideshow then steps through favourites only.</p></li>
+      <li><h2>Link to one photo</h2>
+<p>Opening a photo adds <code>#p=…</code> to the address. Copy the address to share a link that opens that very photo. The browser's Back button closes the viewer.</p></li>
+      <li><h2>Try another look</h2>
+<p>On the live server, the <b>Template</b> menu at the bottom of the trip list switches between <b>Cinema</b>, <b>Journal</b>, <b>Scrapbook</b> and <b>Classic</b>. On the product page you can open the same sample trip in each look.</p></li>
+    </ol>
+    <aside class="see"><h2>What you should see</h2><p>A slideshow with the photo large in the middle, the caption below it and the buttons for play, speed, details and close. Press <kbd>I</kbd> and the details panel slides in.</p></aside>
+    <section class="more"><h3>Keyboard shortcuts</h3>
+<table>
+<tr><th>Where</th><th>Key</th><th>What it does</th></tr>
+<tr><td>Day page</td><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous / next day</td></tr>
+<tr><td>Day page</td><td><kbd>Esc</kbd></td><td>Back to the trip homepage (closes anything open first)</td></tr>
+<tr><td>Slideshow</td><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous / next photo</td></tr>
+<tr><td>Slideshow</td><td><kbd>Space</kbd></td><td>Play / pause</td></tr>
+<tr><td>Slideshow</td><td><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></td><td>Zoom in / out / reset</td></tr>
+<tr><td>Slideshow</td><td><kbd>I</kbd></td><td>Details panel</td></tr>
+<tr><td>Slideshow</td><td><kbd>F</kbd></td><td>True full-screen</td></tr>
+<tr><td>Slideshow</td><td><kbd>K</kbd></td><td>Ken Burns on / off</td></tr>
+<tr><td>Slideshow</td><td><kbd>L</kbd></td><td>Play a Live Photo's clip</td></tr>
+<tr><td>Slideshow, editing</td><td><kbd>S</kbd> <kbd>P</kbd> <kbd>D</kbd></td><td>Favourite / full page / spread</td></tr>
+<tr><td>Slideshow</td><td><kbd>Esc</kbd></td><td>Close the details panel, then the viewer</td></tr>
+</table>
+<p>Shortcuts are off while you type in a caption or title box.</p></section>
+    <section class="trouble"><h2>If something looks different</h2>
+      <details><summary>A video shows a grey placeholder</summary><p>Video previews need FFmpeg. Install it (see <a href="install.html">Install AlbumMaker</a>); the previews are made the next time you start the server.</p></details>
+      <details><summary>The maps show “Access blocked” or only an outline</summary><p>That happens when a static site is opened straight from disk. See <a href="share-site.html">Share your trip</a>.</p></details>
+    </section>
+    <nav class="nextrow" aria-label="Next"><a class="next" href="choose-photos.html"><span>Next</span>Choose photos for your book</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Keep your trip stories close.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Source code</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentation</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">License</a></p>
+    </div>
+  </footer>
+</body>
+</html>
