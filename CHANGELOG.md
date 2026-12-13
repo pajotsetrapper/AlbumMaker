@@ -2,26 +2,26 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
-## [3.3.1] - Unreleased
+## [3.3.1] - 2026-12-13
+
+Choosing and ordering a photo book is easier. You pick the book while you pick the photos, AlbumMaker tells you early whether the album will fit, and when it does not, it finds a book that does. There are also step-by-step guides, in English and Dutch.
 
 ### Added
-- **Print design in the desktop app:** Choose Classic, Journal, Scrapbook or Cinema for the printed album next to the panorama setting. The default, *Same as site template*, keeps the old behaviour. The choice is remembered.
-- A print album that has more pages than the chosen book takes is now planned again with fewer panorama double pages, as few fewer as will do, and the log says so. `--no-auto-fit` turns this off.
-- When the album still does not fit, the message says how many pages are too many, roughly how many favourites to remove, and which other books really take it: it plans your album for the likeliest formats (same service, same cover, similar size first, bigger pages included) and lists the ones that fit with their exact page counts. The desktop app now shows this message in its problem pop-up, with a **Use …** button for each book that fits that picks it and exports again.
-- **Step-by-step guides, in English and Dutch:** The product site has ten new guides: installing the app, adding your photo folders, starting the live server and writing your story, exploring a trip, choosing photos for a book, making a print-ready book, sharing a trip, backing up and moving trips, troubleshooting and a command-line cheat sheet. The whole product site, including the guides, is also available in Dutch (Nederlands), and the pages link to each other. The guides are written in `tools/docs_guides.py` and built with `python tools/build_docs.py`.
-- **Print album page counter:** While you edit, a line next to the Favorites filter shows how many favourites the whole trip has and about how many pages they make, for example "42 favourites → about 8–43 pages". It warns when the trip has too few favourites for any book (blank lined pages are then added) or too many for any print service. No book has to be chosen first; the estimate is a range, and the export gives the exact page count.
-
-- **Choose the book while you pick the photos:** While you edit, a **Print album** panel next to the page counter lets you choose the print service, the book (size and cover) and how readily panoramas run across two pages. The choice is saved with the trip in `trip_content.json`, so every trip remembers its own book. With a book chosen, the page counter uses that book's own limits, for example "34 favourites → about 7–35 pages · this book takes 24–140". The app's print export starts from the saved choice when you select the trip, and `python -m albummaker album` uses it when you leave out `--provider`, `--album-format` or `--spreads`. What you type or choose in the app still wins for that export.
-
-- **Clearer print buttons and a cover hint:** The Full page and Spread buttons now explain what they do when you hover over them, for example that a spread prints across both pages with the fold through the photo and suits wide panoramas. The **Set trip cover** button says that the trip cover is also the front cover of the print album, and until you choose one a hint next to the page counter says the first photo is used.
-
+- **Choose the book while you pick the photos:** While you edit, a **Print album** panel next to the page counter lets you choose the print service, the book (size and cover) and how readily panoramas run across two pages. Every trip remembers its own choice in `trip_content.json`. The desktop app starts from it when you select the trip, and `python -m albummaker album` uses it when you leave out `--provider`, `--album-format` or `--spreads`. What you type or choose when exporting still wins.
+- **Print album page counter:** A line next to the Favorites filter shows how many favourites the trip has and about how many pages they make, for example "42 favourites → about 8–43 pages". It warns when there are too few favourites for any book (blank lined pages are then added) or too many for any print service. With a book chosen it uses that book's limits, for example "34 favourites → about 7–35 pages · this book takes 24–140". The export gives the exact page count.
+- **Albums that are too long fit themselves:** If the album has more pages than the book takes, it is planned again with fewer panorama double pages, as few fewer as will do, and the log says so. `--no-auto-fit` turns this off.
+- **Books that really fit:** If the album still does not fit, the message says how many pages are too many and about how many favourites to remove. It also lists other books your album fits in. It plans your album for the likeliest formats (same service, same cover and a similar size first, bigger pages included), so the page counts are exact. The desktop app shows this in its problem window with a **Use …** button for each book that fits: one click selects that book and exports again.
+- **Print design in the desktop app:** Choose Classic, Journal, Scrapbook or Cinema for the printed album, next to the panorama setting. The default, *Same as site template*, works as before. The choice is remembered.
+- **Step-by-step guides, in English and Dutch:** Ten guides on the product site: installing the app, adding your photo folders, starting the live server and writing your story, exploring a trip, choosing photos for a book, making a print-ready book, sharing a trip, backing up and moving trips, troubleshooting and a command-line cheat sheet. The whole product site is now also available in Dutch (Nederlands), and the Help window links to the guides.
+- **Clearer print buttons and a cover hint:** The **Full page** and **Spread** buttons explain what they do when you hover over them. **Set trip cover** says that the trip cover is also the front cover of the print album, and until you choose one a hint next to the page counter says the first photo is used.
 - **Spiral (ring) books:** The export note, the Help window and the finished dialog now say that a ring-bound smartphoto book has no spine, and that the rings cover part of the bound edge.
 
 ### Changed
 - **Plainer front cover:** The thin coloured line at the bottom of the front cover is gone.
 
 ### Fixed
-- **Print albums with very tall or very wide photos:** An export could stop with the error "Width and height must be >= 0" when the album held an extreme panorama or a very narrow strip photo. Such photos now print as a thin strip in their place and the export completes.
+- **Print albums with very tall or very wide photos:** An export could stop with the error "Width and height must be >= 0" when the album held an extreme panorama or a very narrow strip photo. Such photos now print as a thin strip and the export completes.
+- **Clear errors in the desktop app:** When a print album export fails, the problem window now shows the actual reason instead of "Something went wrong".
 
 ## [3.3.0] - 2026-12-12 
 
