@@ -940,6 +940,24 @@ class MainWindowTests(unittest.TestCase):
         args = print_album_command(sys.executable, Path("trip"), "out", default_settings(), find_books=True)
         self.assertIn("--find-books", args)
 
+    def test_clicking_a_use_button_picks_that_book_and_exports(self):
+        from PySide6.QtWidgets import QApplication, QPushButton
+        window = self.make_window()
+        window._suggested_books = [("fotofabriek", "a4-landscape", "154", "few")]
+        shown = []
+        with mock.patch.object(window, "_present_result", side_effect=shown.append):
+            window._show_problem("print album", False)
+        use = [b for b in shown[0].findChildren(QPushButton) if b.text().startswith("Use ")]
+        self.assertEqual(len(use), 1)
+        with mock.patch.object(window, "_export_print_album") as export:
+            use[0].click()                      # a real click, as the user does
+            for _ in range(10):
+                QApplication.processEvents()
+        export.assert_called_once()
+        self.assertEqual(window.album_provider_combo.currentData(), "fotofabriek")
+        self.assertEqual(window.album_format_combo.currentData(), "a4-landscape")
+        self.assertEqual(window.album_spreads_combo.currentData(), "few")
+
     def test_the_print_design_is_chosen_for_the_album_and_remembered(self):
         from albummaker.gui.commands import print_album_command
         from albummaker.gui.settings import default_settings, validate_settings, SettingsError

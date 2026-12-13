@@ -3065,7 +3065,8 @@ class MainWindow(QMainWindow):
                 except ValueError:
                     continue
                 use.append((f"Use {name} ({pages} pages)",
-                            lambda p=provider, k=key, s=spreads: QTimer.singleShot(
+                            # a click passes "checked" first: keep it out of the real arguments
+                            lambda _checked=False, p=provider, k=key, s=spreads: QTimer.singleShot(
                                 0, lambda: self._use_suggested_book(p, k, s)),
                             None, True))
             buttons = use + buttons
