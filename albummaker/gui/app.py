@@ -457,6 +457,10 @@ edge, so check in the service's preview that nothing important sits close to it.
 a double page: <i>Never</i>, <i>Few</i>, <i>Some</i> or <i>Many</i>. The choice also limits how many
 such double pages the album gets. A photo you marked <b>Spread</b> in the browser (see
 <b>Editing</b>) always gets a double page, whatever this setting says.
+If the album has more pages than the book takes, AlbumMaker first tries again with fewer panorama
+double pages. If that is not enough, the problem window says how many pages are too many and
+offers a <b>Use &hellip;</b> button for each other book your album really fits in: it selects that
+book and exports again.
 <b>Save album to</b> is the new or empty output folder; <b>Browse&hellip;</b> chooses it.
 Besides the pages, covers and PDFs, the folder has <code>EXPORT-INFO.txt</code>: the page count, the
 spine width, what was added to meet the service's page rules, and a list of photos that would print

@@ -422,6 +422,8 @@ GUIDES = [
                  "<p>That is a hint, not an error. Books have a minimum number of pages, and the export fills the gap with blank lined pages for notes. Add favourites if you would rather have photos there.</p>"),
                 ("I do not see the Print album panel or the counter",
                  "<p>They only show while you are editing, on a day page of the live server. A static site or the visitor preview does not have them.</p>"),
+                ("The export says the album needs more pages than the book takes",
+                 "<p>See <a href=\"troubleshooting.html\">Troubleshooting</a>: AlbumMaker first tries fewer panorama double pages by itself, then lists books that really fit.</p>"),
             ],
             "next": ["make-book"],
         },
@@ -463,6 +465,8 @@ GUIDES = [
                  "<p>Dat is een hint, geen fout. Boeken hebben een minimaal aantal pagina's en de export vult het verschil aan met lege gelijnde pagina's voor notities. Voeg favorieten toe als je daar liever foto's hebt.</p>"),
                 ("Ik zie het paneel Print album of de teller niet",
                  "<p>Ze verschijnen alleen terwijl je bewerkt, op een dagpagina van de live server. Een statische site of de bezoekersvoorvertoning heeft ze niet.</p>"),
+                ("De export zegt dat het album meer pagina's nodig heeft dan het boek aankan",
+                 "<p>Zie <a href=\"troubleshooting.html\">Problemen oplossen</a>: AlbumMaker probeert eerst zelf met minder panorama's over twee pagina's en toont daarna boeken waar het album echt in past.</p>"),
             ],
             "next": ["make-book"],
         },
@@ -719,6 +723,8 @@ GUIDES = [
                  """<p>Choose a new or empty folder outside your photo folder for the album or site.</p>"""),
                 ("Maps for the print album fail",
                  """<p>The route maps need internet access while exporting. Check your connection, then export again. The downloadable app already includes what it needs to draw them.</p>"""),
+                ("The album needs more pages than the book takes",
+                 """<p>Every book has a page limit. AlbumMaker first plans your album again with fewer panorama double pages, as few fewer as will do, and the log says so. If that is not enough, the message says how many pages are too many and about how many favourites to remove. It also lists other books your album really fits in: it plans your photos for the likeliest formats (same service, same cover and a similar size first, bigger pages included) and shows the exact page counts. In the app, the problem window has a <b>Use …</b> button for each of the first three: it selects that book and exports again. Otherwise, remove a few favourites, or mark fewer photos as <b>Full page</b> or <b>Spread</b>.</p>"""),
                 ("Photos print soft",
                  """<p>The export lists photos below 200 DPI in <code>EXPORT-INFO.txt</code> and in the activity log. Use a smaller layout slot for them, or a smaller book.</p>"""),
                 ("Report a problem",
@@ -753,6 +759,8 @@ GUIDES = [
                  """<p>Kies voor het album of de site een nieuwe of lege map buiten je fotomap.</p>"""),
                 ("De kaarten voor het drukalbum mislukken",
                  """<p>De routekaarten hebben internettoegang nodig tijdens het exporteren. Controleer je verbinding en exporteer opnieuw. De downloadbare app bevat al wat nodig is om ze te tekenen.</p>"""),
+                ("Het album heeft meer pagina's nodig dan het boek aankan",
+                 """<p>Elk boek heeft een maximaal aantal pagina's. AlbumMaker plant je album eerst opnieuw met minder panorama's over twee pagina's, zo weinig minder als volstaat, en het logboek meldt dat. Is dat niet genoeg, dan zegt de melding hoeveel pagina's te veel zijn en ongeveer hoeveel favorieten je kan schrappen. Ze toont ook andere boeken waar je album echt in past: ze plant je foto's voor de meest waarschijnlijke formaten (eerst dezelfde dienst, dezelfde kaft en een gelijkaardig formaat, grotere pagina's inbegrepen) en toont het exacte aantal pagina's. In de app heeft het probleemvenster een knop <b>Use …</b> voor elk van de eerste drie: die kiest dat boek en exporteert opnieuw. Anders schrap je enkele favorieten, of markeer je minder foto's als <b>Full page</b> of <b>Spread</b>.</p>"""),
                 ("Foto's drukken zacht af",
                  """<p>De export vermeldt foto's onder 200 DPI in <code>EXPORT-INFO.txt</code> en in het activiteitenlogboek. Geef ze een kleiner vak in de indeling, of kies een kleiner boek.</p>"""),
                 ("Een probleem melden",
@@ -796,6 +804,7 @@ GUIDES = [
 <tr><td><code>--provider NAME</code></td><td>album</td><td><code>fotofabriek</code>, <code>cewe</code>, <code>albelli</code> or <code>smartphoto</code></td></tr>
 <tr><td><code>--album-format KEY</code></td><td>album</td><td>The book size; <code>--help</code> lists the keys</td></tr>
 <tr><td><code>--spreads LEVEL</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> or <code>many</code> panoramas across two pages</td></tr>
+<tr><td><code>--no-auto-fit</code></td><td>album</td><td>Do not reduce panorama double pages to fit the book's page limit; fail instead</td></tr>
 <tr><td><code>--cover-only</code></td><td>album</td><td>Redo just the cover files</td></tr>
 <tr><td><code>--min-dpi N</code></td><td>album</td><td>Limit for the soft-photo warning (default 200)</td></tr>
 </table>
@@ -842,6 +851,7 @@ GUIDES = [
 <tr><td><code>--provider NAAM</code></td><td>album</td><td><code>fotofabriek</code>, <code>cewe</code>, <code>albelli</code> of <code>smartphoto</code></td></tr>
 <tr><td><code>--album-format SLEUTEL</code></td><td>album</td><td>Het boekformaat; <code>--help</code> toont de sleutels</td></tr>
 <tr><td><code>--spreads NIVEAU</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> of <code>many</code> panorama's over twee pagina's</td></tr>
+<tr><td><code>--no-auto-fit</code></td><td>album</td><td>Beperk panorama's over twee pagina's niet om binnen het maximum van het boek te blijven; faal in plaats daarvan</td></tr>
 <tr><td><code>--cover-only</code></td><td>album</td><td>Maak enkel de omslagbestanden opnieuw</td></tr>
 <tr><td><code>--min-dpi N</code></td><td>album</td><td>Grens voor de waarschuwing voor zachte foto's (standaard 200)</td></tr>
 </table>

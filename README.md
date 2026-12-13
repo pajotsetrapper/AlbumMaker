@@ -186,6 +186,17 @@ one per 30 photos for `few`, one per 15 for `some` and one per 8 for `many`, spr
 out over the album; `off` (or `--no-spreads`) keeps every photo on a single page. The
 desktop app has the same choice under "Panoramas across two pages".
 
+**When the album has more pages than the book takes.** Every book has a page limit.
+If the album is over it, AlbumMaker first plans it again with fewer panorama double
+pages, as few fewer as will do, and says so in the log (`--no-auto-fit` turns this
+off and fails instead). If it still does not fit, the message says how many pages
+are too many, about how many favourites to remove, and which other books take the
+album. Those books are checked by planning your album for the likeliest formats
+(the same service, the same cover type and a similar size first, bigger pages
+included), so the page counts are real; at most four are listed, and the search
+stops after about 90 seconds. In the desktop app the problem pop-up has a **Use ...**
+button for each of the first three: it selects that book and exports again.
+
 **Layout hints.** In the live editor every favorite has two more toggles, "Full
 page" and "Spread" (under its star; keys `P` and `D` in the viewer). A photo has
 at most one. "Full page" prints the photo alone on a page, inside the normal
