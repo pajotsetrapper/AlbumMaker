@@ -43,7 +43,21 @@ from albummaker.versatiles import _map_view
 from tests.helpers import TempDirMixin, make_jpeg, write_json
 
 
+def setUpModule():
+    # the planner remembers caption layouts; tests that patch text measuring must not see old ones
+    from albummaker.print_album import _CAPTION_CACHE
+    _CAPTION_CACHE.clear()
+
+
+def setUp_clear_caption_cache(test):
+    from albummaker.print_album import _CAPTION_CACHE
+    _CAPTION_CACHE.clear()
+
+
 class PrintAlbumTests(TempDirMixin, unittest.TestCase):
+    def setUp(self):
+        setUp_clear_caption_cache(self)
+
     def test_adjacent_days_without_story_text_share_a_photo_page(self):
         root = self.make_tmp()
         photos = root / "trip"
@@ -1093,6 +1107,9 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
 
 
 class CoverTests(unittest.TestCase):
+    def setUp(self):
+        setUp_clear_caption_cache(self)
+
     def test_trip_year_covers_one_year_or_a_new_year_span(self):
         from albummaker.print_album import _trip_year
         day = lambda y: DayGroup(date_key=f"{y}-12-30", date_obj=datetime(y, 12, 30))
@@ -1131,6 +1148,27 @@ class CoverTests(unittest.TestCase):
         self.assertTrue(drawn.startswith("2024 · A very"))
         self.assertTrue(drawn.endswith("…"))
         self.assertLess(len(drawn), len("2024 · " + "A very long trip title " * 6))
+
+    def test_extreme_panoramas_and_strips_do_not_crash_the_export(self):
+        from albummaker.print_album import _fit_contain
+        for size in ((0, 40), (40, 0), (0, 0), (-3, 20)):
+            fitted = _fit_contain(Image.new("RGB", (3000, 10), "white"), size, "#ffffff")
+            self.assertGreaterEqual(min(fitted.size), 1)
+        root = Path(tempfile.mkdtemp(prefix="albummaker-test-"))
+        self.addCleanup(__import__("shutil").rmtree, root, True)
+        photos = root / "trip"
+        sizes = [(10, 3000), (3000, 10), (1, 500), (500, 1), (320, 240)]
+        content = {}
+        for index, size in enumerate(sizes * 3):
+            make_jpeg(photos / f"p{index}.jpg", f"2024:05:01 09:{index:02d}:00", size=size)
+            content[f"p{index}.jpg"] = {"favorite": True, "caption": "A caption " * (index % 3 * 12)}
+        write_json(photos / "trip_content.json", {"photos": content})
+        args = build_parser().parse_args([
+            "-i", str(photos), "-o", str(root / "out"), "--no-date-check", "--no-gpx",
+            "--no-places", "--dpi", "72", "--provider", "fotofabriek", "--album-format", "a4-landscape"])
+        with patch("albummaker.print_album.VersaTilesRenderer"):
+            export_album(args)
+        self.assertTrue((root / "out" / "fotofabriek-interior.pdf").exists())
 
     def test_a_word_wider_than_the_cell_is_broken_instead_of_overflowing(self):
         from albummaker.print_album import _font, _measure, _scratch_draw, _wrap

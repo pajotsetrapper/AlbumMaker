@@ -15,6 +15,12 @@ from albummaker.print_layout import SpreadSpec, plan_photo_units
 
 
 # ---------------------------------------------------------------- content layer
+def setUpModule():
+    # the planner remembers caption layouts; tests that patch text measuring must not see old ones
+    from albummaker.print_album import _CAPTION_CACHE
+    _CAPTION_CACHE.clear()
+
+
 class ContentLayoutTests(unittest.TestCase):
     def favorite(self, content, rel="a.jpg", **kw):
         return set_photo_fields(content, rel, favorite=True, **kw)

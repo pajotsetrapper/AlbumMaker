@@ -288,6 +288,8 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, width
 
 
 def _fit_contain(source: Image.Image, size: tuple[int, int], background: str) -> Image.Image:
+    # an extreme panorama or tall strip can get a cell that rounds down to nothing: keep one pixel
+    size = (max(1, size[0]), max(1, size[1]))
     width, height = size
     ratio = min(width / source.width, height / source.height)
     scaled = source.resize((max(1, round(source.width * ratio)),
@@ -641,7 +643,7 @@ def _draw_photo_boxes(canvas: Image.Image, placements: list, style: PrintStyle,
     remainders = []
     for item, caption, box in placements:
         image_box, strip = _split_cell(box, _photo_aspect_ratio(item))
-        image_size = (image_box[2] - image_box[0], image_box[3] - image_box[1])
+        image_size = (max(1, image_box[2] - image_box[0]), max(1, image_box[3] - image_box[1]))
         with _photo_image(item, image_size, style.paper) as photo:
             canvas.paste(photo, (image_box[0] + (image_size[0] - photo.width) // 2,
                                  image_box[1] + (image_size[1] - photo.height) // 2))
