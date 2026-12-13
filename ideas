@@ -1,41 +1,15 @@
 # Best value first
 
-0. Ongoing: PDF “photo book” export. A PDF containing the full photo book, with map, story and the favourited images. 
-   Options were already implemented for
-    - https://www.fotofabriek.nl
-    - https://www.cewe.be/nl/cewe-fotoboeken
 
-    I may add support for
-    - https://www.fotoalbum.nl/fotoboek-maken/
-    - https://www.drukland.be/drukken/fotoboeken
-    
+0. Update the planner, so that when I flag an image for a spread of full page candidat - and there is still space left, I'm ok that other pictures are on the same page(s).
 
-    Current state        
-        - Auto-layouting needs to improve -> done
-        - Support panorama's that span 2 pages -> done
-        - Dynamic positioning of map & text
-        - Fixme: the back cover has an overlay, wiping out the back cover image. Remove it. 
-        - Fixme: maps: straight lines on the maps in between points looks messy
-        - Check PDF quality
+1. Elevation and route extras. The GPX data would give an elevation profile on day pages, plus ascent, descent and speed. The library page could show a “countries visited” stat.
 
-        - On the day pages, allow to favourite / unfavourite images (will be easier to make an album)
-    
+2. Deep investigation of the images, soe.g. persons can be detected so that they are not cut in half when putting on a spread.
 
-1. Translation: Translated interface text (both GUI and website). Add support for Dutch (Belgium), French and Spanish
+3. A route replay: an animated line that travels the trip on the map, which would suit cinema.
 
 2. Allow the browser to read the descriptions out loud, default language is the browser language, but let the user select the language from a selector in the website and persist that in the trip's json (and would be even better if language could be detected).
 
-3. Steps within a day. Split a day into several steps by place or by gaps in time (“Morning in Florence”, “Evening at Piazzale Michelangelo”), each with its own text and map pin. The journal template already has the timeline layout for this.
-
-4. Elevation and route extras. The GPX data would give an elevation profile on day pages, plus ascent, descent and speed. The library page could show a “countries visited” stat.
 
 
-# Sharing and viewing
-1. Password or private-link sharing for the live server, and a “download this day as a zip” button.
-2. A route replay: an animated line that travels the trip on the map, which would suit cinema.
-3. Search across the whole library (captions, places, dates), and a favorites page that spans all trips.
-
-# Performance and polish
-
-1. Blurred placeholders while photos load, and srcset/WebP so phones download smaller images.
-2. A PWA (Progressive Web App) mode so a published site can be opened offline.
