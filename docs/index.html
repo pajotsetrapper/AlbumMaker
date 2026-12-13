@@ -29,10 +29,11 @@
     h1, h2, h3 { font-family: var(--serif); color: var(--cream); font-weight: 600; margin: 0; }
 
     .top { position: sticky; top: 0; z-index: 5; background: #141c30ee; backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-    .top .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 18px; }
+    .top .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 64px; padding: 8px 0; gap: 6px 18px; }
     .brand { font: 700 1.3rem var(--serif); color: var(--cream); text-decoration: none; letter-spacing: -.01em; }
     .brand i { color: var(--amber); font-style: normal; }
-    nav { display: flex; align-items: center; gap: 22px; font-size: .94rem; color: var(--muted); white-space: nowrap; }
+    nav { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 22px; font-size: .94rem; color: var(--muted); }
+    nav a { white-space: nowrap; }
     nav a { text-decoration: none; }
     .top .brand { flex: none; }
     nav a:hover { color: var(--cream); }
@@ -200,11 +201,6 @@
     footer p { margin: 0 0 8px; max-width: 760px; }
 
     @media (max-width: 1240px) { nav { gap: 16px; font-size: .9rem; } nav .btn { padding: 0 12px; } }
-    @media (max-width: 1060px) {
-      .top .wrap { flex-wrap: wrap; padding: 10px 0; row-gap: 8px; }
-      nav { flex-wrap: wrap; gap: 8px 18px; white-space: normal; }
-      nav a { white-space: nowrap; }
-    }
     @media (max-width: 860px) {
       .hero { padding-top: 52px; }
       .float { position: static; width: 70%; margin: -34px 0 0 auto; }
