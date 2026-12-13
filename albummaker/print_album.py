@@ -1088,9 +1088,6 @@ def _cover_canvas(size: tuple[int, int], item: Optional[MediaItem], title: str,
             _draw_text(draw, (front_margin, y + 8), line,
                        font=subtitle_font, fill="#f3eee6")
             y += max(30, size[0] // 45)
-    draw.rectangle((front_margin, size[1] - size[1] // 20,
-                    size[0] // 3, size[1] - size[1] // 20 + max(5, size[0] // 500)),
-                   fill=style.accent)
     return canvas
 
 
