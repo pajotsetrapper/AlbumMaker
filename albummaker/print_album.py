@@ -14,6 +14,7 @@ import sys
 import time
 import unicodedata
 from dataclasses import dataclass, field, replace
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from types import SimpleNamespace
 from pathlib import Path
@@ -1785,34 +1786,65 @@ def _clear_output(output_dir: Path, remove_dir: bool, first_new_folder: Optional
         pass
 
 
+# Pages drawn at once. Each one holds full-size photos in memory, so this stays small.
+_RENDER_WORKERS = min(4, os.cpu_count() or 1)
+
+
+def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, subtitle,
+                       selected_days, path_for) -> list[Path]:
+    """Draw and save every page. Photo pages and double pages are drawn in parallel; the
+    other pages use the map renderer and stay on this thread. Both halves of a double
+    page are one job, so they share the joined picture."""
+    paths = [path_for(number) for number in range(1, len(plans) + 1)]
+
+    def draw(numbers, renderer=None):
+        spread_cache: dict = {}
+        for number in numbers:
+            page = _render_page(plans[number - 1], geometry, style, theme, renderer, dpi,
+                                title, subtitle, selected_days, number, spread_cache)
+            _save_jpeg(page, paths[number - 1], dpi)
+            page.close()
+
+    parallel, serial = [], []
+    spreads: dict[int, list[int]] = {}
+    for number, plan in enumerate(plans, 1):
+        if plan.kind == "spread":
+            spreads.setdefault(id(plan.spread), []).append(number)
+        elif plan.kind == "photos":
+            parallel.append([number])
+        else:
+            serial.append(number)
+    parallel.extend(spreads.values())
+    pool = ThreadPoolExecutor(max_workers=_RENDER_WORKERS)
+    try:
+        jobs = [pool.submit(draw, numbers) for numbers in parallel]
+        for number in serial:
+            draw([number], map_renderer)
+        for job in jobs:
+            job.result()
+    finally:
+        # after an error, drop the waiting pages and let the running ones finish
+        # before the caller clears the output folder
+        pool.shutdown(wait=True, cancel_futures=True)
+    return paths
+
+
 def _render_album_pages(image_plan, pdf_plan, image_geometry, pdf_geometry, pages_dir,
                         pdf_points, style, theme, dpi, title, subtitle, selected_days):
     """Draw every planned page once. Returns the PDF page images and any
     temporary files to delete afterwards."""
-    image_pages: list[Path] = []
-    pdf_pages: list[tuple[Path, tuple[float, float]]] = []
     temporary_pdf_images: list[Path] = []
     with VersaTilesRenderer() as map_renderer:
-        spread_cache: dict = {}
-        for number, plan in enumerate(image_plan, 1):
-            page = _render_page(plan, image_geometry, style, theme, map_renderer, dpi,
-                                title, subtitle, selected_days, number, spread_cache)
-            path = pages_dir / f"page-{number:03d}.jpg"
-            _save_jpeg(page, path, dpi)
-            page.close()
-            image_pages.append(path)
+        image_pages = _render_page_files(
+            image_plan, image_geometry, style, theme, map_renderer, dpi, title, subtitle,
+            selected_days, lambda number: pages_dir / f"page-{number:03d}.jpg")
         if pdf_plan is image_plan:
             pdf_pages = [(path, pdf_points) for path in image_pages]
         else:
-            spread_cache = {}
-            for number, plan in enumerate(pdf_plan, 1):
-                page = _render_page(plan, pdf_geometry, style, theme, map_renderer, dpi,
-                                    title, subtitle, selected_days, number, spread_cache)
-                path = pages_dir / f".pdf-page-{number:03d}.jpg"
-                temporary_pdf_images.append(path)
-                _save_jpeg(page, path, dpi)
-                page.close()
-                pdf_pages.append((path, pdf_points))
+            temporary_pdf_images = _render_page_files(
+                pdf_plan, pdf_geometry, style, theme, map_renderer, dpi, title, subtitle,
+                selected_days, lambda number: pages_dir / f".pdf-page-{number:03d}.jpg")
+            pdf_pages = [(path, pdf_points) for path in temporary_pdf_images]
     return pdf_pages, temporary_pdf_images
 
 
@@ -2078,12 +2110,22 @@ def export_album(args) -> tuple[int, int]:
                     print(f"{CHECK_LINE}{number}|{total}|{book}")
                 print(f"Checking {book} ({number} of {total})\u2026")
 
+            # Many books share their page layout and differ only in page limits: plan each
+            # layout once without padding, then pad it to each book's own page count.
+            unpadded_plans: dict = {}
+
             def plan_for(option, geometry, level):
                 option_extra = 2 if option.first_page_left else 0
                 option_profile = (replace(option, min_pages=option.min_pages - option_extra)
                                   if option_extra else option)
-                return _plan_album(geometry, option_profile, selected_days, favourites, content,
-                                   style, args.template, level, hints, shared)
+                key = (geometry, level)
+                if key not in unpadded_plans:
+                    unpadded_plans[key] = _plan_album(
+                        geometry, replace(option, min_pages=0, page_increment=1), selected_days,
+                        favourites, content, style, args.template, level, hints, shared)
+                plan = unpadded_plans[key]
+                padding = _minimum_supported_page_count(option_profile, len(plan)) - len(plan)
+                return plan + [PagePlan("lined")] * padding
 
             def more(checked, total, found):
                 """The time is up: ask whether to search another round (the app asks the user)."""
