@@ -78,7 +78,26 @@ def _trees(count: int, gap: float):
 
 @lru_cache(maxsize=None)
 def _trees_cached(count: int, gap: float):
-    return _build_trees(0, count, gap)
+    # (A beside B) beside C looks the same as A beside (B beside C), and likewise
+    # for stacking: keep only the shallowest tree of each arrangement.
+    def flat(t, kind):
+        if t[0] == "leaf":
+            return (t[1],)
+        if t[0] == kind:
+            return flat(t[1], kind) + flat(t[2], kind)
+        return (canon(t),)
+
+    def canon(t):
+        if t[0] == "leaf":
+            return t[1]
+        return (t[0],) + flat(t, t[0])
+
+    keep = {}
+    for tree in _build_trees(0, count, gap):
+        key = canon(tree)
+        if key not in keep or _depth(tree) < _depth(keep[key]):
+            keep[key] = tree
+    return tuple(keep.values())
 
 
 def _build_trees(start: int, end: int, gap: float):
@@ -199,6 +218,10 @@ def _layout_cached(ratios, width, height, gap, min_area, allow_reorder, fold, st
                 continue
             block_w = a * block_h + b
             if block_w > width + 0.5:
+                continue
+            depth_cost = 0.004 * _depth(shape)
+            # no photo area can exceed the block, so this shape cannot beat the best one
+            if best is not None and block_w * block_h / rect_area + 0.051 - penalty - depth_cost <= best.score:
                 continue
             boxes: list = [None] * count
             offset_x = (width - block_w) / 2
