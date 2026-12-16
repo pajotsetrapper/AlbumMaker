@@ -29,10 +29,11 @@
     h1, h2, h3 { font-family: var(--serif); color: var(--cream); font-weight: 600; margin: 0; }
 
     .top { position: sticky; top: 0; z-index: 5; background: #141c30ee; backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-    .top .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 18px; }
+    .top .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 64px; padding: 8px 0; gap: 6px 18px; }
     .brand { font: 700 1.3rem var(--serif); color: var(--cream); text-decoration: none; letter-spacing: -.01em; }
     .brand i { color: var(--amber); font-style: normal; }
-    nav { display: flex; align-items: center; gap: 22px; font-size: .94rem; color: var(--muted); white-space: nowrap; }
+    nav { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 22px; font-size: .94rem; color: var(--muted); }
+    nav a { white-space: nowrap; }
     nav a { text-decoration: none; }
     .top .brand { flex: none; }
     nav a:hover { color: var(--cream); }
@@ -44,9 +45,9 @@
     nav a.guides-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; border: 1px solid #765b31; background: #e6a23c14; color: var(--amber); font-weight: 600; }
     nav a.guides-link:hover { background: #e6a23c26; border-color: var(--amber); color: #f0b252; }
     nav a.guides-link svg { width: 14px; height: 14px; }
-    nav a.sponsor-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: #9d4ba6; color: #fff; font-weight: 600; box-shadow: 0 0 0 0 #9d4ba688; }
-    nav a.sponsor-link:hover { background: #b05cb9; color: #fff; }
-    nav a.sponsor-link svg { width: 14px; height: 14px; color: #ffb3c8; }
+    nav a.heart-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: #9d4ba6; color: #fff; font-weight: 600; box-shadow: 0 0 0 0 #9d4ba688; }
+    nav a.heart-link:hover { background: #b05cb9; color: #fff; }
+    nav a.heart-link svg { width: 14px; height: 14px; color: #ffb3c8; }
     .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line); font: 600 1rem var(--sans); color: var(--cream); text-decoration: none; background: transparent; transition: background .15s, border-color .15s; }
     .btn:hover { border-color: var(--muted); background: #ffffff0d; }
     .btn.primary { background: var(--amber); border-color: var(--amber); color: var(--ink); }
@@ -184,8 +185,8 @@
     .support .way small { color: var(--muted); font-size: .84rem; }
     .btn.kofi { background: #e0565b; border-color: #e0565b; color: #fff; gap: 10px; }
     .btn.kofi:hover { background: #ec6a6f; border-color: #ec6a6f; }
-    .btn.sponsors { background: #9d4ba6; border-color: #9d4ba6; color: #fff; gap: 10px; }
-    .btn.sponsors:hover { background: #b05cb9; border-color: #b05cb9; }
+    .btn.github-heart { background: #9d4ba6; border-color: #9d4ba6; color: #fff; gap: 10px; }
+    .btn.github-heart:hover { background: #b05cb9; border-color: #b05cb9; }
     .btn svg { width: 20px; height: 20px; flex: none; }
     .support .fine { max-width: 620px; margin: 28px auto 0; color: var(--muted); font-size: .88rem; }
     .support .fine a { color: var(--cream); }
@@ -200,11 +201,6 @@
     footer p { margin: 0 0 8px; max-width: 760px; }
 
     @media (max-width: 1240px) { nav { gap: 16px; font-size: .9rem; } nav .btn { padding: 0 12px; } }
-    @media (max-width: 1060px) {
-      .top .wrap { flex-wrap: wrap; padding: 10px 0; row-gap: 8px; }
-      nav { flex-wrap: wrap; gap: 8px 18px; white-space: normal; }
-      nav a { white-space: nowrap; }
-    }
     @media (max-width: 860px) {
       .hero { padding-top: 52px; }
       .float { position: static; width: 70%; margin: -34px 0 0 auto; }
@@ -233,7 +229,7 @@
         <a href="#privacy">Privacy</a>
         <a href="#get">Get it</a>
         <a class="guides-link" href="guide/index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1zm1 2v12.17A3 3 0 0 1 7 17h10V5H6zm1 14h10v-0H7a1 1 0 0 0 0 2h10v-2z"/></svg>Guides</a>
-        <a class="sponsor-link" href="#support"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Support</a>
+        <a class="heart-link" href="#support"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Support</a>
         <span class="lang" role="group" aria-label="Language"><span aria-current="true" lang="en" title="English">EN</span><a href="nl/index.html" hreflang="nl" lang="nl" title="Nederlands">NL</a></span>
       </nav>
     </div>
@@ -542,7 +538,7 @@
             <small>One-off, no account needed</small>
           </div>
           <div class="way">
-            <a class="btn sponsors" href="https://github.com/sponsors/pajotsetrapper">
+            <a class="btn github-heart" href="https://github.com/sponsors/pajotsetrapper">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
               Sponsor on GitHub
             </a>
