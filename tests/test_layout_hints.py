@@ -441,7 +441,7 @@ class ExportHintsTests(unittest.TestCase):
             self.assertEqual(favourites, 9)
             self.assertEqual(page_count % 2, 0)
 
-            info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+            info = (output / "EXPORT-INFO.html").read_text(encoding="utf-8")
             self.assertIn("Full-page hints: 1 of 1", info)
             self.assertIn("Two-page-spread hints: 1 of 1", info)
 

@@ -473,7 +473,7 @@ whether to keep searching; if you stop, the window still lists the ways to reduc
 Each book found gets a
 <b>Use &hellip;</b> button, which selects that book and exports again.
 <b>Save album to</b> is the new or empty output folder; <b>Browse&hellip;</b> chooses it.
-Besides the pages, covers and PDFs, the folder has <code>EXPORT-INFO.txt</code>: the page count, the
+Besides the pages, covers and PDFs, the folder has <code>EXPORT-INFO.html</code>: the page count, the
 spine width, what was added to meet the service's page rules, and a list of photos that would print
 soft (below 200 DPI); the same warning appears in the Activity log. The route maps are
 drawn from map data fetched while exporting, so an internet connection is needed for days with GPS

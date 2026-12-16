@@ -189,7 +189,7 @@ class ExportTests(TempDirMixin, unittest.TestCase):
     def test_a_photo_with_too_few_pixels_is_reported_and_warned_about(self):
         root, photos = self.trip(small=True)
         _result, printed = self.export(self.args(root, photos, "soft", "--min-dpi", "300"))
-        info = (root / "soft" / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        info = (root / "soft" / "EXPORT-INFO.html").read_text(encoding="utf-8")
         self.assertIn("Photo resolution", info)
         self.assertIn("a.jpg", info)
         self.assertIn("may look soft", info)
@@ -204,7 +204,7 @@ class ExportTests(TempDirMixin, unittest.TestCase):
     def test_the_inset_note_matches_the_layout(self):
         root, photos = self.trip()
         self.export(self.args(root, photos, "notes"))
-        info = (root / "notes" / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        info = (root / "notes" / "EXPORT-INFO.html").read_text(encoding="utf-8")
         self.assertIn("Interior text is inset at least 20 mm", info)
         self.assertNotIn("text and photos are inset at least 20 mm", info)
 

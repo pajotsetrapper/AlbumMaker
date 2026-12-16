@@ -217,7 +217,7 @@ program from choosing double pages itself, and a hint does not use up the cap
 above). By default a highlight may share its page with one or two smaller photos
 when there is room (see below); with sharing off it is printed alone. Photos are never
 cropped, so a photo that is not wide leaves wide margins on a double page, and the
-fold runs through it; `EXPORT-INFO.txt` lists such photos, and the usual DPI check
+fold runs through it; `EXPORT-INFO.html` lists such photos, and the usual DPI check
 covers them. A double page always starts on a left page: if the pages before it
 would put it on a right page, the planner first tries other groupings of the
 earlier photos, and only then adds one blank lined page (the export reports it).
@@ -237,7 +237,7 @@ highlight that fills its page stays alone, and a shared page is only used when i
 scores better than the highlight alone, so it does not always save a page. This is
 the setting **Let other photos share the page of a highlighted photo** (on by
 default): in the editor's **Print album** panel, in the desktop app, and as
-`--shared-highlights` / `--no-shared-highlights` on the command line. `EXPORT-INFO.txt`
+`--shared-highlights` / `--no-shared-highlights` on the command line. `EXPORT-INFO.html`
 says how many highlights share a page.
 
 **Keep ordinary.** A photo marked "Keep ordinary" never gets a page or a double page
@@ -270,7 +270,7 @@ its partial output so the same folder can be used again.
 The interior PDFs carry their trim and bleed boxes and a title, so print services can
 read where the page is cut. Each export checks the effective resolution of every
 printed photo (its pixels over the size it is printed at; about 300 DPI is ideal)
-and lists the lowest ones in `EXPORT-INFO.txt`; photos below 200 DPI also get a
+and lists the lowest ones in `EXPORT-INFO.html`; photos below 200 DPI also get a
 warning when the export finishes. `--min-dpi N` changes that limit (0 turns the
 warning off). `--cover-only` creates only the cover files for the same album,
 sized for the page count of the full export, which suits a cover redo (for example
@@ -299,7 +299,7 @@ uses it when you leave out `--provider`, `--album-format`, `--spreads` or
 | smartphoto | Numbered JPG pages at the chosen book size, to upload in smartphoto's online editor | Hardcover, softcover, spiral |
 
 Every export also contains the JPG pages, the front and back cover artwork and an
-`EXPORT-INFO.txt` with the page count, spine width and the notes that matter for
+`EXPORT-INFO.html` with the page count, spine width and the notes that matter for
 ordering.
 
 Albelli's dropdown includes small (10×10 softcover and 13×10 cm hardcover),
@@ -367,7 +367,7 @@ The output contains:
   individually in the provider's online editor. The selected format determines
   their page dimensions. No provider-ready PDF or wrap-cover file is generated;
   choose the book cover and binding in the provider's editor.
-* `covers/front.jpg`, `covers/back.jpg` and `EXPORT-INFO.txt`.
+* `covers/front.jpg`, `covers/back.jpg` and `EXPORT-INFO.html`.
 
 The official vendor
 guidance is available from [smartphoto photobooks](https://www.smartphoto.be/nl/fotoboeken) and

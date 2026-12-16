@@ -504,8 +504,8 @@ GUIDES = [
 <ul><li><code>pages/</code>: numbered high-resolution JPG pages</li>
 <li><code>covers/</code>: <code>front.jpg</code> and <code>back.jpg</code></li>
 <li>for Fotofabriek and CEWE: an interior PDF and a cover PDF (with the spine width worked out from your page count)</li>
-<li><code>EXPORT-INFO.txt</code>: a note about this export</li></ul>"""),
-                ("Read EXPORT-INFO.txt",
+<li><code>EXPORT-INFO.html</code>: a note about this export</li></ul>"""),
+                ("Read EXPORT-INFO.html",
                  """<p>It lists the page count, the spine width, lined notes pages added to meet the service's page rules, photos that would print soft (below 200 DPI), and what to check before ordering. Read it before you upload anything.</p>"""),
                 ("Upload and order",
                  """<ul><li><b>Fotofabriek (PDF):</b> in its PDF uploader, upload <code>fotofabriek-interior.pdf</code> and <code>fotofabriek-cover.pdf</code> for the same product, paper and page count.</li>
@@ -514,7 +514,7 @@ GUIDES = [
                 ("Check the preview",
                  """<p>Always check the print service's own preview (crop, bleed, page count and spine) before you order. You are expected to verify the result yourself: AlbumMaker prepares the files but cannot guarantee how the book prints, and accepts no liability for printing, ordering or delivery.</p>"""),
             ],
-            "see": "<p>A window saying <b>Your print album is ready!</b> and a folder with <code>pages</code>, <code>covers</code>, <code>EXPORT-INFO.txt</code> and, for Fotofabriek and CEWE, two PDF files.</p>",
+            "see": "<p>A window saying <b>Your print album is ready!</b> and a folder with <code>pages</code>, <code>covers</code>, <code>EXPORT-INFO.html</code> and, for Fotofabriek and CEWE, two PDF files.</p>",
             "more": """<h3>Good to know</h3>
 <ul><li><b>Layflat books</b> (<em>vlakliggend</em>) start on a left page, so the Fotofabriek interior PDF has one extra blank page at the start and one at the end: two more than the pages in <code>pages/</code>.</li>
 <li><b>Spiral (ring) books</b> have no spine, so no spine text is made. The rings cover part of the bound edge; check in the preview that nothing important sits close to it.</li>
@@ -555,8 +555,8 @@ GUIDES = [
 <ul><li><code>pages/</code>: genummerde jpg-pagina's in hoge resolutie</li>
 <li><code>covers/</code>: <code>front.jpg</code> en <code>back.jpg</code></li>
 <li>voor Fotofabriek en CEWE: een pdf voor de binnenkant en een pdf voor het omslag (met de rugbreedte berekend uit je paginaaantal)</li>
-<li><code>EXPORT-INFO.txt</code>: een nota over deze export</li></ul>"""),
-                ("Lees EXPORT-INFO.txt",
+<li><code>EXPORT-INFO.html</code>: een nota over deze export</li></ul>"""),
+                ("Lees EXPORT-INFO.html",
                  """<p>Daarin staan het aantal pagina's, de rugbreedte, gelijnde notitiepagina's die zijn toegevoegd om aan de paginaregels van de dienst te voldoen, foto's die zacht zouden drukken (onder 200 DPI) en wat je moet controleren voor je bestelt. Lees het voor je iets uploadt.</p>"""),
                 ("Upload en bestel",
                  """<ul><li><b>Fotofabriek (PDF):</b> upload in hun pdf-uploader <code>fotofabriek-interior.pdf</code> en <code>fotofabriek-cover.pdf</code> voor hetzelfde product, papier en paginaaantal.</li>
@@ -565,7 +565,7 @@ GUIDES = [
                 ("Controleer het voorbeeld",
                  """<p>Controleer altijd het eigen voorbeeld van de drukdienst (uitsnede, afloop, paginaaantal en rug) voor je bestelt. Je moet het resultaat zelf controleren: AlbumMaker bereidt de bestanden voor maar kan niet garanderen hoe het boek afdrukt, en aanvaardt geen aansprakelijkheid voor het drukken, bestellen of leveren.</p>"""),
             ],
-            "see": "<p>Een venster met <b>Your print album is ready!</b> en een map met <code>pages</code>, <code>covers</code>, <code>EXPORT-INFO.txt</code> en, voor Fotofabriek en CEWE, twee pdf-bestanden.</p>",
+            "see": "<p>Een venster met <b>Your print album is ready!</b> en een map met <code>pages</code>, <code>covers</code>, <code>EXPORT-INFO.html</code> en, voor Fotofabriek en CEWE, twee pdf-bestanden.</p>",
             "more": """<h3>Goed om te weten</h3>
 <ul><li><b>Vlakliggende boeken</b> (<em>layflat</em>) beginnen op een linkerpagina, dus de binnen-pdf van Fotofabriek heeft één extra lege pagina vooraan en één achteraan: twee meer dan de pagina's in <code>pages/</code>.</li>
 <li><b>Spiraalboeken</b> (ringen) hebben geen rug, dus er komt geen rugtekst. De ringen bedekken een stuk van de gebonden rand; controleer in het voorbeeld dat niets belangrijks dicht bij die rand staat.</li>
@@ -732,7 +732,7 @@ GUIDES = [
                 ("The album needs more pages than the book takes",
                  """<p>Every book has a page limit. AlbumMaker first plans your album again with fewer panorama double pages, as few fewer as will do, and the log says so. If that is not enough, the message says how many pages are too many and about how many favourites to remove. It also lists other books your album really fits in: it plans your photos for the likeliest formats (same service, same cover and a similar size first, bigger pages included) and shows the exact page counts. In the app, a window first asks whether you want AlbumMaker to search; this can take a few minutes, the window shows which book is being checked and you can stop at any time. After 3 minutes it asks whether to keep searching; if you stop, you still get the ways to reduce the page count. Afterwards the problem window has a <b>Use …</b> button for each of the first three: it selects that book and exports again. Otherwise, remove a few favourites, or mark fewer photos as <b>Full page</b> or <b>Spread</b>.</p>"""),
                 ("Photos print soft",
-                 """<p>The export lists photos below 200 DPI in <code>EXPORT-INFO.txt</code> and in the activity log. Use a smaller layout slot for them, or a smaller book.</p>"""),
+                 """<p>The export lists photos below 200 DPI in <code>EXPORT-INFO.html</code> and in the activity log. Use a smaller layout slot for them, or a smaller book.</p>"""),
                 ("Report a problem",
                  f"""<p>Open <b>Help</b> in the app and note the version number at the bottom. Click <b>Show activity</b> to see the activity log with the error. Then <a href="https://github.com/pajotsetrapper/AlbumMaker/issues">open an issue on GitHub</a> with the version, what you did and the lines from the log. Please leave out photos or locations you want to keep private.</p>"""),
             ],
@@ -768,7 +768,7 @@ GUIDES = [
                 ("Het album heeft meer pagina's nodig dan het boek aankan",
                  """<p>Elk boek heeft een maximaal aantal pagina's. AlbumMaker plant je album eerst opnieuw met minder panorama's over twee pagina's, zo weinig minder als volstaat, en het logboek meldt dat. Is dat niet genoeg, dan zegt de melding hoeveel pagina's te veel zijn en ongeveer hoeveel favorieten je kan schrappen. Ze toont ook andere boeken waar je album echt in past: ze plant je foto's voor de meest waarschijnlijke formaten (eerst dezelfde dienst, dezelfde kaft en een gelijkaardig formaat, grotere pagina's inbegrepen) en toont het exacte aantal pagina's. In de app vraagt een venster eerst of AlbumMaker mag zoeken; dat kan enkele minuten duren, het venster toont welk boek wordt gecontroleerd en je kan altijd stoppen. Na 3 minuten vraagt het of het mag blijven zoeken; stop je, dan krijg je nog steeds de manieren om het aantal pagina's te verminderen. Daarna heeft het probleemvenster een knop <b>Use …</b> voor elk van de eerste drie: die kiest dat boek en exporteert opnieuw. Anders schrap je enkele favorieten, of markeer je minder foto's als <b>Full page</b> of <b>Spread</b>.</p>"""),
                 ("Foto's drukken zacht af",
-                 """<p>De export vermeldt foto's onder 200 DPI in <code>EXPORT-INFO.txt</code> en in het activiteitenlogboek. Geef ze een kleiner vak in de indeling, of kies een kleiner boek.</p>"""),
+                 """<p>De export vermeldt foto's onder 200 DPI in <code>EXPORT-INFO.html</code> en in het activiteitenlogboek. Geef ze een kleiner vak in de indeling, of kies een kleiner boek.</p>"""),
                 ("Een probleem melden",
                  f"""<p>Open <b>Help</b> in de app en noteer het versienummer onderaan. Klik op <b>Show activity</b> om het activiteitenlogboek met de fout te zien. <a href="https://github.com/pajotsetrapper/AlbumMaker/issues">Open dan een issue op GitHub</a> met de versie, wat je deed en de regels uit het logboek. Laat foto's of locaties die je privé wilt houden weg.</p>"""),
             ],

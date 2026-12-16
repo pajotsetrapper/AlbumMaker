@@ -27,6 +27,7 @@ from . import __version__
 from .cli import add_content_arg, add_date_check_args, add_location_args, add_timezone_arg, resolve_date_range
 from .content import ContentFileError, default_content, day_text, parse_content_file, photo_entry, print_choices
 from .content import resolve_content_path, trip_subtitle, trip_title
+from .export_report import write_report
 from .imaging import LANCZOS, open_upright
 from .locations import describe_days, localize_items, locate_items
 from .model import DayGroup, MediaItem
@@ -1584,7 +1585,7 @@ SPREAD_LOW_FILL = 0.5      # the same for a photo on a double page of its own
 
 def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry,
                 page_offset: int = 0) -> list[str]:
-    """What became of the photos' layout hints, for the console and EXPORT-INFO.txt."""
+    """What became of the photos' layout hints, for the console and EXPORT-INFO.html."""
     full = {rel for rel, layout in hints.items() if layout == "full"}
     spread = [rel for rel, layout in hints.items() if layout == "spread"]
     notes: list[str] = []
@@ -1791,7 +1792,7 @@ _RENDER_WORKERS = min(4, os.cpu_count() or 1)
 
 
 def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, subtitle,
-                       selected_days, path_for) -> list[Path]:
+                       selected_days, path_for, page_seconds=None) -> list[Path]:
     """Draw and save every page. Photo pages and double pages are drawn in parallel; the
     other pages use the map renderer and stay on this thread. Both halves of a double
     page are one job, so they share the joined picture."""
@@ -1800,10 +1801,13 @@ def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, 
     def draw(numbers, renderer=None):
         spread_cache: dict = {}
         for number in numbers:
+            started = time.perf_counter()
             page = _render_page(plans[number - 1], geometry, style, theme, renderer, dpi,
                                 title, subtitle, selected_days, number, spread_cache)
             _save_jpeg(page, paths[number - 1], dpi)
             page.close()
+            if page_seconds is not None:
+                page_seconds[number] = time.perf_counter() - started
 
     parallel, serial = [], []
     spreads: dict[int, list[int]] = {}
@@ -1830,14 +1834,15 @@ def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, 
 
 
 def _render_album_pages(image_plan, pdf_plan, image_geometry, pdf_geometry, pages_dir,
-                        pdf_points, style, theme, dpi, title, subtitle, selected_days):
+                        pdf_points, style, theme, dpi, title, subtitle, selected_days,
+                        page_seconds=None):
     """Draw every planned page once. Returns the PDF page images and any
     temporary files to delete afterwards."""
     temporary_pdf_images: list[Path] = []
     with VersaTilesRenderer() as map_renderer:
         image_pages = _render_page_files(
             image_plan, image_geometry, style, theme, map_renderer, dpi, title, subtitle,
-            selected_days, lambda number: pages_dir / f"page-{number:03d}.jpg")
+            selected_days, lambda number: pages_dir / f"page-{number:03d}.jpg", page_seconds)
         if pdf_plan is image_plan:
             pdf_pages = [(path, pdf_points) for path in image_pages]
         else:
@@ -1979,6 +1984,16 @@ def _too_many_pages_message(profile: AlbumFormat, designed_pages: int, extra_pag
 
 
 def export_album(args) -> tuple[int, int]:
+    started = lap_started = time.perf_counter()
+    timings: list[tuple[str, float]] = []
+    page_seconds: dict[int, float] = {}
+
+    def lap(name: str) -> None:
+        nonlocal lap_started
+        now = time.perf_counter()
+        timings.append((name, now - lap_started))
+        lap_started = now
+
     input_dir = args.input.resolve()
     output_dir = args.output.resolve()
     cover_only = bool(getattr(args, "cover_only", False))
@@ -2034,6 +2049,7 @@ def export_album(args) -> tuple[int, int]:
 
         if _has_map_data(selected_days):
             VersaTilesRenderer.preflight()   # before any slow work: no Node.js or no internet
+        lap("Reading photos and locations")
         style = STYLES[args.template]
         pages_dir = output_dir / "pages"
         covers_dir = output_dir / "covers"
@@ -2149,12 +2165,14 @@ def export_album(args) -> tuple[int, int]:
                 reduced_spreads=getattr(args, "auto_fit", True) and spreads_requested != "off",
                 suggestions=suggestions, checked=checked, timed_out=timed_out))
 
+        lap("Planning the pages")
         if cover_only:
             pdf_pages, temporary_pdf_images = [], []
         else:
             pdf_pages, temporary_pdf_images = _render_album_pages(
                 image_plan, pdf_plan, image_geometry, pdf_geometry, pages_dir, pdf_points,
-                style, args.template, args.dpi, title, subtitle, selected_days)
+                style, args.template, args.dpi, title, subtitle, selected_days, page_seconds)
+            lap("Drawing the pages")
         if extra_pages and not cover_only:
             blank_path = pages_dir / ".pdf-blank.jpg"
             blank = Image.new("RGB", pdf_size, style.paper)
@@ -2170,7 +2188,7 @@ def export_album(args) -> tuple[int, int]:
         if soft_photos:
             print(f"Warning: {len(soft_photos)} photo(s) print below {min_dpi} DPI and may look "
                   f"soft; the lowest is {soft_photos[0][1]} at {soft_photos[0][0]:.0f} DPI "
-                  f"(page {soft_photos[0][2]}). See EXPORT-INFO.txt.")
+                  f"(page {soft_photos[0][2]}). See EXPORT-INFO.html.")
 
         designed_page_count = sum(1 for plan in pdf_plan if plan.kind != "lined" or plan.filler)
 
@@ -2193,6 +2211,7 @@ def export_album(args) -> tuple[int, int]:
             _save_jpeg(back, back_path, args.dpi)
             front.close()
             back.close()
+        lap("Front and back covers")
 
         interior_pdf_pages = pdf_pages
         service_prefix = args.provider
@@ -2201,6 +2220,7 @@ def export_album(args) -> tuple[int, int]:
         bleed_pt = max(profile.interior_bleed_mm) * 72 / 25.4
         if not cover_only and profile.pdf_output:
             _write_image_pdf(interior_pdf, interior_pdf_pages, title, bleed_pt)
+            lap("Interior PDF")
         spine_text_mm = None
         spine_text = ""
         if args.provider in ("fotofabriek", "cewe"):
@@ -2216,10 +2236,13 @@ def export_album(args) -> tuple[int, int]:
                     trip_cover, back_cover, title, subtitle, style, args.dpi, year,
                     selected_days, wrap_renderer,
                 )
+            lap("Wrap-around cover")
 
         for path in temporary_pdf_images:
             path.unlink()
         page_count = book_pages
+        order: list[str] = []
+        checks = list(hint_notes)
         if cover_only:
             notes = [
                 "AlbumMaker print album export (covers only)",
@@ -2238,7 +2261,6 @@ def export_album(args) -> tuple[int, int]:
                 f"Trip: {title}",
                 f"Theme: {args.template}",
                 f"Visible favourite photos: {len(favourites)}",
-                *hint_notes,
                 f"Pages: {page_count}",
                 f"Lined notes pages added to meet {provider_label}'s page-count rules: "
                 f"{page_count - designed_page_count - extra_pages}",
@@ -2265,7 +2287,7 @@ def export_album(args) -> tuple[int, int]:
                     if args.provider == "smartphoto" else
                     "and select the same book size there."
                 )
-                notes.extend([
+                order.extend([
                     f"Upload the numbered JPGs in pages/ to the {provider_label} online editor "
                     + format_instruction,
                     "Text and caption safe margins are scaled down for the smaller book sizes.",
@@ -2282,13 +2304,14 @@ def export_album(args) -> tuple[int, int]:
                     f"Page images match the {profile.page_mm[0]} × {profile.page_mm[1]} mm "
                     "CEWE/Fotofabriek page size."
                 )
-            notes.extend(_resolution_notes(resolution, min_dpi))
+            # the soft photos get their own table; keep only the line with the lowest DPI
+            checks.extend(_resolution_notes(resolution, min_dpi)[:1])
             if extra_pages:
-                notes.append("Page numbers in the resolution report are book pages "
+                checks.append("Page numbers in the resolution report are book pages "
                              "(the leading blank page of a layflat book counts as page 1).")
         if args.provider == "fotofabriek":
             spine_mm = fotofabriek_profile_spine_width_mm(profile, page_count)
-            notes.extend([
+            order.extend([
                 ("Fotofabriek PDF uploader: upload fotofabriek-cover.pdf with the interior you "
                  "already created." if cover_only else
                  "Fotofabriek PDF uploader: upload fotofabriek-interior.pdf and fotofabriek-cover.pdf."),
@@ -2305,7 +2328,7 @@ def export_album(args) -> tuple[int, int]:
             ])
         elif args.provider == "cewe":
             spine_mm = cewe_spine_width_mm(profile, page_count)
-            notes.extend([
+            order.extend([
                 "CEWE dimensions and spine widths come from CEWE Photobook Template Generator v0.1.24 (2020).",
                 f"Selected CEWE format: {profile.label}; {page_count} pages; "
                 f"template spine width {spine_mm:g} mm.",
@@ -2317,7 +2340,6 @@ def export_album(args) -> tuple[int, int]:
         if args.provider in ("fotofabriek", "cewe"):
             notes.append(f"{args.provider}-cover.pdf (and {args.provider}-cover.jpg): the wrap-around "
                          "cover with spine, sized for this page count.")
-        notes.append("")
         notes.append(f"The back cover carries a QR code to AlbumMaker ({ALBUMMAKER_URL}).")
         if spine_text_mm is not None:
             if spine_text:
@@ -2329,14 +2351,20 @@ def export_album(args) -> tuple[int, int]:
                 notes.append(
                     f"The spine is only {spine_text_mm:.1f} mm wide, so it has no text "
                     f"(minimum {SPINE_TEXT_MIN_MM:g} mm). A thicker book (more pages) gets one.")
-        notes.extend([
-            "",
+        order.extend([
             "smartphoto photobooks: https://www.smartphoto.be/nl/fotoboeken",
             "Albelli photo book sizes: https://www.albelli.nl/fotoboek-formaten",
             "Fotofabriek PDF uploader: https://www.fotofabriek.nl/faq/bestellen-via-pdf-uploader/",
             "CEWE photobook formats: https://www.cewe.be/nl/cewe-fotoboeken/",
         ])
-        (output_dir / "EXPORT-INFO.txt").write_text("\n".join(notes) + "\n", encoding="utf-8")
+        facts = [("Pages", str(page_count)), ("Favourite photos", str(len(favourites))),
+                 ("Format", profile.label), ("Service", provider_label)]
+        if spine_text_mm is not None:
+            facts.append(("Spine", f"{spine_text_mm:.1f} mm"))
+        write_report(output_dir, title=title, facts=facts, about=notes, checks=checks,
+                     order=order, soft=soft_photos, minimum_dpi=min_dpi, timings=timings,
+                     total_seconds=time.perf_counter() - started, page_seconds=page_seconds,
+                     workers=_RENDER_WORKERS, page_offset=1 if extra_pages else 0)
         return len(favourites), page_count
     except BaseException:
         _clear_output(output_dir, created_output, first_new_folder)

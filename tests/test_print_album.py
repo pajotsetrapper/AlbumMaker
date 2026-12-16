@@ -158,7 +158,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertAlmostEqual(float(cover_box.group(1)), 646 * 72 / 25.4, places=2)
         self.assertTrue((output / "covers" / "front.jpg").is_file())
         self.assertTrue((output / "covers" / "back.jpg").is_file())
-        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        export_info = (output / "EXPORT-INFO.html").read_text(encoding="utf-8")
         self.assertIn("journal", export_info)
         self.assertIn("Lined notes pages added to meet Fotofabriek's page-count rules: 20", export_info)
         self.assertIn("© OpenStreetMap contributors", export_info)
@@ -195,7 +195,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertAlmostEqual(float(cover_box.group(1)), 477 * 72 / 25.4, places=2)
         self.assertAlmostEqual(float(cover_box.group(2)), 342 * 72 / 25.4, places=2)
         self.assertTrue((output / "fotofabriek-cover.jpg").is_file())
-        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        export_info = (output / "EXPORT-INFO.html").read_text(encoding="utf-8")
         self.assertIn("Hardcover A4 staand; 24 pages; standard spine width 6 mm", export_info)
         self.assertIn("Fotofabriek PDF uploader", export_info)
 
@@ -224,7 +224,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertIsNotNone(cover_box)
         self.assertAlmostEqual(float(cover_box.group(1)), 429 * 72 / 25.4, places=2)
         self.assertAlmostEqual(float(cover_box.group(2)), 303 * 72 / 25.4, places=2)
-        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        export_info = (output / "EXPORT-INFO.html").read_text(encoding="utf-8")
         self.assertIn(
             "Selected softcover format: Softcover A4 staand; 24 pages; "
             "standard spine width 3 mm",
@@ -255,7 +255,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertIsNotNone(cover_box)
         self.assertAlmostEqual(float(cover_box.group(1)), 427 * 72 / 25.4, places=2)
         self.assertAlmostEqual(float(cover_box.group(2)), 275 * 72 / 25.4, places=2)
-        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        export_info = (output / "EXPORT-INFO.html").read_text(encoding="utf-8")
         self.assertIn("template spine width 7 mm", export_info)
         self.assertIn("Direct PDF upload/import acceptance by CEWE has not been verified", export_info)
         self.assertTrue((output / "cewe-cover.jpg").is_file())
@@ -992,13 +992,14 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         cover_box = re.search(rb"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]", cover)
         self.assertAlmostEqual(float(cover_box.group(1)), 653 * 72 / 25.4, places=2)
         self.assertAlmostEqual(float(cover_box.group(2)), 253 * 72 / 25.4, places=2)
-        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        export_info = (output / "EXPORT-INFO.html").read_text(encoding="utf-8")
         self.assertIn("Selected layflat format: Vlakliggend A4 liggend; 24 pages; "
                       "layflat spine width 10 mm", export_info)
         self.assertIn("blank first page and a blank last page", export_info)
         self.assertIn("Lined notes pages added to meet Fotofabriek's page-count rules: "
                       "20", export_info)
-        self.assertIn("first.jpg: 31 DPI on page 3", export_info)   # plan page 2 + blank front
+        self.assertIn('<td>first.jpg</td><td class=num>31</td>'
+                      '<td class=num><a href="pages/page-002.jpg">3</a></td>', export_info)   # plan page 2 + blank front
 
     def test_cewe_spines_and_page_counts_match_available_templates(self):
         profile = album_format("cewe", "large-portrait-hardcover")
@@ -1123,7 +1124,7 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         with Image.open(output / "covers" / "front.jpg") as cover:
             self.assertAlmostEqual(cover.width / cover.height, 292 / 210, delta=0.01)
         self.assertFalse((output / "smartphoto-interior.pdf").exists())
-        export_info = (output / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+        export_info = (output / "EXPORT-INFO.html").read_text(encoding="utf-8")
         self.assertIn("Upload the numbered JPGs in pages/", export_info)
         self.assertIn("292 × 210 mm", export_info)
         self.assertIn("No provider-ready PDF or wrap-cover file is generated", export_info)
@@ -1299,7 +1300,7 @@ class CoverTests(unittest.TestCase):
                 "--dpi", "72", "--provider", "smartphoto", "--album-format", key])
             with patch("albummaker.print_album.VersaTilesRenderer"):
                 export_album(args)
-            info = (out / "EXPORT-INFO.txt").read_text(encoding="utf-8")
+            info = (out / "EXPORT-INFO.html").read_text(encoding="utf-8")
             self.assertEqual("Ring (spiral) binding" in info, expected)
 
     def test_the_export_uses_the_choices_saved_for_the_trip_unless_told_otherwise(self):

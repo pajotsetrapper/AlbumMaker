@@ -1108,7 +1108,7 @@ class MainWindowTests(unittest.TestCase):
         for provider in ("Fotofabriek", "CEWE", "Albelli", "smartphoto"):
             self.assertIn(provider, text)
         for term in ("(PDF)", "hardcover, softcover, layflat, spiral", "vlakliggend",
-                     "EXPORT-INFO.txt", "200 DPI", "Never", "Few", "Some", "Many",
+                     "EXPORT-INFO.html", "200 DPI", "Never", "Few", "Some", "Many",
                      "Full page", "Spread", "--cover-only"):
             self.assertIn(term, text)
         self.assertIn("https://github.com/pajotsetrapper/AlbumMaker/issues", _help_html())
