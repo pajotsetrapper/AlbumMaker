@@ -1,9 +1,10 @@
+# To improve
+- For layflat albums, ensure there is no visible gap or blank line between the two pages at the center fold
+- In the planner, assign a high penalty to layouts that result in a blank page with lines. To avoid this, allow some flexibility in the chronological order of photos.
+- Planner Performance Optimizations (multicore)?
+
 # Best value first
-1. Deep investigation of the images, soe.g. persons can be detected so that they are not cut in half when putting on a spread.
-
-2. A route replay: an animated line that travels the trip on the map, which would suit cinema.
-
-2. Allow the browser to read the descriptions out loud, default language is the browser language, but let the user select the language from a selector in the website and persist that in the trip's json (and would be even better if language could be detected).
+1. Implement advanced image analysis to detect people and other important subjects, ensuring they are not split across the center fold when photos are placed across a two-page spread.
 
 
 
