@@ -10,6 +10,7 @@ import io
 import math
 import multiprocessing
 import os
+import re
 import shutil
 import sys
 import threading
@@ -212,7 +213,15 @@ def _is_emoji_cluster(cluster: str) -> bool:
     return "\ufe0f" in cluster or "\u20e3" in cluster
 
 
+# every character that can make _is_emoji_cluster true; text without one needs no splitting
+_MAY_HOLD_EMOJI = re.compile("[" + "".join(
+    [f"{chr(start)}-{chr(end)}" for start, end in _EMOJI_CODEPOINT_RANGES]
+    + [chr(codepoint) for codepoint in sorted(_EMOJI_CODEPOINTS)]) + "\ufe0f\u20e3]")
+
+
 def _text_runs(text: str, font: ImageFont.ImageFont):
+    if not _MAY_HOLD_EMOJI.search(text):
+        return [(text, font, False)] if text else []
     clusters = list(_grapheme_clusters(text))
     if not any(_is_emoji_cluster(cluster) for cluster in clusters):
         return [(text, font, False)] if text else []
@@ -268,9 +277,17 @@ def _split_long_word(draw: ImageDraw.ImageDraw, word: str, font: ImageFont.Image
     return pieces
 
 
+_WRAP_CACHE: dict = {}
+
+
 def _wrap_marked(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont,
                  width: int) -> list:
     """Wrapped lines as (line, ends_paragraph) pairs."""
+    # planning wraps the same story many times (one try per page arrangement)
+    key = (text, font, width, draw.fontmode)
+    cached = _WRAP_CACHE.get(key)
+    if cached is not None:
+        return list(cached)
     lines = []
     for paragraph in text.splitlines() or [""]:
         if not paragraph.strip():
@@ -295,6 +312,7 @@ def _wrap_marked(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont
             paragraph_lines.append(line)
         lines.extend((text_line, False) for text_line in paragraph_lines)
         lines[-1] = (lines[-1][0], True)
+    _WRAP_CACHE[key] = tuple(lines)
     return lines
 
 

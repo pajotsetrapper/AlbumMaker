@@ -174,12 +174,12 @@ def _local_timezone_candidates() -> Iterator[str]:
 def local_timezone_name() -> str:
     """This computer's IANA zone, or '' when it cannot be told reliably. It is never guessed
     from the UTC offset, because many zones share one."""
-    known = known_timezones()
+    listed = available_timezones()      # quick; known_timezones() opens every file
     for name in _local_timezone_candidates():
         name = (name or "").strip()
         if name in _UTC_NAMES:
-            return "UTC" if "UTC" in known else ""
-        if name in known:
+            return "UTC" if "UTC" in listed or "UTC" in known_timezones() else ""
+        if name in listed or (name and name in known_timezones()):
             return name
     return ""
 
