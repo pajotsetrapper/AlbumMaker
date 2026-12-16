@@ -8,13 +8,16 @@ import argparse
 from datetime import datetime, timezone
 import io
 import math
+import multiprocessing
 import os
 import shutil
 import sys
+import threading
 import time
 import unicodedata
 from dataclasses import dataclass, field, replace
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from functools import lru_cache
 from types import SimpleNamespace
 from pathlib import Path
@@ -1787,15 +1790,37 @@ def _clear_output(output_dir: Path, remove_dir: bool, first_new_folder: Optional
         pass
 
 
-# Pages drawn at once. Each one holds full-size photos in memory, so this stays small.
-_RENDER_WORKERS = min(4, os.cpu_count() or 1)
+WINDOWS_MAX_WORKERS = 61   # ProcessPoolExecutor refuses more on Windows
+
+
+def _machine_cores() -> int:
+    """The cores this program may use."""
+    return getattr(os, "process_cpu_count", os.cpu_count)() or 1
+
+
+# Pages drawn at once: one per core. Each one holds full-size photos in memory.
+_RENDER_WORKERS = _machine_cores()
+
+
+class _OneMapAtATime:
+    """Lets several drawing threads share the map renderer, which is one Node.js
+    process that answers one request at a time."""
+
+    def __init__(self, renderer) -> None:
+        self._renderer = renderer
+        self._lock = threading.Lock()
+
+    def render(self, *args, **kwargs):
+        with self._lock:
+            return self._renderer.render(*args, **kwargs)
 
 
 def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, subtitle,
                        selected_days, path_for, page_seconds=None) -> list[Path]:
-    """Draw and save every page. Photo pages and double pages are drawn in parallel; the
-    other pages use the map renderer and stay on this thread. Both halves of a double
-    page are one job, so they share the joined picture."""
+    """Draw and save every page, in parallel. The pages that may need the map renderer
+    (title, story, notes) have threads of their own, so that waiting for a map never
+    holds up the photo pages. Both halves of a double page are one job, so they share
+    the joined picture."""
     paths = [path_for(number) for number in range(1, len(plans) + 1)]
 
     def draw(numbers, renderer=None):
@@ -1809,27 +1834,31 @@ def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, 
             if page_seconds is not None:
                 page_seconds[number] = time.perf_counter() - started
 
-    parallel, serial = [], []
+    photo_jobs, other_jobs = [], []
     spreads: dict[int, list[int]] = {}
     for number, plan in enumerate(plans, 1):
         if plan.kind == "spread":
             spreads.setdefault(id(plan.spread), []).append(number)
         elif plan.kind == "photos":
-            parallel.append([number])
+            photo_jobs.append([number])
         else:
-            serial.append(number)
-    parallel.extend(spreads.values())
-    pool = ThreadPoolExecutor(max_workers=_RENDER_WORKERS)
+            other_jobs.append([number])
+    photo_jobs.extend(spreads.values())
+    shared_renderer = None if map_renderer is None else _OneMapAtATime(map_renderer)
+    photo_pool = ThreadPoolExecutor(max_workers=_RENDER_WORKERS)
+    other_pool = ThreadPoolExecutor(max_workers=_RENDER_WORKERS)
     try:
-        jobs = [pool.submit(draw, numbers) for numbers in parallel]
-        for number in serial:
-            draw([number], map_renderer)
-        for job in jobs:
+        jobs = [other_pool.submit(draw, numbers, shared_renderer) for numbers in other_jobs]
+        jobs += [photo_pool.submit(draw, numbers) for numbers in photo_jobs]
+        for job in as_completed(jobs):
             job.result()
     finally:
         # after an error, drop the waiting pages and let the running ones finish
         # before the caller clears the output folder
-        pool.shutdown(wait=True, cancel_futures=True)
+        for pool in (other_pool, photo_pool):
+            pool.shutdown(wait=False, cancel_futures=True)
+        for pool in (other_pool, photo_pool):
+            pool.shutdown(wait=True)
     return paths
 
 
@@ -1891,14 +1920,9 @@ class BookSuggestion:
     spreads: str          # the panorama level it was planned with
 
 
-def _suggest_books(profile: AlbumFormat, designed_pages: int, plan_for, level: str,
-                   auto_fit: bool, dpi: int, seconds: float = 180.0,
-                   wanted: int = 5, progress=None, more=None) -> tuple[list[BookSuggestion], int, bool]:
-    """Find books this album really fits: plan the album for the likeliest other formats and
-    keep those whose limit holds. Returns (suggestions, books checked, ran out of time).
-    ``plan_for(profile, geometry, level)`` gives the page plan of the album for a format.
-    ``progress(number, total, book)`` is called before each book is planned. When the time is
-    up and books are left, ``more(checked, total, found)`` says whether to search another round."""
+def _book_candidates(profile: AlbumFormat, designed_pages: int) -> list:
+    """(provider, book) pairs that might hold the album, likeliest first: the same
+    service, the same cover, a page size close to the current one."""
     def area(p: AlbumFormat) -> float:
         return p.page_mm[0] * p.page_mm[1]
 
@@ -1915,10 +1939,103 @@ def _suggest_books(profile: AlbumFormat, designed_pages: int, plan_for, level: s
             if room >= designed_pages or (area(option) >= 0.9 * area(profile)
                                           and room >= 0.5 * designed_pages):
                 pool.append((key, option))
-    # likeliest first: the same service, the same cover, a page size close to the current one
     pool.sort(key=lambda pair: (pair[0] != current_provider,
                                 pair[1].cover_type != profile.cover_type,
                                 abs(math.log(area(pair[1]) / area(profile)))))
+    return pool
+
+
+def _book_page_count(option: AlbumFormat, unpadded: int) -> int:
+    """Pages between the covers of ``option`` for a plan of ``unpadded`` pages."""
+    extra = 2 if option.first_page_left else 0
+    padded = replace(option, min_pages=option.min_pages - extra) if extra else option
+    return _minimum_supported_page_count(padded, unpadded)
+
+
+def _book_holds(option: AlbumFormat, unpadded: int) -> bool:
+    extra = 2 if option.first_page_left else 0
+    return _book_page_count(option, unpadded) + extra <= option.max_pages
+
+
+# what every layout of one search shares; each worker process is given it once
+_SEARCH_JOB: dict = {}
+
+
+def _start_search_worker(job: dict) -> None:
+    parent = multiprocessing.parent_process()
+    if parent is not None:     # never outlive an export that was stopped or killed
+        threading.Thread(target=lambda: (parent.join(), os._exit(1)), daemon=True).start()
+    _SEARCH_JOB.update(job)
+
+
+def _count_pages(geometry: PageGeometry, option: AlbumFormat, level: str, job: dict) -> int:
+    """Pages of the album on this page layout, before any book's padding."""
+    return len(_plan_album(
+        geometry, replace(option, min_pages=0, page_increment=1), job["selected_days"],
+        job["favourites"], job["content"], job["style"], job["theme"], level,
+        job["hints"], job["shared"]))
+
+
+def _count_layout(geometry: PageGeometry, books: list, level: str, auto_fit: bool) -> dict:
+    """{panorama level: pages} for one page layout, in a worker process. "off" is only
+    planned when a book with this layout needs it."""
+    counts = {level: _count_pages(geometry, books[0], level, _SEARCH_JOB)}
+    if auto_fit and level != "off" and not all(_book_holds(book, counts[level]) for book in books):
+        counts["off"] = _count_pages(geometry, books[0], "off", _SEARCH_JOB)
+    return counts
+
+
+class _LayoutCounts:
+    """Page counts for the format search. Books that share a page layout are planned
+    once; on a machine with several cores the layouts are planned side by side,
+    likeliest first, while the books are still checked one by one in order."""
+
+    def __init__(self, candidates: list, job: dict, level: str, auto_fit: bool, dpi: int) -> None:
+        self._job = job
+        self._counts: dict = {}
+        self._futures: dict = {}
+        self._executor: Optional[ProcessPoolExecutor] = None
+        layouts: dict = {}
+        for _key, option in candidates:
+            layouts.setdefault(_format_geometry(option, dpi)[2], []).append(option)
+        self.workers = max(1, min(_machine_cores(), len(layouts), WINDOWS_MAX_WORKERS))
+        if self.workers > 1:
+            self._executor = ProcessPoolExecutor(
+                max_workers=self.workers, initializer=_start_search_worker, initargs=(job,))
+            self._futures = {geometry: self._executor.submit(
+                _count_layout, geometry, books, level, auto_fit)
+                for geometry, books in layouts.items()}
+
+    def pages(self, geometry: PageGeometry, option: AlbumFormat, level: str) -> int:
+        future = self._futures.pop(geometry, None)
+        if future is not None:
+            try:
+                for planned, count in future.result().items():
+                    self._counts[geometry, planned] = count
+            except BrokenProcessPool:     # a worker died (out of memory?): go on alone
+                print("A worker process stopped; checking the remaining books one at a time.")
+                self._futures.clear()
+        if (geometry, level) not in self._counts:
+            self._counts[geometry, level] = _count_pages(geometry, option, level, self._job)
+        return self._counts[geometry, level]
+
+    def __enter__(self) -> "_LayoutCounts":
+        return self
+
+    def __exit__(self, *_error) -> None:
+        if self._executor is not None:
+            self._executor.shutdown(wait=True, cancel_futures=True)
+
+
+def _suggest_books(profile: AlbumFormat, designed_pages: int, plan_for, level: str,
+                   auto_fit: bool, dpi: int, seconds: float = 180.0,
+                   wanted: int = 5, progress=None, more=None) -> tuple[list[BookSuggestion], int, bool]:
+    """Find books this album really fits: plan the album for the likeliest other formats and
+    keep those whose limit holds. Returns (suggestions, books checked, ran out of time).
+    ``plan_for(profile, geometry, level)`` gives the page plan of the album for a format.
+    ``progress(number, total, book)`` is called before each book is planned. When the time is
+    up and books are left, ``more(checked, total, found)`` says whether to search another round."""
+    pool = _book_candidates(profile, designed_pages)
     found: list[BookSuggestion] = []
     checked = 0
     deadline = time.monotonic() + seconds
@@ -2126,23 +2243,6 @@ def export_album(args) -> tuple[int, int]:
                     print(f"{CHECK_LINE}{number}|{total}|{book}")
                 print(f"Checking {book} ({number} of {total})\u2026")
 
-            # Many books share their page layout and differ only in page limits: plan each
-            # layout once without padding, then pad it to each book's own page count.
-            unpadded_plans: dict = {}
-
-            def plan_for(option, geometry, level):
-                option_extra = 2 if option.first_page_left else 0
-                option_profile = (replace(option, min_pages=option.min_pages - option_extra)
-                                  if option_extra else option)
-                key = (geometry, level)
-                if key not in unpadded_plans:
-                    unpadded_plans[key] = _plan_album(
-                        geometry, replace(option, min_pages=0, page_increment=1), selected_days,
-                        favourites, content, style, args.template, level, hints, shared)
-                plan = unpadded_plans[key]
-                padding = _minimum_supported_page_count(option_profile, len(plan)) - len(plan)
-                return plan + [PagePlan("lined")] * padding
-
             def more(checked, total, found):
                 """The time is up: ask whether to search another round (the app asks the user)."""
                 if gui_mode:
@@ -2154,9 +2254,21 @@ def export_album(args) -> tuple[int, int]:
                                "Keep searching for another 3 minutes? [y/N] ")
                 return answer.strip().lower().startswith("y")
 
-            suggestions, checked, timed_out = _suggest_books(
-                profile, len(pdf_plan), plan_for, spreads_requested,
-                getattr(args, "auto_fit", True), args.dpi, progress=report, more=more)
+            auto_fit = getattr(args, "auto_fit", True)
+            job = {"selected_days": selected_days, "favourites": favourites, "content": content,
+                   "style": style, "theme": args.template, "hints": hints, "shared": shared}
+            with _LayoutCounts(_book_candidates(profile, len(pdf_plan)), job, spreads_requested,
+                               auto_fit, args.dpi) as counts:
+                if counts.workers > 1:
+                    print(f"Using {counts.workers} processor cores.")
+
+                def plan_for(option, geometry, level):
+                    pages = counts.pages(geometry, option, level)
+                    return [PagePlan("lined")] * _book_page_count(option, pages)
+
+                suggestions, checked, timed_out = _suggest_books(
+                    profile, len(pdf_plan), plan_for, spreads_requested,
+                    auto_fit, args.dpi, progress=report, more=more)
             if gui_mode:
                 for item in suggestions:       # for the desktop app's "Use this book" buttons
                     print(f"{BOOK_LINE}{item.provider}|{item.profile.key}|{item.pages}|{item.spreads}")

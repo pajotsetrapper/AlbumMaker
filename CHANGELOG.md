@@ -2,6 +2,12 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
+## [Unreleased]
+
+### Improved
+- **Faster search for a book that fits:** When an album is too long for the chosen book, the other books are now planned side by side on all processor cores.
+- **Faster print album export:** Pages are drawn on all processor cores (before: at most four), including the title and story pages. The pages themselves are unchanged. More cores also means more memory use.
+
 ## [3.3.1] - 2026-12-13
 
 Choosing and ordering a photo book is easier. You pick the book while you pick the photos, AlbumMaker tells you early whether the album will fit, and when it does not, it finds a book that does. You also decide which photos are the stars of the book: a highlighted photo no longer has to be alone on its page. Your maps can show how far you travelled, and there are now step-by-step guides in English and Dutch.
