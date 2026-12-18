@@ -4,7 +4,9 @@ All notable changes to AlbumMaker (formerly TripServer) are documented in this f
 
 ## [Unreleased]
 
-Exporting a print album is faster and easier to follow, and a Spread photo no longer has to cost you a blank page. The export report is now a web page you can check before you order.
+## [3.4.0] - 2026-12-18
+
+Exporting a print album is (much) faster and easier to follow, and a Spread photo no longer has to cost you a blank page. The export report is now a web page you can check before you order, and the desktop app always keeps its Export button in view.
 
 ### New
 - **Real progress while exporting a print album:** The "Creating your print album" window now shows what is happening (reading, planning, drawing page 17 of 42, covers, PDF) and a progress bar that fills as the pages are drawn, instead of "Starting…" with an endless bar.
@@ -12,11 +14,13 @@ Exporting a print album is faster and easier to follow, and a Spread photo no lo
 - **A web page instead of a text note after each export:** `EXPORT-INFO.html` replaces `EXPORT-INFO.txt`. It shows a summary (pages, photos, book, print service, spine width), the low-resolution photos in a table with links to their pages, the ordering instructions for your print service, the time each step took and the slowest pages, and a thumbnail of every interior page, so you can check the book before you order it.
 
 ### Improved
-- **No blank line at the fold of a double page:** On a double page, the bleed at the centre fold now continues the photo from the facing page instead of being paper-coloured, so a print service that joins the two pages (layflat books) or trims tightly no longer leaves a visible strip between them.
 - **A repeated export no longer reads every photo again:** The first export of a trip remembers each photo's date, location and size, and the place names, in the metadata cache folder the live server already uses (the same file when the trip has the same name). The next export, for example after clicking **Use …** to switch to a book that fits, takes them from there and only reads photos that changed. Use `--index-cache FOLDER` on the command line.
 - **Faster print album export:** Pages are drawn on all processor cores (before: at most four), including the title and story pages. Wrapped story text is remembered and the time-zone list is only searched in full when needed. The pages themselves are unchanged. More cores also means more memory use.
 - **Faster search for a book that fits:** When an album is too long for the chosen book, the other books are now planned side by side on all processor cores. The books suggested are the same as before.
 - **Faster page planning:** The layout planner skips arrangements that give the same result or cannot win. In our tests, planning 300 photos took 0.85 s instead of 2.8 s, and 800 photos 2.8 s instead of 8.3 s. The layouts are unchanged.
+- **The Export button is always in view in the desktop app:** With **Export a print album** chosen, the button sat at the bottom of a page that scrolled, so you had to maximise the window or scroll down to find **Export print album**. The Run step is now pinned below the page and stays visible at any window size. The print album options also take less room: the two checkboxes share a row, the note under them is gone (its advice is in the status line and the tooltips), and the trip list asks for less height. When the chosen workflow needs more room, the window grows by itself as far as your screen allows, so you can set up an export without scrolling.
+- **No blank line at the fold of a double page:** On a double page, the bleed at the centre fold now continues the photo from the facing page instead of being paper-coloured, so a print service that joins the two pages (layflat books) or trims tightly no longer leaves a visible strip between them.
+- **Activity stays closed until you want it:** The Activity box in the desktop app no longer opens by itself when a task starts. **Show activity** now sits directly under the Run button, and the window that appears when something goes wrong still has its own **Show activity** button.
 
 ### Good to know
 - **Existing trips with Spread photos may lay out differently:** Because reordering is on by default, a trip that used to get a blank lined page before a Spread photo can now get a different page order. Turn off **Reorder photos to avoid blank pages** to keep every page in time order, as before. (Photos on the same page are always arranged to fit it best, so their left-to-right order on a page is not always the order they were taken.)
