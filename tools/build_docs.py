@@ -110,7 +110,7 @@ def top(lang: str, slug: str) -> str:
         <a href="{home}">{esc(ui['home'])}</a>
         <a href="index.html" aria-current="page">{esc(ui['guides'])}</a>
         <a href="{home}#get">{esc(ui['get'])}</a>
-        <a class="sponsor-link" href="{home}#support">{HEART}{esc(ui['support'])}</a>
+        <a class="heart-link" href="{home}#support">{HEART}{esc(ui['support'])}</a>
         {lang_switch(lang, other_home)}
       </nav>
     </div>
