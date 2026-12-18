@@ -1338,12 +1338,15 @@ class RequestHandler(BaseHTTPRequestHandler):
                 raise ValueError(f"{key} must be text")
         if "shared" in body and not isinstance(body["shared"], bool):
             raise ValueError("shared must be true or false")
-        if not any(key in body for key in ("provider", "format", "spreads", "shared")):
+        if "reorder" in body and not isinstance(body["reorder"], bool):
+            raise ValueError("reorder must be true or false")
+        if not any(key in body for key in ("provider", "format", "spreads", "shared", "reorder")):
             raise ValueError("Nothing to change")
         out = {}
         self.app.content.update(lambda c: out.update(print=set_print_choices(
             c, provider=body.get("provider"), album_format=body.get("format"),
-            spreads=body.get("spreads"), shared=body.get("shared"))))
+            spreads=body.get("spreads"), shared=body.get("shared"),
+            reorder=body.get("reorder"))))
         return out
 
     def _api_library_template(self, body: dict) -> dict:

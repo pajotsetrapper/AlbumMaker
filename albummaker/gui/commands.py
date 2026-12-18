@@ -198,6 +198,7 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
                         library_file: Optional[Path] = None,
                         spreads: str = "some", album_template: str = "",
                         shared_highlights: bool = True,
+                        reorder_for_spreads: bool = True,
                         find_books: bool = False) -> list[str]:
     build = settings["build"]
     _validate_common(build)
@@ -215,6 +216,7 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
         "--provider", provider, "--album-format", album_format,
         "--spreads", spreads, "--suggest-lines",
         "--shared-highlights" if shared_highlights else "--no-shared-highlights",
+        "--reorder-for-spreads" if reorder_for_spreads else "--no-reorder-for-spreads",
     ]
     if find_books:
         args.append("--find-books")     # the user agreed to the long search for another book

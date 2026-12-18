@@ -231,11 +231,13 @@ def print_choices(content: dict) -> dict:
         out["spreads"] = saved["spreads"]
     if isinstance(saved.get("shared"), bool):
         out["shared"] = saved["shared"]
+    if isinstance(saved.get("reorder"), bool):
+        out["reorder"] = saved["reorder"]
     return out
 
 
 def set_print_choices(content: dict, provider=None, album_format=None, spreads=None,
-                      shared=None) -> dict:
+                      shared=None, reorder=None) -> dict:
     """Save the print choices. `provider` "" forgets the service (and its format); a service
     without a format gets its recommended one. Raises ValueError for unknown values."""
     from .print_formats import DEFAULT_FORMATS, PROVIDERS, SPREAD_CHOICES, formats_for_provider
@@ -266,6 +268,10 @@ def set_print_choices(content: dict, provider=None, album_format=None, spreads=N
         if not isinstance(shared, bool):
             raise ValueError("shared must be true or false")
         saved["shared"] = shared
+    if reorder is not None:
+        if not isinstance(reorder, bool):
+            raise ValueError("reorder must be true or false")
+        saved["reorder"] = reorder
     if saved:
         content["print"] = saved
     else:

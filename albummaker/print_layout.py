@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Callable, Optional, Sequence
 
@@ -36,6 +36,10 @@ PANORAMA_RATIO = 2.0         # only photos at least this wide may cross the fold
 SPREAD_BONUS = 0.03          # tie-break in favour of a real double-page photo
 SPREAD_REPEAT_PENALTY = 0.08 # two panorama spreads in a row
 FILLER_PENALTY = 0.15        # on top of a page's cost: a blank page so a requested spread starts left
+# Used only when photos may change places to avoid such a blank page.
+MOVE_FILLER_PENALTY = 1.0    # the blank page becomes a true last resort
+MOVE_COST = 0.1              # per photo that swaps places with the double page
+MAX_MOVE = 2                 # at most this many photos swap places with it
 END_LEFT_BONUS = 0.08        # a story page likes to start on a left page
 DENSITY_PENALTY = {1: 0.0, 2: 0.0, 3: 0.02, 4: 0.10, 5: 0.22, 6: 0.35}
 
@@ -516,6 +520,8 @@ class Unit:
     filler: bool = False  # a blank page (size 0) that puts a requested spread on a left page
     hero: int = -1       # the highlighted photo (flagged Full page or Spread) in the unit, if any
     requested: bool = False   # a double page that was asked for with a Spread flag
+    start: int = -1      # index of the unit's first photo (-1 for a filler)
+    moved: bool = False  # an ordinary page that swapped places with a requested double page
 
 
 def crossable_flags(ratios: Sequence[float], plain: Optional[Sequence[bool]] = None,
@@ -545,6 +551,9 @@ def plan_photo_units(
     span: Optional[Sequence[bool]] = None,
     plain: Optional[Sequence[bool]] = None,
     share: bool = False,
+    reorder: bool = False,
+    days: Optional[Sequence] = None,
+    _moving: bool = False,
 ) -> list[Unit]:
     """Split consecutive photos over pages and double pages.
 
@@ -580,10 +589,28 @@ def plan_photo_units(
     ``plain[i]`` True means photo ``i`` was marked "keep ordinary": it never crosses the
     fold of a double page the planner picks, and it only gets a page of its own when
     nothing else can go with it.
+
+    With ``reorder``, and only when the plan in time order needs a filler, up to
+    ``MAX_MOVE`` unflagged photos may swap places with the requested double page. All
+    photos involved must have the same ``days`` entry (None = all one day). Units come
+    back in print order; ``Unit.start`` says which photos each one holds.
     """
     total = len(ratios)
     if total == 0:
         return []
+    if reorder and not _moving:
+        settings = dict(
+            max_photos=max_photos, spread=spread, start_left=start_left,
+            end_left_bonus=end_left_bonus, extra_pages=extra_pages, max_spreads=max_spreads,
+            strips=strips, solo=solo, span=span, plain=plain, share=share, days=days)
+        in_order = plan_photo_units(ratios, width, height, gap, min_area, **settings)
+        fillers = sum(unit.filler for unit in in_order)
+        if not fillers:
+            return in_order
+        moved = plan_photo_units(ratios, width, height, gap, min_area, **settings,
+                                 reorder=True, _moving=True)
+        return moved if sum(unit.filler for unit in moved) < fillers else in_order
+    filler_penalty = MOVE_FILLER_PENALTY if _moving else FILLER_PENALTY
     if span is not None and not any(span):
         span = None
     if span is not None and spread is None:
@@ -609,8 +636,74 @@ def plan_photo_units(
         for left in range(budget + 1):
             best[total][state][0][left] = end_left_bonus
             best[total][state][1][left] = 0.0
+    def rate(unit, found, state, left, at):
+        """(score, next state, next budget) of a unit whose first photo is ``at``."""
+        if unit.spread and unit.requested:
+            return 2 * (found.coverage - PAGE_COST), 5, left
+        if unit.spread:
+            score = (2 * (found.coverage - PAGE_COST)
+                     - DENSITY_PENALTY.get(math.ceil(unit.size / 2), 0.4) + spread.bias)
+            if state == 5:
+                score -= SPREAD_REPEAT_PENALTY
+            return score, 5, left - 1
+        score = found.coverage - PAGE_COST - DENSITY_PENALTY.get(unit.size, 0.4)
+        next_state = 0
+        if unit.size == 1 and solo is not None and solo[at]:
+            score = found.coverage - PAGE_COST   # asked for: no accent penalties
+        elif unit.hero >= 0:
+            pass                                 # a highlight and the photos that share its page
+        elif unit.size == 1:
+            if plain is not None and plain[at]:
+                score -= PLAIN_SINGLE_PENALTY
+            if found.coverage < SINGLE_FILL_TARGET:
+                score -= SINGLE_FILL_TARGET - found.coverage
+            run = state if 1 <= state <= 3 else 0
+            score -= SINGLE_BASE_PENALTY + SINGLE_RUN_PENALTY * run
+            next_state = min(3, run + 1)
+        elif unit.size >= 4:
+            if state == 4:
+                score -= DENSE_REPEAT_PENALTY
+            next_state = 4
+        return score, next_state, left
+
+    def passed_page(at, count):
+        """The ordinary page of photos that swap places with a double page, or None."""
+        if at + count > total or (pinned is not None and any(pinned[at:at + count])):
+            return None
+        found = layout_photos(ratios[at:at + count], width, height, gap,
+                              0 if count == 1 else min_area,
+                              strips=strips[at:at + count] if strips is not None else None)
+        if found is None:
+            return None
+        pages = 1 + (extra_pages(at, count, False, found) if extra_pages else 0)
+        return Unit(count, False, start=at, moved=True), found, pages
+
+    def one_day(first, end):
+        return days is None or len(set(days[first:end])) == 1
+
+    def swaps(pos, side):
+        """Ways to swap a few photos with a requested double page: (units in print order, end)."""
+        for count in range(1, MAX_MOVE + 1):
+            if side == 1:    # the double page is next in line: let later photos go first
+                for wide in options_at[pos]:
+                    if not wide[0].requested:
+                        continue
+                    at = pos + wide[0].size
+                    other = passed_page(at, count)
+                    if other and (side + other[2]) % 2 == 0 and one_day(pos, at + count):
+                        yield (other, wide), at + count
+            else:            # earlier photos would push it to a right page: let it go first
+                other = passed_page(pos, count)
+                if not other or (side + other[2]) % 2 == 0 or pos + count >= total:
+                    continue
+                for wide in options_at[pos + count]:
+                    end = pos + count + wide[0].size
+                    if wide[0].requested and one_day(pos, end):
+                        yield (wide, other), end
+
+    options_at: list = [[] for _ in range(total)]
     for pos in range(total - 1, -1, -1):
-        options = []
+        options = options_at[pos]
         for size in range(1, min(max_photos, total - pos) + 1):
             hero = -1   # the photo in this window that was asked for a page or double page
             if pinned is not None:
@@ -672,50 +765,35 @@ def plan_photo_units(
                         # a requested double page can't start on a right page: a blank page first
                         tail = best[pos][0][0][left]   # (state 0, side 0 of this position is done already)
                         if tail != negative:
-                            top = tail - PAGE_COST - FILLER_PENALTY
-                            pick = (Unit(0, False, True), 0, 0, left)
+                            top = tail - PAGE_COST - filler_penalty
+                            pick = ((Unit(0, False, True),), pos, 0, 0, left)
                     for unit, found, pages in options:
                         if unit.spread and (side != 0 or (left == 0 and not unit.requested)):
                             continue   # starts on a left page, and needs budget (a requested one needs none)
-                        if unit.spread and unit.requested:
-                            score = 2 * (found.coverage - PAGE_COST)
-                            next_state, next_left = 5, left
-                        elif unit.spread:
-                            score = (2 * (found.coverage - PAGE_COST)
-                                     - DENSITY_PENALTY.get(math.ceil(unit.size / 2), 0.4)
-                                     + spread.bias)
-                            if state == 5:
-                                score -= SPREAD_REPEAT_PENALTY
-                            next_state, next_left = 5, left - 1
-                        else:
-                            score = (found.coverage - PAGE_COST
-                                     - DENSITY_PENALTY.get(unit.size, 0.4))
-                            if unit.size == 1 and solo is not None and solo[pos]:
-                                score = found.coverage - PAGE_COST   # asked for: no accent penalties
-                                next_state = 0
-                            elif unit.hero >= 0:
-                                next_state = 0   # a highlight and the photos that share its page
-                            elif unit.size == 1:
-                                if plain is not None and plain[pos]:
-                                    score -= PLAIN_SINGLE_PENALTY
-                                if found.coverage < SINGLE_FILL_TARGET:
-                                    score -= SINGLE_FILL_TARGET - found.coverage
-                                run = state if 1 <= state <= 3 else 0
-                                score -= SINGLE_BASE_PENALTY + SINGLE_RUN_PENALTY * run
-                                next_state = min(3, run + 1)
-                            elif unit.size >= 4:
-                                if state == 4:
-                                    score -= DENSE_REPEAT_PENALTY
-                                next_state = 4
-                            else:
-                                next_state = 0
-                            next_left = left
+                        score, next_state, next_left = rate(unit, found, state, left, pos)
                         next_side = (side + pages) % 2
                         tail = best[pos + unit.size][next_state][next_side][next_left]
                         if tail == negative:
                             continue
                         if score + tail > top + 1e-9:
-                            top, pick = score + tail, (unit, next_state, next_side, next_left)
+                            top = score + tail
+                            pick = ((replace(unit, start=pos),), pos + unit.size,
+                                    next_state, next_side, next_left)
+                    for pair, end in (swaps(pos, side) if _moving else ()):
+                        score, at_state, at_side, ordered = 0.0, state, side, []
+                        for unit, found, pages in pair:
+                            if not unit.moved:   # the double page: after or before the others
+                                other = next(u for u, _f, _p in pair if u.moved)
+                                unit = replace(unit, start=pos if other.start > pos
+                                               else pos + other.size)
+                            value, at_state, _left = rate(unit, found, at_state, left, unit.start)
+                            score += value - (MOVE_COST * unit.size if unit.moved else 0.0)
+                            at_side = (at_side + pages) % 2
+                            ordered.append(unit)
+                        tail = best[end][at_state][at_side][left]
+                        if tail != negative and score + tail > top + 1e-9:
+                            top = score + tail
+                            pick = (tuple(ordered), end, at_state, at_side, left)
                     best[pos][state][side][left] = top
                     choice[pos][state][side][left] = pick
     units: list[Unit] = []
@@ -724,9 +802,8 @@ def plan_photo_units(
         pick = choice[pos][state][side][left]
         if pick is None:
             raise ValueError("Could not plan a print page for the remaining photos.")
-        unit, state, side, left = pick
-        units.append(unit)
-        pos += unit.size
+        picked, pos, state, side, left = pick
+        units.extend(picked)
     return units
 
 

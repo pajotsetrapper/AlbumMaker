@@ -400,7 +400,8 @@ GUIDES = [
 <ul><li><b>Print album:</b> the print service. Fotofabriek and CEWE are marked <b>(PDF)</b>: they get print-ready PDFs. Albelli and smartphoto get page images for their online editor.</li>
 <li><b>Book:</b> the size and cover, grouped as hardcover, softcover, layflat or spiral and ordered from small to large.</li>
 <li><b>Panoramas across two pages:</b> how readily a wide panorama runs across both pages of a double page (Never, Few, Some, Many).</li>
-<li><b>Let other photos share the page of a highlighted photo:</b> on by default. A photo you mark <b>Full page</b> or <b>Spread</b> stays the highlight, but other photos may fill the space it leaves. Turn it off to print such photos alone.</li></ul>
+<li><b>Let other photos share the page of a highlighted photo:</b> on by default. A photo you mark <b>Full page</b> or <b>Spread</b> stays the highlight, but other photos may fill the space it leaves. Turn it off to print such photos alone.</li>
+<li><b>Reorder photos to avoid blank pages:</b> on by default. A <b>Spread</b> photo must start on a left page. When that would leave a blank page, up to two other photos from the same day may swap places with it. Turn it off to keep the pages in time order.</li></ul>
 <p>The choice is saved with the trip. Once a book is chosen the counter uses its own limits, for example <em>34 favourites → about 7–35 pages · this book takes 24–140</em>, and warns precisely.</p>"""),
                 ("Highlight special photos, and keep others ordinary",
                  """<p>Under the star of every favourite are three small buttons. <b>Full page</b> (<kbd>P</kbd>) makes the photo the highlight of a page. <b>Spread</b> (<kbd>D</kbd>) makes it the highlight of two facing pages; the fold runs through the photo, so choose it for wide panoramas. Photos are never cropped.</p>
@@ -446,7 +447,8 @@ GUIDES = [
 <ul><li><b>Print album:</b> de drukdienst. Fotofabriek en CEWE zijn gemarkeerd met <b>(PDF)</b>: zij krijgen drukklare pdf's. Albelli en smartphoto krijgen pagina-afbeeldingen voor hun online editor.</li>
 <li><b>Book:</b> het formaat en de kaft, gegroepeerd als hardcover, softcover, vlakliggend (layflat) of spiraal en gesorteerd van klein naar groot.</li>
 <li><b>Panoramas across two pages:</b> hoe vlot een breed panorama over beide pagina's van een dubbele pagina loopt (Never, Few, Some, Many).</li>
-<li><b>Let other photos share the page of a highlighted photo:</b> standaard aan. Een foto die je markeert als <b>Full page</b> of <b>Spread</b> blijft de blikvanger, maar andere foto's mogen de ruimte opvullen die ze overlaat. Zet het uit om zulke foto's alleen af te drukken.</li></ul>
+<li><b>Let other photos share the page of a highlighted photo:</b> standaard aan. Een foto die je markeert als <b>Full page</b> of <b>Spread</b> blijft de blikvanger, maar andere foto's mogen de ruimte opvullen die ze overlaat. Zet het uit om zulke foto's alleen af te drukken.</li>
+<li><b>Reorder photos to avoid blank pages:</b> standaard aan. Een <b>Spread</b>-foto moet op een linkerpagina beginnen. Zou dat een lege pagina geven, dan mogen tot twee andere foto's van dezelfde dag ermee van plaats wisselen. Zet het uit om de pagina's in tijdsvolgorde te houden.</li></ul>
 <p>De keuze wordt bij de reis bewaard. Zodra een boek gekozen is, gebruikt de teller de eigen grenzen ervan, bijvoorbeeld <em>34 favourites → about 7–35 pages · this book takes 24–140</em>, en waarschuwt hij precies.</p>"""),
                 ("Licht bijzondere foto's uit en hou andere gewoon",
                  """<p>Onder de ster van elke favoriet staan drie kleine knoppen. <b>Full page</b> (<kbd>P</kbd>) maakt van de foto de blikvanger van een pagina. <b>Spread</b> (<kbd>D</kbd>) maakt ze de blikvanger van twee tegenover elkaar liggende pagina's; de vouw loopt dan door de foto, dus kies dit voor brede panorama's. Foto's worden nooit bijgesneden.</p>
@@ -811,6 +813,7 @@ GUIDES = [
 <tr><td><code>--album-format KEY</code></td><td>album</td><td>The book size; <code>--help</code> lists the keys</td></tr>
 <tr><td><code>--route-info distance,ascent,descent</code></td><td>site, live, album</td><td>Show the distance covered, the metres climbed and/or the metres descended on each day's map (or <code>all</code>). Off by default. Climbing and descent need elevations in the GPX track.</td></tr>
 <tr><td><code>--shared-highlights</code> / <code>--no-shared-highlights</code></td><td>album</td><td>Let other photos share the page of a Full page or Spread photo when there is room (default: the trip's saved choice, else on), or print such photos alone</td></tr>
+<tr><td><code>--reorder-for-spreads</code> / <code>--no-reorder-for-spreads</code></td><td>album</td><td>Let up to two photos from the same day swap places with a Spread photo to avoid a blank page (default: the trip's saved choice, else on), or keep the pages in time order</td></tr>
 <tr><td><code>--spreads LEVEL</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> or <code>many</code> panoramas across two pages</td></tr>
 <tr><td><code>--no-auto-fit</code></td><td>album</td><td>Do not reduce panorama double pages to fit the book's page limit; fail instead</td></tr>
 <tr><td><code>--cover-only</code></td><td>album</td><td>Redo just the cover files</td></tr>
@@ -860,6 +863,7 @@ GUIDES = [
 <tr><td><code>--album-format SLEUTEL</code></td><td>album</td><td>Het boekformaat; <code>--help</code> toont de sleutels</td></tr>
 <tr><td><code>--route-info distance,ascent,descent</code></td><td>site, live, album</td><td>Toon de afgelegde afstand, de gestegen meters en/of de gedaalde meters op de kaart van elke dag (of <code>all</code>). Standaard uit. Stijgen en dalen hebben hoogtegegevens in de GPX-track nodig.</td></tr>
 <tr><td><code>--shared-highlights</code> / <code>--no-shared-highlights</code></td><td>album</td><td>Laat andere foto's de pagina van een Full page- of Spread-foto delen als er ruimte is (standaard: de bewaarde keuze van de reis, anders aan), of druk zulke foto's alleen af</td></tr>
+<tr><td><code>--reorder-for-spreads</code> / <code>--no-reorder-for-spreads</code></td><td>album</td><td>Laat tot twee foto's van dezelfde dag van plaats wisselen met een Spread-foto om een lege pagina te vermijden (standaard: de bewaarde keuze van de reis, anders aan), of houd de pagina's in tijdsvolgorde</td></tr>
 <tr><td><code>--spreads NIVEAU</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> of <code>many</code> panorama's over twee pagina's</td></tr>
 <tr><td><code>--no-auto-fit</code></td><td>album</td><td>Beperk panorama's over twee pagina's niet om binnen het maximum van het boek te blijven; faal in plaats daarvan</td></tr>
 <tr><td><code>--cover-only</code></td><td>album</td><td>Maak enkel de omslagbestanden opnieuw</td></tr>

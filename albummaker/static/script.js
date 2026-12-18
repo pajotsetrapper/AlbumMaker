@@ -1229,6 +1229,17 @@ function buildPrintPanel(group){
   sharedWrap.appendChild(shared);
   sharedWrap.appendChild(document.createTextNode('Let other photos share the page of a highlighted photo'));
   panel.appendChild(sharedWrap);
+  const reorderWrap = document.createElement('label');
+  reorderWrap.style.cssText = sharedWrap.style.cssText;
+  reorderWrap.title = 'A Spread photo must start on a left page. When that would leave a blank lined page, ' +
+    'up to two other photos from the same day may swap places with it. Photos only move to avoid a blank page. ' +
+    'Turn it off to keep the pages in time order.';
+  const reorder = document.createElement('input');
+  reorder.type = 'checkbox';
+  reorder.id = 'print-reorder';
+  reorderWrap.appendChild(reorder);
+  reorderWrap.appendChild(document.createTextNode('Reorder photos to avoid blank pages'));
+  panel.appendChild(reorderWrap);
   const add = (select, value, text, parent) => {
     const o = document.createElement('option');
     o.value = value; o.textContent = text;
@@ -1260,6 +1271,7 @@ function buildPrintPanel(group){
     fillFormats();
     spreads.value = choice.spreads || 'some';
     shared.checked = choice.shared !== false;    // on unless the trip says otherwise
+    reorder.checked = choice.reorder !== false;
     updatePrintCount();
   };
   const save = async (fields) => {
@@ -1271,6 +1283,7 @@ function buildPrintPanel(group){
   format.addEventListener('change', () => save({format: format.value}));
   spreads.addEventListener('change', () => save({spreads: spreads.value}));
   shared.addEventListener('change', () => save({shared: shared.checked}));
+  reorder.addEventListener('change', () => save({reorder: reorder.checked}));
   show();
   group.appendChild(panel);
 }

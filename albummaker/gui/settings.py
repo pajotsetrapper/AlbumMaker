@@ -38,6 +38,7 @@ def default_settings() -> dict:
             "album_format": "a4-portrait",
             "album_spreads": "some",
             "album_template": "",      # "" = the site template
+            "album_reorder": True,     # photos may swap places to avoid a blank page before a spread
             "album_shared": True,      # other photos may share the page of a Full page / Spread photo
         },
         "server": {
@@ -166,6 +167,9 @@ def _merge_defaults(saved: object) -> dict:
     if not isinstance(merged["library"].get("album_shared", True), bool):
         raise SettingsError("'library.album_shared' must be true or false.")
     merged["library"].setdefault("album_shared", True)
+    if not isinstance(merged["library"].get("album_reorder", True), bool):
+        raise SettingsError("'library.album_reorder' must be true or false.")
+    merged["library"].setdefault("album_reorder", True)
     for key in ("port", "large_thumb_size", "memory_cache_mb"):
         value = merged["server"][key]
         if not isinstance(value, int) or isinstance(value, bool):

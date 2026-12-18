@@ -785,6 +785,8 @@ away.</li>
 <b>Full page</b> makes it the highlight of a page, <b>Spread</b> of two facing pages (the fold runs through
 it, and photos are never cropped); with <b>Let other photos share the page of a highlighted photo</b> on in
 the <b>Print album</b> panel, smaller photos may fill the room it leaves, otherwise it is printed alone.
+A spread starts on a left page; with <b>Reorder photos to avoid blank pages</b> on, up to two other photos from
+the same day may swap places with it instead of leaving a blank page. Turn it off to keep the pages in time order.
 <b>Keep ordinary</b> says the opposite: this photo never gets a page or a double page of its own and stays a
 normal photo in the layout. A photo has only one of the three; clicking the active one clears it. They only
 count while the photo is a visible favorite and never show on a static site. Small buttons next to the
@@ -1456,6 +1458,15 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.album_shared_check)
         self.album_shared_check.setVisible(False)
         self.album_shared_check.toggled.connect(self._schedule_save)
+        self.album_reorder_check = QCheckBox("Reorder photos to avoid blank pages")
+        self.album_reorder_check.setChecked(True)
+        self.album_reorder_check.setToolTip(
+            "A Spread photo must start on a left page. When that would leave a blank lined page,\n"
+            "up to two other photos from the same day may swap places with it. Photos only move\n"
+            "to avoid a blank page. Turn it off to keep the pages in time order.")
+        layout.addWidget(self.album_reorder_check)
+        self.album_reorder_check.setVisible(False)
+        self.album_reorder_check.toggled.connect(self._schedule_save)
         self.album_spreads_row.setVisible(False)
         self.album_spreads_combo.currentIndexChanged.connect(self._schedule_save)
         self.album_template_combo.currentIndexChanged.connect(self._schedule_save)
@@ -1798,7 +1809,8 @@ class MainWindow(QMainWindow):
         with _signals_blocked(self.theme_combo, self.template_combo,
                               self.album_provider_combo, self.album_format_combo,
                               self.album_spreads_combo, self.album_template_combo,
-                              self.album_shared_check, self.index_cache, self.tile_cache):
+                              self.album_shared_check, self.album_reorder_check,
+                              self.index_cache, self.tile_cache):
             self._fill_widgets_from_settings()
 
     def _fill_widgets_from_settings(self) -> None:
@@ -1829,6 +1841,7 @@ class MainWindow(QMainWindow):
             max(0, self.album_template_combo.findData(
                 self.settings["library"].get("album_template", ""))))
         self.album_shared_check.setChecked(bool(self.settings["library"].get("album_shared", True)))
+        self.album_reorder_check.setChecked(bool(self.settings["library"].get("album_reorder", True)))
         self.album_spreads_combo.setCurrentIndex(
             max(0, self.album_spreads_combo.findData(
                 self.settings["library"].get("album_spreads", "some")))
@@ -2041,6 +2054,8 @@ class MainWindow(QMainWindow):
                 max(0, self.album_spreads_combo.findData(saved["spreads"])))
         if isinstance(saved.get("shared"), bool):
             self.album_shared_check.setChecked(saved["shared"])
+        if isinstance(saved.get("reorder"), bool):
+            self.album_reorder_check.setChecked(saved["reorder"])
 
     def _update_trip_count(self) -> None:
         count = self.trip_table.rowCount()
@@ -2132,6 +2147,7 @@ class MainWindow(QMainWindow):
         self.album_format_row.setVisible(is_album)
         self.album_spreads_row.setVisible(is_album)
         self.album_shared_check.setVisible(is_album)
+        self.album_reorder_check.setVisible(is_album)
         album_settings_enabled = is_album and not running
         # the folder of a running export or build must not change under it: the result window opens it
         self.output_dir.setEnabled(not (running and self._process_kind in ("build", "print album")))
@@ -2141,6 +2157,7 @@ class MainWindow(QMainWindow):
         self.album_spreads_combo.setEnabled(album_settings_enabled)
         self.album_template_combo.setEnabled(album_settings_enabled)
         self.album_shared_check.setEnabled(album_settings_enabled)
+        self.album_reorder_check.setEnabled(album_settings_enabled)
 
         if running:
             preparing = self._process_kind == "server" and not self._server_ready
@@ -2256,7 +2273,8 @@ class MainWindow(QMainWindow):
                                                             or "fotofabriek"]),
                         "album_spreads": self.album_spreads_combo.currentData() or "some",
                         "album_template": self.album_template_combo.currentData() or "",
-                        "album_shared": self.album_shared_check.isChecked()},
+                        "album_shared": self.album_shared_check.isChecked(),
+                        "album_reorder": self.album_reorder_check.isChecked()},
             "trips": [
                 {
                     "path": str(self.trip_table.item(row, 0).data(Qt.ItemDataRole.UserRole)),
@@ -2701,6 +2719,7 @@ class MainWindow(QMainWindow):
                 spreads=self.album_spreads_combo.currentData() or "some",
                 album_template=self.album_template_combo.currentData() or "",
                 shared_highlights=self.album_shared_check.isChecked(),
+                reorder_for_spreads=self.album_reorder_check.isChecked(),
                 find_books=find_books,
             )
         except (OSError, SettingsError, ValueError, KeyError) as exc:

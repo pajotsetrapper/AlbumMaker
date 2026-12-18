@@ -217,6 +217,23 @@ class PlannerSpanTests(unittest.TestCase):
         planned = units(ratios, span=span, spread=self.SPREAD, start_left=False)
         self.assertFalse(any(u.filler for u in planned))
 
+    def test_reordering_swaps_photos_instead_of_adding_a_blank_page(self):
+        for span, left in (([False, True, False, False, False], True),
+                           ([True, False, False, False, False], False)):
+            planned = units([1.5] * 5, span=span, spread=self.SPREAD, start_left=left, reorder=True)
+            self.assertFalse(any(u.filler for u in planned))
+            shown = [i for u in planned for i in range(u.start, u.start + u.size)]
+            self.assertEqual(sorted(shown), list(range(5)))
+            self.assertNotEqual(shown, list(range(5)))
+
+    def test_reordering_stays_within_a_day_and_leaves_good_plans_alone(self):
+        span = [True, False, False, False, False]
+        planned = units([1.5] * 5, span=span, spread=self.SPREAD, start_left=False, reorder=True,
+                        days=["a", "b", "b", "b", "b"])
+        self.assertTrue(planned[0].filler)
+        self.assertEqual(units([1.5] * 5, span=span, spread=self.SPREAD, start_left=True, reorder=True),
+                         units([1.5] * 5, span=span, spread=self.SPREAD, start_left=True))
+
     def test_a_requested_double_page_does_not_use_the_panorama_budget(self):
         planned = units([0.75, 1.5, 1.5], span=[True, False, False], spread=self.SPREAD,
                         start_left=True, max_spreads=0)

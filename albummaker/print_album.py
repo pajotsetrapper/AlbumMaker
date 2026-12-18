@@ -1377,13 +1377,15 @@ class PagePlan:
     spread: Optional[SpreadPlan] = None          # shared by the two pages of a spread
     half: int = 0                                # 0 = left page, 1 = right page
     filler: bool = False                         # a lined page added so a requested double page starts left
+    moved: tuple = ()                            # photos that swapped places with a double page
 
 
 def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeometry,
                       theme: str, next_page: int = 2, end_left: bool = False,
                       spreads="some", max_spreads: Optional[int] = None,
                       hints: Optional[dict] = None, shared: bool = False,
-                      plain: Optional[frozenset] = None) -> list[PagePlan]:
+                      plain: Optional[frozenset] = None, reorder: bool = False,
+                      days: Optional[dict] = None) -> list[PagePlan]:
     """Plan a run of photo pages. ``next_page`` is the number of the first page
     (page 1 is a right page, so even numbers are left pages). With ``end_left``
     the run prefers to end so the next page, a story page, is a left page.
@@ -1441,12 +1443,12 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
         start_left=next_page % 2 == 0,
         end_left_bonus=END_LEFT_BONUS if end_left else 0.0,
         extra_pages=extra_pages, max_spreads=0 if level == "off" else max_spreads,
-        strips=strips, solo=solo, span=span, plain=plain_flags, share=shared,
+        strips=strips, solo=solo, span=span, plain=plain_flags, share=shared, reorder=reorder,
+        days=[days.get(item.rel) for item, _ in entries] if days else None,
     )
     pages: list[PagePlan] = []
-    position = 0
     for unit in units:
-        size = unit.size
+        size, position = unit.size, unit.start
         if unit.filler:
             pages.append(PagePlan("lined", filler=True))
             continue
@@ -1490,9 +1492,10 @@ def _plan_photo_pages(entries: list[tuple[MediaItem, str]], geometry: PageGeomet
             if placed != size:
                 raise ValueError("Could not lay out the planned photo page.")
             placements = placements_for(position, size, boxes)
-            pages.append(PagePlan("photos", photos=placements))
+            pages.append(PagePlan(
+                "photos", photos=placements,
+                moved=tuple(item.rel for item, _c, _b in placements) if unit.moved else ()))
             texts = _caption_overflows(placements, geometry.size[0], theme)
-        position += size
         pages.extend(_note_pages(texts, geometry))
     return pages
 
@@ -1511,7 +1514,7 @@ def _spreads_aligned(pages: list[PagePlan]) -> bool:
 def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: list[DayGroup],
                 favourites: dict, content: dict, style: PrintStyle,
                 theme: str, spreads="some", hints: Optional[dict] = None,
-                shared: bool = False) -> list[PagePlan]:
+                shared: bool = False, reorder: bool = False) -> list[PagePlan]:
     """Decide every page of the album (text, photo boxes, page order) up front.
     ``hints`` maps a favourite's path to its layout hint ("full" / "spread" / "plain").
     With ``shared``, a photo flagged "full" or "spread" may share its page with a few
@@ -1536,12 +1539,14 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
         quota = budget if photos_seen >= total_photos else round(
             budget * photos_seen / max(1, total_photos))
         run = _plan_photo_pages(entries, geometry, theme, len(pages) + 1, end_left,
-                                level, max(0, quota - spreads_used), hints, shared, plain)
+                                level, max(0, quota - spreads_used), hints, shared, plain,
+                                reorder, photo_days)
         # only the double pages the planner picked itself use up the budget
         spreads_used += sum(1 for page in run if page.kind == "spread" and page.half == 0
                             and not any(hints.get(it.rel) == "spread" for it, _c, _b in page.spread.photos))
         return run
 
+    photo_days = {item.rel: day.date_key for day in selected_days for item in day.items}
     real_days = [day for day in selected_days if not day.is_unknown]
     day_rank = {day.date_key: index for index, day in enumerate(real_days, 1)}
     pending: list[tuple[MediaItem, str]] = []
@@ -1589,15 +1594,29 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
         if level != "off":
             return _plan_album(geometry, profile, selected_days, favourites, content,
                                style, theme, spreads="off",
-                               hints={**hints, **{rel: "plain" for rel in plain}}, shared=shared)
+                               hints={**hints, **{rel: "plain" for rel in plain}}, shared=shared,
+                               reorder=reorder)
         if any(layout == "spread" for layout in hints.values()):
             return _plan_album(geometry, profile, selected_days, favourites, content, style, theme,
                                spreads="off",
                                hints={**{rel: layout for rel, layout in hints.items() if layout != "spread"},
-                                      **{rel: "plain" for rel in plain}}, shared=shared)
+                                      **{rel: "plain" for rel in plain}}, shared=shared,
+                               reorder=reorder)
     while len(pages) < _minimum_supported_page_count(profile, len(pages)):
         pages.append(PagePlan("lined"))
     return pages
+
+
+def _padding_note(plans: list[PagePlan], photo_count: int) -> list[str]:
+    """Suggest more photos when lined pages were added to reach the book's page count."""
+    padding = sum(1 for plan in plans if plan.kind == "lined" and not plan.filler)
+    if not padding:
+        return []
+    used = sum(1 for plan in plans if plan.kind in ("photos", "spread")
+               or (plan.kind == "story" and plan.story.photos))
+    more = math.ceil(padding * photo_count / max(1, used))
+    return [f"{padding} lined page(s) at the end make up the book's page count. "
+            f"Adding about {more} more favourite photo(s) would fill them."]
 
 
 FULL_PAGE_LOW_FILL = 0.5   # a full-page photo filling less of the page than this is reported
@@ -1605,7 +1624,7 @@ SPREAD_LOW_FILL = 0.5      # the same for a photo on a double page of its own
 
 
 def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry,
-                page_offset: int = 0) -> list[str]:
+                page_offset: int = 0, reorder: bool = False) -> list[str]:
     """What became of the photos' layout hints, for the console and EXPORT-INFO.html."""
     full = {rel for rel, layout in hints.items() if layout == "full"}
     spread = [rel for rel, layout in hints.items() if layout == "spread"]
@@ -1666,7 +1685,13 @@ def _hint_notes(hints: dict, plans: list[PagePlan], geometry: PageGeometry,
             notes.append(
                 f"{len(fillers)} blank lined page(s) were added so that a requested double page starts on a "
                 "left page (page " + ", ".join(str(number) for number in fillers[:10])
-                + (" ..." if len(fillers) > 10 else "") + ").")
+                + (" ..." if len(fillers) > 10 else "") + "). "
+                + ("Adding another favourite photo to that day may fill it." if reorder else
+                   "Turning on \"Reorder photos to avoid blank pages\" may avoid this."))
+        moved = [rel for plan in plans for rel in plan.moved]
+        if moved:
+            notes.append(f"{len(moved)} photo(s) swapped places with a double page to avoid a blank page: "
+                         + ", ".join(moved[:10]) + (" ..." if len(moved) > 10 else ""))
     plain = {rel for rel, layout in hints.items() if layout == "plain"}
     if plain:
         lonely = sorted(plan.photos[0][0].rel for plan in plans
@@ -1913,6 +1938,8 @@ def _use_saved_print_choices(args, content: dict) -> None:
         args.spreads = saved.get("spreads", "some")
     if getattr(args, "shared_highlights", None) is None:
         args.shared_highlights = saved.get("shared", True)
+    if getattr(args, "reorder_for_spreads", None) is None:
+        args.reorder_for_spreads = saved.get("reorder", True)
 
 
 def _format_geometry(profile: AlbumFormat, dpi: int):
@@ -1991,7 +2018,7 @@ def _count_pages(geometry: PageGeometry, option: AlbumFormat, level: str, job: d
     return len(_plan_album(
         geometry, replace(option, min_pages=0, page_increment=1), job["selected_days"],
         job["favourites"], job["content"], job["style"], job["theme"], level,
-        job["hints"], job["shared"]))
+        job["hints"], job["shared"], job["reorder"]))
 
 
 def _count_layout(geometry: PageGeometry, books: list, level: str, auto_fit: bool) -> dict:
@@ -2201,6 +2228,7 @@ def export_album(args) -> tuple[int, int]:
         # layout hints (photo -> "full" / "spread"); photo_entry only reports one for a
         # visible favourite, and `favourites` holds nothing else
         shared = bool(getattr(args, "shared_highlights", True))
+        reorder = bool(getattr(args, "reorder_for_spreads", True))
         hints = {rel: layout for rel, item in favourites.items()
                  if (layout := photo_entry(content, item)["layout"])}
         # A layflat book starts on a left page. The album is laid out for a right-hand
@@ -2211,10 +2239,10 @@ def export_album(args) -> tuple[int, int]:
                         if extra_pages else profile)
         def plan_with(level):
             first = _plan_album(image_geometry, plan_profile, selected_days, favourites,
-                                content, style, args.template, level, hints, shared)
+                                content, style, args.template, level, hints, shared, reorder)
             second = (first if pdf_geometry == image_geometry
                       else _plan_album(pdf_geometry, plan_profile, selected_days, favourites,
-                                       content, style, args.template, level, hints, shared))
+                                       content, style, args.template, level, hints, shared, reorder))
             return first, second
 
         def too_long(plan) -> bool:
@@ -2239,7 +2267,8 @@ def export_album(args) -> tuple[int, int]:
                       f"({len(fitted[chosen][1]) + extra_pages} pages).")
                 spreads = chosen
                 image_plan, pdf_plan = fitted[chosen]
-        hint_notes = _hint_notes(hints, pdf_plan, pdf_geometry, 1 if extra_pages else 0)
+        hint_notes = _hint_notes(hints, pdf_plan, pdf_geometry, 1 if extra_pages else 0, reorder)
+        hint_notes += _padding_note(pdf_plan, len(favourites))
         for line in hint_notes:
             print(line)
         book_pages = len(pdf_plan) + extra_pages
@@ -2274,7 +2303,8 @@ def export_album(args) -> tuple[int, int]:
 
             auto_fit = getattr(args, "auto_fit", True)
             job = {"selected_days": selected_days, "favourites": favourites, "content": content,
-                   "style": style, "theme": args.template, "hints": hints, "shared": shared}
+                   "style": style, "theme": args.template, "hints": hints, "shared": shared,
+                   "reorder": reorder}
             with _LayoutCounts(_book_candidates(profile, len(pdf_plan)), job, spreads_requested,
                                auto_fit, args.dpi) as counts:
                 if counts.workers > 1:
@@ -2544,6 +2574,11 @@ def build_parser() -> argparse.ArgumentParser:
                              "Spread when there is room; the marked photo stays the highlight "
                              "(default: the choice saved for the trip, else on). "
                              "--no-shared-highlights prints every such photo alone.")
+    parser.add_argument("--reorder-for-spreads", action=argparse.BooleanOptionalAction, default=None,
+                        help="A Spread photo must start on a left page. When that would leave a "
+                             "blank lined page, let up to two other photos from the same day swap "
+                             "places with it (default: the choice saved for the trip, else on). "
+                             "--no-reorder-for-spreads keeps the pages in time order.")
     parser.add_argument("--suggest-lines", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--find-books", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--no-auto-fit", dest="auto_fit", action="store_false",

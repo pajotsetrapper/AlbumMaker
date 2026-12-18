@@ -221,6 +221,15 @@ fold runs through it; `EXPORT-INFO.html` lists such photos, and the usual DPI ch
 covers them. A double page always starts on a left page: if the pages before it
 would put it on a right page, the planner first tries other groupings of the
 earlier photos, and only then adds one blank lined page (the export reports it).
+
+**Reorder photos to avoid blank pages** (on by default) can often avoid that page. Only
+when time order would force it, one or two unflagged photos from the same day may swap
+places with the double page: a later photo goes first, or the double page goes before
+an earlier one. Photos flagged "Full page" or "Spread" are never the ones passed, and
+`EXPORT-INFO.html` names the photos that moved. Turn it off to keep the pages in time
+order: in the editor's **Print album** panel, in the desktop app, or with
+`--no-reorder-for-spreads`. Either way, the photos *within* one page are arranged to fit
+it best, so their left-to-right order is not always the order they were taken.
 Neither hint puts a photo on a story page. A hint only counts while the photo is a
 visible favorite, never shows up on a static site, and is stored as `"layout":
 "full"`, `"layout": "spread"` or `"layout": "plain"` in the content file. The chips
