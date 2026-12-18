@@ -75,7 +75,7 @@ class _StartupTimer:
 
 _startup = _StartupTimer()
 
-from PySide6.QtCore import QEvent, QProcess, QProcessEnvironment, QTimer, Qt, QUrl
+from PySide6.QtCore import QEvent, QProcess, QProcessEnvironment, QSize, QTimer, Qt, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QDoubleValidator, QIcon, QPalette,
                            QPixmap)
 from PySide6.QtWidgets import (
@@ -1007,6 +1007,15 @@ def _zone_tooltip(zone_name: str) -> str:
     return f"{text}\nTime zone: {zone_name}" if zone_name else text
 
 
+class _TripTable(QTableWidget):
+    """The trip list asks for little height (about three rows): it still grows when the window
+    does, and the rest of the page then fits without scrolling."""
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        return QSize(hint.width(), min(hint.height(), 140))
+
+
 class TimeZoneDelegate(QStyledItemDelegate):
     """The Time zone column is plain text. The searchable list of zones is built only
     when someone edits a cell, so a long trip list costs nothing at start-up (a combo
@@ -1170,8 +1179,8 @@ class MainWindow(QMainWindow):
         root = QWidget()
         root.setObjectName("mainRoot")
         outer = QVBoxLayout(root)
-        outer.setContentsMargins(28, 22, 28, 22)
-        outer.setSpacing(14)
+        outer.setContentsMargins(28, 16, 28, 12)
+        outer.setSpacing(10)
 
         header = QFrame()
         header.setObjectName("header")
@@ -1237,13 +1246,15 @@ class MainWindow(QMainWindow):
 
         outer.addWidget(self._build_library_panel(), 1)
         outer.addWidget(self._build_workflow_panel())
-        outer.addWidget(self._build_run_panel())
+        # Step 3 (the Run / Export button), the Activity button and the Activity box are not part
+        # of the scrolling page: they stay pinned below it, in that order, so the button is
+        # visible whatever the window size or workflow.
+        run_panel = self._build_run_panel()
 
         self.activity_toggle = QPushButton("Show activity")
         self.activity_toggle.setToolTip("Show or hide progress, errors, and server activity.")
         self.activity_toggle.setCheckable(True)
         self.activity_toggle.toggled.connect(self._toggle_activity)
-        outer.addWidget(self.activity_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
         self.activity_box = QGroupBox("Activity")
         activity_layout = QVBoxLayout(self.activity_box)
         activity_layout.setContentsMargins(12, 12, 12, 12)
@@ -1262,14 +1273,29 @@ class MainWindow(QMainWindow):
         self.log_view.setMaximumHeight(150)
         activity_layout.addWidget(self.log_view)
         self.activity_box.setVisible(False)
-        outer.addWidget(self.activity_box)
         scroll = QScrollArea()
         scroll.setObjectName("mainScroll")
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(root)
         self._main_scroll = scroll
-        self.setCentralWidget(scroll)
+        central = QWidget()
+        central.setObjectName("mainRoot")      # the same background as the page, so no seam shows
+        central_layout = QVBoxLayout(central)
+        central_layout.setContentsMargins(0, 0, 0, 0)
+        central_layout.setSpacing(0)
+        central_layout.addWidget(scroll, 1)
+        run_holder = QWidget()                 # (the margins match those of the page above)
+        run_holder_layout = QVBoxLayout(run_holder)
+        run_holder_layout.setContentsMargins(28, 4, 28, 10)
+        run_holder_layout.setSpacing(10)
+        run_holder_layout.addWidget(run_panel)
+        run_holder_layout.addWidget(self.activity_toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        run_holder_layout.addWidget(self.activity_box)
+        central_layout.addWidget(run_holder, 0)
+        self._run_holder_layout = run_holder_layout
+        scroll.viewport().installEventFilter(self)   # see eventFilter: keeps the right edges aligned
+        self.setCentralWidget(central)
 
         _startup.mark("MainWindow: main page built")
         self._build_options_dialog()
@@ -1282,6 +1308,18 @@ class MainWindow(QMainWindow):
         self.index_cache.textChanged.connect(self._update_server_setup)
         self.tile_cache.textChanged.connect(self._update_server_setup)
 
+    def eventFilter(self, watched, event) -> bool:
+        # The page above is narrower by the width of its scrollbar while that is showing; give the
+        # pinned Step 3 card the same extra right margin, so the right edges of all cards line up.
+        if (event.type() == QEvent.Type.Resize and hasattr(self, "_main_scroll")
+                and watched is self._main_scroll.viewport()):
+            extra = max(0, self._main_scroll.width() - self._main_scroll.viewport().width())
+            margins = self._run_holder_layout.contentsMargins()
+            if margins.right() != 28 + extra:
+                self._run_holder_layout.setContentsMargins(
+                    margins.left(), margins.top(), 28 + extra, margins.bottom())
+        return super().eventFilter(watched, event)
+
     def _build_library_panel(self) -> QWidget:
         panel = QFrame()
         panel.setObjectName("stepCard")
@@ -1291,7 +1329,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(_label("STEP 1  ·  Choose your trip folders", "stepNumber"))
         layout.addWidget(_label("Add one or more photo folders. Automatic time zone suits most trips; "
                                 "double-click a trip's time zone to set one.", "muted"))
-        self.trip_table = QTableWidget(0, 2)
+        self.trip_table = _TripTable(0, 2)
         self.trip_table.setHorizontalHeaderLabels(["Trip folder", "Time zone"])
         self.trip_table.setToolTip(
             "Each row is one trip. Double-click its time zone in the second column to change it."
@@ -1312,7 +1350,7 @@ class MainWindow(QMainWindow):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
         self.trip_table.setColumnWidth(1, 300)
-        self.trip_table.setMinimumHeight(155)
+        self.trip_table.setMinimumHeight(120)
         self.trip_table.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
@@ -1455,7 +1493,11 @@ class MainWindow(QMainWindow):
             "its size and stays clearly bigger than the photos that share the page. With this on,\n"
             "other photos may fill the space that is left (the highlight need not be centred).\n"
             "Turn it off to print every such photo alone.")
-        layout.addWidget(self.album_shared_check)
+        self.album_checks_row = QWidget()      # both checkboxes on one row: it saves a row of height
+        album_checks_layout = QHBoxLayout(self.album_checks_row)
+        album_checks_layout.setContentsMargins(0, 0, 0, 0)
+        album_checks_layout.setSpacing(24)
+        album_checks_layout.addWidget(self.album_shared_check)
         self.album_shared_check.setVisible(False)
         self.album_shared_check.toggled.connect(self._schedule_save)
         self.album_reorder_check = QCheckBox("Reorder photos to avoid blank pages")
@@ -1464,7 +1506,10 @@ class MainWindow(QMainWindow):
             "A Spread photo must start on a left page. When that would leave a blank lined page,\n"
             "up to two other photos from the same day may swap places with it. Photos only move\n"
             "to avoid a blank page. Turn it off to keep the pages in time order.")
-        layout.addWidget(self.album_reorder_check)
+        album_checks_layout.addWidget(self.album_reorder_check)
+        album_checks_layout.addStretch(1)
+        layout.addWidget(self.album_checks_row)
+        self.album_checks_row.setVisible(False)
         self.album_reorder_check.setVisible(False)
         self.album_reorder_check.toggled.connect(self._schedule_save)
         self.album_spreads_row.setVisible(False)
@@ -1490,36 +1535,27 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.site_map_note)
         self.site_map_note.setVisible(False)
 
-        self.album_note = _label(
-            "Select exactly one trip row above. The export includes the visible favourites. "
-            "Print design chooses its look; by default it follows the Site template setting.",
-            "muted",
-        )
-        self.album_note.setWordWrap(True)
-        layout.addWidget(self.album_note)
-        self.album_note.setVisible(False)
-
         self.live_radio.toggled.connect(self._update_workflow)
         self.site_radio.toggled.connect(self._update_workflow)
         self.album_radio.toggled.connect(self._update_workflow)
+        for radio in (self.live_radio, self.site_radio, self.album_radio):
+            radio.toggled.connect(lambda checked: checked and QTimer.singleShot(0, self._fit_height_to_content))
         return panel
 
     def _build_run_panel(self) -> QWidget:
         panel = QFrame()
         panel.setObjectName("stepCard")
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
-        layout.addWidget(_label("STEP 3  ·  Run", "stepNumber"))
-        row = QHBoxLayout()
+        layout = QHBoxLayout(panel)
+        layout.setContentsMargins(18, 10, 18, 10)
+        layout.setSpacing(14)
+        layout.addWidget(_label("STEP 3  ·  Run", "stepNumber"), 0, Qt.AlignmentFlag.AlignVCenter)
         self.run_button = QPushButton("Start live server")
         self.run_button.setObjectName("primary")
         self.run_button.setMinimumHeight(42)
-        row.addWidget(self.run_button)
-        row.addStretch(1)
+        layout.addWidget(self.run_button)
         self.workflow_status = _label("Add a trip folder to get started.", "muted")
-        row.addWidget(self.workflow_status, 1)
-        layout.addLayout(row)
+        self.workflow_status.setWordWrap(True)   # a long status wraps; it never widens the window
+        layout.addWidget(self.workflow_status, 1, Qt.AlignmentFlag.AlignVCenter)
         return panel
 
     def _build_options_dialog(self) -> None:
@@ -2103,8 +2139,6 @@ class MainWindow(QMainWindow):
             return
         self.resize(self.width(), self.height() + missing)
         self._fit_to_screen()
-        if self.activity_box.isVisible():
-            self._main_scroll.ensureWidgetVisible(self.activity_box, 0, 0)
 
     def _apply_theme(self, *_args) -> None:
         if not hasattr(self, "theme_combo"):
@@ -2140,12 +2174,12 @@ class MainWindow(QMainWindow):
         self.output_row.setVisible(wants_output)
         self.output_label.setText("Save album to" if is_album else "Save site to")
         self.site_map_note.setVisible(is_site)
-        self.album_note.setVisible(is_album)
         running = bool(
             self._process and self._process.state() != QProcess.ProcessState.NotRunning
         )
         self.album_format_row.setVisible(is_album)
         self.album_spreads_row.setVisible(is_album)
+        self.album_checks_row.setVisible(is_album)
         self.album_shared_check.setVisible(is_album)
         self.album_reorder_check.setVisible(is_album)
         album_settings_enabled = is_album and not running
@@ -2577,7 +2611,6 @@ class MainWindow(QMainWindow):
         if self._process and self._process.state() != QProcess.ProcessState.NotRunning:
             QMessageBox.warning(self, "A task is already running", "Stop the current task before starting another.")
             return
-        self.activity_toggle.setChecked(True)
         process = QProcess(self)
         # No console-window tweak is needed here: Qt already starts the child
         # without a console window when this GUI program has none.
