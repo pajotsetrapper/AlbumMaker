@@ -218,6 +218,9 @@ def print_album_command(python: str, trip_dir: Path, output_dir: str, settings: 
         "--shared-highlights" if shared_highlights else "--no-shared-highlights",
         "--reorder-for-spreads" if reorder_for_spreads else "--no-reorder-for-spreads",
     ]
+    index_cache = str(settings.get("advanced", {}).get("index_cache", "") or "").strip()
+    if index_cache:       # the live server's folder: the export reads each photo's metadata only once
+        args.extend(("--index-cache", str(expand_user(index_cache))))
     if find_books:
         args.append("--find-books")     # the user agreed to the long search for another book
     options = dict(build)

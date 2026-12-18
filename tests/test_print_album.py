@@ -816,6 +816,72 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             current, 182, lambda *_a: [PagePlan("lined")] * 999, "some", False, 300, seconds=-1)
         self.assertEqual((found, checked, timed_out), ([], 0, True))
 
+    def test_a_second_export_takes_metadata_and_places_from_the_cache(self):
+        import contextlib, io
+        root = self.make_tmp()
+        photos = root / "trip"
+        make_jpeg(photos / "first.jpg", "2024:05:01 09:00:00", (50.0, 4.0), size=(240, 320))
+        make_jpeg(photos / "second.jpg", "2024:05:02 09:00:00", (51.0, 5.0), size=(320, 240))
+        write_json(photos / "trip_content.json", {"photos": {
+            "first.jpg": {"favorite": True}, "second.jpg": {"favorite": True}}})
+        cache = root / "cache"
+        logs, pages = [], []
+        for number in (1, 2):
+            args = build_parser().parse_args([
+                "-i", str(photos), "-o", str(root / f"print{number}"), "--no-date-check",
+                "--no-gpx", "--dpi", "150", "--index-cache", str(cache)])
+            out = io.StringIO()
+            with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class, \
+                    contextlib.redirect_stdout(out):
+                renderer_class.return_value.__enter__.return_value.render.side_effect = (
+                    lambda width, height, *_args: Image.new("RGB", (width, height), (39, 90, 120)))
+                pages.append(export_album(args))
+            logs.append(out.getvalue())
+        self.assertIn("indexed image", logs[0])
+        self.assertNotIn("indexed image", logs[1])
+        self.assertIn("2 file(s) taken from the index cache.", logs[1])
+        self.assertEqual(pages[0], pages[1])
+        self.assertEqual(sorted(path.name for path in cache.iterdir()), ["trip.json", "trip.places.json"])
+        make_jpeg(photos / "first.jpg", "2024:05:03 09:00:00", (50.0, 4.0), size=(240, 320))   # edited
+        out = io.StringIO()
+        with patch("albummaker.print_album.VersaTilesRenderer") as renderer_class, \
+                contextlib.redirect_stdout(out):
+            renderer_class.return_value.__enter__.return_value.render.side_effect = (
+                lambda width, height, *_args: Image.new("RGB", (width, height), (39, 90, 120)))
+            export_album(build_parser().parse_args([
+                "-i", str(photos), "-o", str(root / "print3"), "--no-date-check", "--no-gpx",
+                "--dpi", "150", "--index-cache", str(cache)]))
+        self.assertIn("1 file(s) taken from the index cache.", out.getvalue())   # only the edited one is read
+
+    def test_an_unusable_cache_folder_does_not_stop_the_export(self):
+        import contextlib, io
+        root = self.make_tmp()
+        photos = root / "trip"
+        make_jpeg(photos / "first.jpg", "2024:05:01 09:00:00", size=(240, 320))
+        write_json(photos / "trip_content.json", {"photos": {"first.jpg": {"favorite": True}}})
+        blocker = root / "cache"
+        blocker.write_text("not a folder", encoding="utf-8")
+        args = build_parser().parse_args([
+            "-i", str(photos), "-o", str(root / "print"), "--no-date-check", "--no-gpx",
+            "--no-places", "--dpi", "150", "--index-cache", str(blocker)])
+        err = io.StringIO()
+        with patch("albummaker.print_album.VersaTilesRenderer"), contextlib.redirect_stderr(err):
+            self.assertEqual(export_album(args)[0], 1)
+        self.assertIn("can't use --index-cache", err.getvalue())
+
+    def test_a_photo_without_stored_size_is_opened_once_for_the_planner(self):
+        from types import SimpleNamespace
+        import albummaker.print_album as print_album
+        from albummaker.print_album import _measured_aspect_ratio, _photo_aspect_ratio
+        _measured_aspect_ratio.cache_clear()
+        path = make_jpeg(self.make_tmp() / "wide.jpg", "2024:05:01 09:00:00", size=(300, 200))
+        item = SimpleNamespace(path=path, width=None, height=None)
+        with patch("albummaker.print_album.open_upright", wraps=print_album.open_upright) as opened:
+            ratios = [_photo_aspect_ratio(item) for _ in range(5)]
+            self.assertAlmostEqual(ratios[0], 1.5, places=1)
+            self.assertEqual(ratios, [ratios[0]] * 5)
+        self.assertEqual(opened.call_count, 1)
+
     def test_finished_pages_are_counted_in_order_for_the_desktop_app(self):
         import contextlib, io, threading
         from albummaker.print_album import _PageCounter

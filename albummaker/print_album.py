@@ -60,6 +60,8 @@ from .print_formats import (
 from .render import trip_cover_item
 from .routeinfo import format_route_info, sum_route_info
 from .scan import apply_date_check, group_by_day
+from .metadata import MetadataCache
+from .places import PlaceCache
 from .server import build_index
 from .site_templates import template_arg, template_names
 from .util import setup_console_output
@@ -422,14 +424,22 @@ def _draw_map(canvas: Image.Image, box: tuple, days: list[DayGroup], style: Prin
                   fill=style.ink)
 
 
-def _photo_aspect_ratio(item: MediaItem) -> float:
-    if item.width and item.height:
-        return item.width / item.height
-    image, _ = open_upright(item.path, draft_to=1)
+@lru_cache(maxsize=None)
+def _measured_aspect_ratio(path: str, size: int, mtime_ns: int) -> float:
+    """Open a photo to measure it, once per file version (size and time are in the key,
+    so a long-running process notices an edited file)."""
+    image, _ = open_upright(Path(path), draft_to=1)
     try:
         return image.width / image.height
     finally:
         image.close()
+
+
+def _photo_aspect_ratio(item: MediaItem) -> float:
+    if item.width and item.height:
+        return item.width / item.height
+    stat = item.path.stat()     # the planner asks many times: open the photo only once
+    return _measured_aspect_ratio(str(item.path), stat.st_size, stat.st_mtime_ns)
 
 
 def _page_margin(width: int) -> int:
@@ -1950,6 +1960,25 @@ def _render_album_pages(image_plan, pdf_plan, image_geometry, pdf_geometry, page
     return pdf_pages, temporary_pdf_images
 
 
+def _album_cache_file(args, input_dir: Path) -> Optional[Path]:
+    """The trip's metadata cache file inside the --index-cache folder, or None. It is named
+    like the live server's file for the trip, so the two share it when the names match.
+    Trouble with the folder never stops an export: it just runs without the cache."""
+    folder = getattr(args, "index_cache", None)
+    if not folder:
+        return None
+    from .library import slugify
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"! can't use --index-cache {folder}: {exc}", file=sys.stderr)
+        return None
+    if not folder.is_dir():
+        print(f"! can't use --index-cache {folder}: it is not a folder", file=sys.stderr)
+        return None
+    return folder / f"{slugify(input_dir.name)}.json"
+
+
 def _use_saved_print_choices(args, content: dict) -> None:
     """Fill in what the command line left open from the choices saved with the trip (the
     editor's "Print album" panel), then from the defaults. What was typed always wins."""
@@ -2209,8 +2238,11 @@ def export_album(args) -> tuple[int, int]:
         first_new_folder = first_new_folder.parent
     output_dir.mkdir(parents=True, exist_ok=True)
     try:
+        cache_file = _album_cache_file(args, input_dir)
         items = build_index(input_dir, args.tz_offset, dedupe=not args.no_dedupe,
-                            live_photos=not args.no_live_photos, timezone_name=args.timezone)
+                            live_photos=not args.no_live_photos, timezone_name=args.timezone,
+                            cache=MetadataCache(cache_file, args.tz_offset, args.timezone)
+                            if cache_file else None)
         if not items:
             raise ValueError("No supported photos or videos found.")
         localize_items(items, args)
@@ -2219,7 +2251,9 @@ def export_album(args) -> tuple[int, int]:
             apply_date_check(items, date_range)
         located = locate_items(items, args)
         days = group_by_day(items)
-        describe_days(days, items, located, args)
+        place_cache = (PlaceCache(cache_file.with_name(f"{cache_file.stem}.places.json"))
+                       if cache_file and not args.no_places else None)
+        describe_days(days, items, located, args, place_cache=place_cache)
 
         favourites = {
             item.rel: item for item in items
@@ -2615,6 +2649,11 @@ def build_parser() -> argparse.ArgumentParser:
                              "blank lined page, let up to two other photos from the same day swap "
                              "places with it (default: the choice saved for the trip, else on). "
                              "--no-reorder-for-spreads keeps the pages in time order.")
+    parser.add_argument("--index-cache", type=Path, metavar="FOLDER", default=None,
+                        help="A folder where the photos' metadata and place names are remembered "
+                             "between exports, so the next export does not read every photo again. "
+                             "The live server uses the same folder (and the same file for a trip "
+                             "with the same name). Photos that changed are read again.")
     parser.add_argument("--suggest-lines", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--find-books", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--no-auto-fit", dest="auto_fit", action="store_false",

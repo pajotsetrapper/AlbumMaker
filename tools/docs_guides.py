@@ -814,6 +814,7 @@ GUIDES = [
 <tr><td><code>--route-info distance,ascent,descent</code></td><td>site, live, album</td><td>Show the distance covered, the metres climbed and/or the metres descended on each day's map (or <code>all</code>). Off by default. Climbing and descent need elevations in the GPX track.</td></tr>
 <tr><td><code>--shared-highlights</code> / <code>--no-shared-highlights</code></td><td>album</td><td>Let other photos share the page of a Full page or Spread photo when there is room (default: the trip's saved choice, else on), or print such photos alone</td></tr>
 <tr><td><code>--reorder-for-spreads</code> / <code>--no-reorder-for-spreads</code></td><td>album</td><td>Let up to two photos from the same day swap places with a Spread photo to avoid a blank page (default: the trip's saved choice, else on), or keep the pages in time order</td></tr>
+<tr><td><code>--index-cache FOLDER</code></td><td>album</td><td>Remember the photos' metadata and place names in this folder (the live server's folder), so the next export does not read every photo again</td></tr>
 <tr><td><code>--spreads LEVEL</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> or <code>many</code> panoramas across two pages</td></tr>
 <tr><td><code>--no-auto-fit</code></td><td>album</td><td>Do not reduce panorama double pages to fit the book's page limit; fail instead</td></tr>
 <tr><td><code>--cover-only</code></td><td>album</td><td>Redo just the cover files</td></tr>
@@ -864,6 +865,7 @@ GUIDES = [
 <tr><td><code>--route-info distance,ascent,descent</code></td><td>site, live, album</td><td>Toon de afgelegde afstand, de gestegen meters en/of de gedaalde meters op de kaart van elke dag (of <code>all</code>). Standaard uit. Stijgen en dalen hebben hoogtegegevens in de GPX-track nodig.</td></tr>
 <tr><td><code>--shared-highlights</code> / <code>--no-shared-highlights</code></td><td>album</td><td>Laat andere foto's de pagina van een Full page- of Spread-foto delen als er ruimte is (standaard: de bewaarde keuze van de reis, anders aan), of druk zulke foto's alleen af</td></tr>
 <tr><td><code>--reorder-for-spreads</code> / <code>--no-reorder-for-spreads</code></td><td>album</td><td>Laat tot twee foto's van dezelfde dag van plaats wisselen met een Spread-foto om een lege pagina te vermijden (standaard: de bewaarde keuze van de reis, anders aan), of houd de pagina's in tijdsvolgorde</td></tr>
+<tr><td><code>--index-cache FOLDER</code></td><td>album</td><td>Onthoud de metadata en plaatsnamen van de foto's in deze map (de map van de liveserver), zodat de volgende export niet elke foto opnieuw leest</td></tr>
 <tr><td><code>--spreads NIVEAU</code></td><td>album</td><td><code>off</code>, <code>few</code>, <code>some</code> of <code>many</code> panorama's over twee pagina's</td></tr>
 <tr><td><code>--no-auto-fit</code></td><td>album</td><td>Beperk panorama's over twee pagina's niet om binnen het maximum van het boek te blijven; faal in plaats daarvan</td></tr>
 <tr><td><code>--cover-only</code></td><td>album</td><td>Maak enkel de omslagbestanden opnieuw</td></tr>

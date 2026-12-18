@@ -989,6 +989,11 @@ class MainWindowTests(unittest.TestCase):
         settings = default_settings()
         command = print_album_command("python", Path("trip"), "out", settings)
         self.assertIn("--shared-highlights", command)
+        cache = command[command.index("--index-cache") + 1]     # the live server's metadata folder
+        self.assertEqual(Path(cache), Path(settings["advanced"]["index_cache"]))
+        settings["advanced"]["index_cache"] = ""
+        self.assertNotIn("--index-cache", print_album_command("python", Path("trip"), "out", settings))
+        settings["advanced"]["index_cache"] = cache
         command = print_album_command("python", Path("trip"), "out", settings, shared_highlights=False)
         self.assertIn("--no-shared-highlights", command)
         self.assertNotIn("--shared-highlights", command)

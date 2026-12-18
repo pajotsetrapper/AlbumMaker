@@ -606,7 +606,7 @@ With `--library`, one template applies to the whole library.
 ### 4. Offline Assets & Caching
 * Run `python album_server.py --fetch-offline-assets` once (needs internet) to download the Leaflet map library and the fonts into AlbumMaker's settings folder. Static sites bundle them when they are present. The desktop app already includes them. The live server downloads them by itself on start if they are missing (from source).
 * Map tiles are separate and come from the map provider. With the live server, `--tile-cache DIR` keeps the tiles you view, so those map areas work offline later; `--tile-url` and `--tile-attribution` use another provider.
-* `--index-cache PATH` keeps the metadata read from your files (dates, GPS, dimensions, camera, video details) so an unchanged file is not read again on the next start.
+* `--index-cache PATH` keeps the metadata read from your files (dates, GPS, dimensions, camera, video details) so an unchanged file is not read again on the next start. The print album command takes the same option, but with a folder (the one the live server uses, for example the app's metadata cache folder): `--index-cache FOLDER`. The desktop app passes it, so exporting again, for example after clicking **Use …** on a book that fits, does not read every photo again. The place names are kept in the same folder.
 
 ### 5. GPS Tracks & Place Names
 * Drop `.gpx` files into the photos folder (or give `--gpx FILE-OR-FOLDER`, repeatable) to place photos that have no location and to draw your route on the maps. `--no-gpx` ignores tracks. `--timezone` and `--tz-offset` matter here and for video times (see [Time zones](#time-zones-do-you-need-to-set-one)).
