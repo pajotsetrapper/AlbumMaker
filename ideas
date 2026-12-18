@@ -1,6 +1,3 @@
-# To improve
-- For layflat albums, ensure there is no visible gap or blank line between the two pages at the center fold
-
 # Best value first
 1. Implement advanced image analysis to detect people and other important subjects, ensuring they are not split across the center fold when photos are placed across a two-page spread.
 
