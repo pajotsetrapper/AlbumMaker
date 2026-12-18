@@ -605,6 +605,49 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         # bleed stays paper-coloured on both pages
         self.assertEqual(left.getpixel((2, 2)), ImageColor.getrgb(style.paper))
 
+    def test_the_bleed_at_the_fold_continues_the_artwork_of_the_other_page(self):
+        from albummaker.print_album import (
+            PageGeometry, PagePlan, SpreadPlan, _render_page,
+        )
+        root = self.make_tmp()
+        path = root / "pano.jpg"
+        self._gradient_photo(path, (900, 300))
+        geometry = PageGeometry(size=(500, 360), text_inset=60, photo_inset=30, gap=6,
+                                bleed=10, gutter=10)
+        trim_w, _trim_h = geometry.trim_size
+        bleed = geometry.bleed
+        item = SimpleNamespace(width=900, height=300, path=path)
+        margin = geometry.photo_margin
+        box = (trim_w - 360, 40, trim_w + 360, 280)  # crosses the fold (x = trim_w)
+        spread = SpreadPlan([(item, "", (box[0] - margin, box[1] - margin,
+                                         box[2] - margin, box[3] - margin))])
+        style = STYLES["journal"]
+        paper = ImageColor.getrgb(style.paper)
+        cache = {}
+        with patch("albummaker.print_album.open_upright",
+                   side_effect=lambda *a, **k: (Image.open(path).convert("RGB"), None)):
+            left = _render_page(PagePlan("spread", spread=spread, half=0), geometry, style,
+                                "journal", None, 150, "", "", [], 2, cache)
+            right = _render_page(PagePlan("spread", spread=spread, half=1), geometry, style,
+                                 "journal", None, 150, "", "", [], 3, cache)
+        self.assertEqual(left.size, geometry.size)
+        self.assertEqual(right.size, geometry.size)
+        y = 20 + bleed + 100
+        for i in range(bleed):
+            # left page's inner bleed = the right page's first columns, and vice versa
+            inner_left = left.getpixel((bleed + trim_w + i, y))
+            inner_right = right.getpixel((i, y))
+            self.assertNotEqual(inner_left, paper)
+            self.assertNotEqual(inner_right, paper)
+            for a, b in zip(inner_left, right.getpixel((bleed + i, y))):
+                self.assertLess(abs(a - b), 6)
+            for a, b in zip(inner_right, left.getpixel((trim_w + i, y))):
+                self.assertLess(abs(a - b), 6)
+        # the outer, top and bottom bleed stay paper
+        self.assertEqual(left.getpixel((2, y)), paper)
+        self.assertEqual(right.getpixel((geometry.size[0] - 3, y)), paper)
+        self.assertEqual(left.getpixel((bleed + 50, 2)), paper)
+
     def test_spread_level_accepts_the_levels_and_older_true_false(self):
         from albummaker.print_album import _spread_level
         self.assertEqual([_spread_level(v) for v in ("off", "few", "some", "many")],

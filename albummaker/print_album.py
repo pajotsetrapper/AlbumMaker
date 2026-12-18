@@ -1752,22 +1752,30 @@ def _render_spread_page(plan: PagePlan, geometry: PageGeometry, style: PrintStyl
                         theme: str, page: Image.Image,
                         spread_cache: Optional[dict]) -> Image.Image:
     """Draw one half of a double page. The spread is drawn once on the two
-    trimmed pages joined, then cut at the fold, so photos continue seamlessly."""
+    trimmed pages joined, then cut at the fold, so photos continue seamlessly.
+
+    The joined canvas also carries one bleed of margin on every side. Each page is cut
+    from it with its bleed, so at the fold the bleed holds the other page's artwork
+    (a photo that crosses the fold continues into it) and no paper-coloured strip is
+    left between the two pages, wherever the print service trims or joins them."""
     cache = spread_cache if spread_cache is not None else {}
     key = id(plan.spread)
-    trim_w, trim_h = geometry.trim_size
+    trim_w, _trim_h = geometry.trim_size
+    bleed = geometry.bleed
     joined = cache.get(key)
     if joined is None:
-        margin = geometry.photo_margin
-        joined = Image.new("RGB", (trim_w * 2, trim_h), style.paper)
-        placements = [(item, caption, (box[0] + margin, box[1] + margin,
-                                       box[2] + margin, box[3] + margin))
+        # canvas coordinates are spread-trim coordinates shifted by the bleed
+        offset = geometry.photo_margin + bleed
+        joined = Image.new("RGB", (trim_w * 2 + bleed * 2, geometry.size[1]), style.paper)
+        placements = [(item, caption, (box[0] + offset, box[1] + offset,
+                                       box[2] + offset, box[3] + offset))
                       for item, caption, box in plan.spread.photos]
         _draw_photo_boxes(joined, placements, style, theme,
-                          fold=(trim_w, geometry.gutter), scale_width=geometry.size[0])
+                          fold=(trim_w + bleed, geometry.gutter), scale_width=geometry.size[0])
         cache[key] = joined
     left = plan.half * trim_w
-    page.paste(joined.crop((left, 0, left + trim_w, trim_h)), (geometry.bleed, geometry.bleed))
+    with joined.crop((left, 0, left + geometry.size[0], geometry.size[1])) as half:
+        page.paste(half, (0, 0))
     if plan.half == 1:
         joined.close()
         cache.pop(key, None)
