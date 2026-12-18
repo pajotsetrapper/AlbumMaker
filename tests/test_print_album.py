@@ -816,6 +816,18 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
             current, 182, lambda *_a: [PagePlan("lined")] * 999, "some", False, 300, seconds=-1)
         self.assertEqual((found, checked, timed_out), ([], 0, True))
 
+    def test_finished_pages_are_counted_in_order_for_the_desktop_app(self):
+        import contextlib, io, threading
+        from albummaker.print_album import _PageCounter
+        counter, out = _PageCounter(40), io.StringIO()
+        with contextlib.redirect_stdout(out):
+            threads = [threading.Thread(target=lambda: [counter() for _ in range(10)]) for _ in range(4)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(out.getvalue().splitlines(), [f"@page {n}|40" for n in range(1, 41)])
+
     def test_an_album_that_is_too_long_is_planned_again_with_fewer_double_pages(self):
         from albummaker.print_album import PagePlan
         root = self.make_tmp()

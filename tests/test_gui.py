@@ -1511,6 +1511,30 @@ class MainWindowTests(unittest.TestCase):
 
 
 class RunProgressTests(unittest.TestCase):
+    def test_the_print_album_shows_its_phases_and_counts_pages(self):
+        from albummaker.print_formats import PAGE_LINE, PHASE_LINE
+        progress = RunProgress("print album")
+        self.assertIsNone(progress.fraction)          # busy until the export says where it is
+        seen = []
+        for line in (f"{PHASE_LINE}reading", f"{PHASE_LINE}planning", f"{PHASE_LINE}drawing|40",
+                     f"{PAGE_LINE}1|40", f"{PAGE_LINE}20|40", f"{PAGE_LINE}40|40",
+                     f"{PHASE_LINE}covers", f"{PHASE_LINE}pdf", f"{PHASE_LINE}wrap"):
+            self.assertTrue(progress.feed(line))
+            seen.append((progress.detail, progress.fraction))
+        self.assertEqual(seen[3][0], "Drawing page 1 of 40")
+        self.assertEqual(seen[4][0], "Drawing page 20 of 40")
+        self.assertAlmostEqual(seen[4][1], 0.45)       # half way through the drawing share
+        fractions = [fraction for _text, fraction in seen]
+        self.assertEqual(fractions, sorted(fractions))   # the bar never goes back
+        self.assertFalse(progress.feed(f"{PHASE_LINE}wrap"))     # nothing new to show
+
+    def test_drawing_both_image_and_pdf_pages_counts_up_to_the_combined_total(self):
+        from albummaker.print_formats import PAGE_LINE, PHASE_LINE
+        progress = RunProgress("print album")
+        progress.feed(f"{PHASE_LINE}drawing|20")
+        progress.feed(f"{PAGE_LINE}20|20")
+        self.assertLessEqual(progress.fraction, 0.80)
+
     """The progress pop-up reads the task's output lines and says what is going on."""
 
     def test_a_server_starting_says_so_before_any_line_arrives(self):

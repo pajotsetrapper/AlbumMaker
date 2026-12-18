@@ -410,6 +410,10 @@ BOOK_LINE = "@book "
 SEARCH_LINE = "@search"
 # --suggest-lines, while searching: which book is being checked: number|total|name
 CHECK_LINE = "@check "
+# --suggest-lines, while exporting: the phase that starts now (reading, planning, drawing|total_pages,
+# covers, pdf, wrap) and, while drawing, how many pages are finished: done|total
+PHASE_LINE = "@phase "
+PAGE_LINE = "@page "
 # --suggest-lines, when the search time is up: checked|total|found. The answer comes on stdin:
 # "y" searches another round, anything else stops.
 MORE_LINE = "@more "

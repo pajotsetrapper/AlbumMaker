@@ -49,6 +49,8 @@ from .print_formats import (
     BOOK_LINE,
     CHECK_LINE,
     MORE_LINE,
+    PAGE_LINE,
+    PHASE_LINE,
     SEARCH_LINE,
     COVER_LABELS,
     formats_for_provider,
@@ -1859,7 +1861,7 @@ class _OneMapAtATime:
 
 
 def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, subtitle,
-                       selected_days, path_for, page_seconds=None) -> list[Path]:
+                       selected_days, path_for, page_seconds=None, on_page=None) -> list[Path]:
     """Draw and save every page, in parallel. The pages that may need the map renderer
     (title, story, notes) have threads of their own, so that waiting for a map never
     holds up the photo pages. Both halves of a double page are one job, so they share
@@ -1876,6 +1878,8 @@ def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, 
             page.close()
             if page_seconds is not None:
                 page_seconds[number] = time.perf_counter() - started
+            if on_page is not None:
+                on_page()
 
     photo_jobs, other_jobs = [], []
     spreads: dict[int, list[int]] = {}
@@ -1905,22 +1909,43 @@ def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, 
     return paths
 
 
+class _PageCounter:
+    """Tells the desktop app how many pages are finished. Pages are drawn in parallel and
+    finish in any order, so it counts them rather than naming them."""
+
+    def __init__(self, total: int):
+        self.total, self.done = total, 0
+        self._lock = threading.Lock()
+
+    def __call__(self) -> None:
+        with self._lock:           # printing inside the lock keeps the numbers in order
+            self.done += 1
+            print(f"{PAGE_LINE}{self.done}|{self.total}", flush=True)
+
+
 def _render_album_pages(image_plan, pdf_plan, image_geometry, pdf_geometry, pages_dir,
                         pdf_points, style, theme, dpi, title, subtitle, selected_days,
-                        page_seconds=None):
+                        page_seconds=None, report: bool = False):
     """Draw every planned page once. Returns the PDF page images and any
     temporary files to delete afterwards."""
     temporary_pdf_images: list[Path] = []
+    on_page = None
+    if report:    # the PDF pages are drawn again when they differ from the image pages
+        total = len(image_plan) + (0 if pdf_plan is image_plan else len(pdf_plan))
+        print(f"{PHASE_LINE}drawing|{total}", flush=True)
+        on_page = _PageCounter(total)
     with VersaTilesRenderer() as map_renderer:
         image_pages = _render_page_files(
             image_plan, image_geometry, style, theme, map_renderer, dpi, title, subtitle,
-            selected_days, lambda number: pages_dir / f"page-{number:03d}.jpg", page_seconds)
+            selected_days, lambda number: pages_dir / f"page-{number:03d}.jpg", page_seconds,
+            on_page)
         if pdf_plan is image_plan:
             pdf_pages = [(path, pdf_points) for path in image_pages]
         else:
             temporary_pdf_images = _render_page_files(
                 pdf_plan, pdf_geometry, style, theme, map_renderer, dpi, title, subtitle,
-                selected_days, lambda number: pages_dir / f".pdf-page-{number:03d}.jpg")
+                selected_days, lambda number: pages_dir / f".pdf-page-{number:03d}.jpg",
+                on_page=on_page)
             pdf_pages = [(path, pdf_points) for path in temporary_pdf_images]
     return pdf_pages, temporary_pdf_images
 
@@ -2150,12 +2175,18 @@ def export_album(args) -> tuple[int, int]:
     timings: list[tuple[str, float]] = []
     page_seconds: dict[int, float] = {}
 
+    def phase(name: str) -> None:
+        """Tell the desktop app which part of the export starts now (it shows the progress)."""
+        if getattr(args, "suggest_lines", False):
+            print(f"{PHASE_LINE}{name}", flush=True)
+
     def lap(name: str) -> None:
         nonlocal lap_started
         now = time.perf_counter()
         timings.append((name, now - lap_started))
         lap_started = now
 
+    phase("reading")
     input_dir = args.input.resolve()
     output_dir = args.output.resolve()
     cover_only = bool(getattr(args, "cover_only", False))
@@ -2212,6 +2243,7 @@ def export_album(args) -> tuple[int, int]:
         if _has_map_data(selected_days):
             VersaTilesRenderer.preflight()   # before any slow work: no Node.js or no internet
         lap("Reading photos and locations")
+        phase("planning")
         style = STYLES[args.template]
         pages_dir = output_dir / "pages"
         covers_dir = output_dir / "covers"
@@ -2331,8 +2363,10 @@ def export_album(args) -> tuple[int, int]:
         else:
             pdf_pages, temporary_pdf_images = _render_album_pages(
                 image_plan, pdf_plan, image_geometry, pdf_geometry, pages_dir, pdf_points,
-                style, args.template, args.dpi, title, subtitle, selected_days, page_seconds)
+                style, args.template, args.dpi, title, subtitle, selected_days, page_seconds,
+                report=bool(getattr(args, "suggest_lines", False)))
             lap("Drawing the pages")
+        phase("covers")
         if extra_pages and not cover_only:
             blank_path = pages_dir / ".pdf-blank.jpg"
             blank = Image.new("RGB", pdf_size, style.paper)
@@ -2379,6 +2413,7 @@ def export_album(args) -> tuple[int, int]:
         interior_pdf = output_dir / f"{service_prefix}-interior.pdf"
         bleed_pt = max(profile.interior_bleed_mm) * 72 / 25.4
         if not cover_only and profile.pdf_output:
+            phase("pdf")
             _write_image_pdf(interior_pdf, interior_pdf_pages, title, bleed_pt)
             lap("Interior PDF")
         spine_text_mm = None
@@ -2390,6 +2425,7 @@ def export_album(args) -> tuple[int, int]:
                 else cewe_spine_width_mm(profile, len(pdf_plan))
             )
             spine_text_mm = spine_mm
+            phase("wrap")
             with VersaTilesRenderer() as wrap_renderer:
                 spine_text = _draw_cover_wrap(
                     output_dir / f"{args.provider}-cover.pdf", profile, spine_mm,

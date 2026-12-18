@@ -133,7 +133,7 @@ from .settings import (LoadedSettings, expand_user, SettingsError, default_setti
 from ..routeinfo import parse_route_info
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES
 from ..content import CONTENT_FILENAME, ContentFileError, parse_content_file, print_choices
-from ..print_formats import (BOOK_LINE, CHECK_LINE, MORE_LINE, SEARCH_LINE, DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
+from ..print_formats import (BOOK_LINE, CHECK_LINE, MORE_LINE, PAGE_LINE, PHASE_LINE, SEARCH_LINE, DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
                              provider_makes_pdf)
 from ..timezones import (known_timezones, remember_recent_zone, timezone_dropdown_groups,
                          timezone_label)
@@ -2777,6 +2777,11 @@ class MainWindow(QMainWindow):
                     parts = message[len(BOOK_LINE):].split("|")
                     if len(parts) == 4:
                         self._suggested_books.append(tuple(parts))
+                    continue
+                if message.startswith((PHASE_LINE, PAGE_LINE)):     # progress: the pop-up, not the log
+                    if self._progress is not None and self._progress.feed(message) \
+                            and self._preparing is not None:
+                        self._preparing.update_progress(self._progress)
                     continue
                 if message.startswith(SEARCH_LINE):     # the album does not fit: ask before searching
                     self._search_offered = True

@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from typing import Optional
 
+from ..print_formats import PAGE_LINE, PHASE_LINE
+
 # the heading of the progress pop-up, by the kind of task the window starts
 HEADINGS = {
     "server": "Preparing your trips\u2026",
@@ -39,6 +41,17 @@ HINTS = {
     "offline assets": ("AlbumMaker downloads the map and font files once, so the server does "
                        "not need the internet for them afterwards. The server starts by itself "
                        "when this is done."),
+}
+
+# The print album's phases: the text to show and the part of the bar each one covers. The
+# weights are estimates, most of the time goes into drawing the pages.
+ALBUM_PHASES = {
+    "reading": ("Reading your photos and locations\u2026", 0.00, 0.05),
+    "planning": ("Planning the pages\u2026", 0.05, 0.10),
+    "drawing": ("Drawing the pages\u2026", 0.10, 0.80),
+    "covers": ("Making the front and back covers\u2026", 0.80, 0.85),
+    "pdf": ("Putting the pages together\u2026", 0.85, 0.97),
+    "wrap": ("Making the wrap-around cover\u2026", 0.97, 1.00),
 }
 
 _TRIP = re.compile(r"^=== Trip (\d+) of (\d+): (.+?)\s+->\s+")
@@ -74,6 +87,32 @@ class RunProgress:
         self._trip_name = ""
         self._files = 0                 # how many files the builder has to process
         self._done = 0
+        self._phase = ""                # the print album's current phase
+        self._pages = 0                 # pages drawn so far, and in all
+        self._pages_total = 0
+
+    def _album_line(self, line: str) -> None:
+        """Read a progress line of the print album command."""
+        if line.startswith(PHASE_LINE):
+            name, _, total = line[len(PHASE_LINE):].partition("|")
+            if name in ALBUM_PHASES:
+                self._phase = name
+                if name == "drawing":
+                    self._pages = 0
+                    self._pages_total = int(total) if total.isdigit() else 0
+        elif line.startswith(PAGE_LINE):
+            done, _, total = line[len(PAGE_LINE):].partition("|")
+            if done.isdigit() and total.isdigit():
+                self._phase = "drawing"
+                self._pages, self._pages_total = int(done), int(total)
+        text, start, end = ALBUM_PHASES[self._phase]
+        inner = 0.0
+        if self._phase == "drawing" and self._pages_total:
+            inner = min(1.0, self._pages / self._pages_total)
+            if self._pages:
+                text = f"Drawing page {self._pages} of {self._pages_total}"
+        self.detail = text
+        self.fraction = start + (end - start) * inner
 
     def _where(self) -> str:
         return f"Trip {self._trip} of {self._trips}: {self._trip_name}\n" if self._trips > 1 else ""
@@ -90,7 +129,9 @@ class RunProgress:
         """Read one output line; True when what to show has changed."""
         line = line.strip()
         before = (self.detail, self.fraction)
-        if m := _TRIP.match(line):
+        if line.startswith((PHASE_LINE, PAGE_LINE)):
+            self._album_line(line)
+        elif m := _TRIP.match(line):
             self._trip, self._trips, self._trip_name = int(m[1]), int(m[2]), _folder_name(m[3])
             self._files = self._done = 0
             self.detail = self._where() + "Looking at the photos\u2026"
