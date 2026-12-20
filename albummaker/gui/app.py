@@ -75,7 +75,7 @@ class _StartupTimer:
 
 _startup = _StartupTimer()
 
-from PySide6.QtCore import QEvent, QProcess, QProcessEnvironment, QSize, QTimer, Qt, QUrl
+from PySide6.QtCore import QEvent, QItemSelectionModel, QProcess, QProcessEnvironment, QSize, QTimer, Qt, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QDoubleValidator, QIcon, QPalette,
                            QPixmap)
 from PySide6.QtWidgets import (
@@ -118,7 +118,7 @@ _startup.mark("PySide6 imported")
 from .. import __version__
 from .dialogs import PreparingDialog, ResultDialog
 from .ffmpeg_check import FfmpegChecker
-from .folders import FolderChecker
+from .folders import FolderChecker, sort_trips_by_date
 from .progress import RunProgress
 from .commands import (
     build_command,
@@ -133,7 +133,7 @@ from .settings import (LoadedSettings, expand_user, SettingsError, default_setti
 from ..routeinfo import parse_route_info
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES
 from ..content import CONTENT_FILENAME, ContentFileError, parse_content_file, print_choices
-from ..print_formats import (BOOK_LINE, CHECK_LINE, MORE_LINE, PAGE_LINE, PHASE_LINE, SEARCH_LINE, DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
+from ..print_formats import (BOOK_LINE, CHECK_LINE, MORE_LINE, PAGE_LINE, PHASE_LINE, SEARCH_LINE, TRIP_LINE, DEFAULT_FORMATS, PROVIDERS, album_format, formats_for_provider,
                              provider_makes_pdf)
 from ..timezones import (known_timezones, remember_recent_zone, timezone_dropdown_groups,
                          timezone_label)
@@ -419,6 +419,9 @@ by typing a region or city (such as <code>Paris</code>), or open the list, and c
 <code>Europe/Paris</code>; clear the box to go back to Automatic. It is saved with the folder and handles
 daylight-saving changes. Most trips should stay on Automatic: see <b>Time zones: do I need to set
 one?</b> below.</li>
+<li><b>Order:</b> once a live server or a static site has read your trips, the list is put in date
+order, newest trip first, and stays that way the next time you start AlbumMaker. Trips that have not
+been read yet, or have no dated photos, are listed last.</li>
 <li><b>Remove:</b> removes the selected folders from the list; it never deletes photos or
 generated files.</li>
 </ul>
@@ -1128,6 +1131,8 @@ class MainWindow(QMainWindow):
         self._server_editor_link_only = False   # ... and only editor-link browsers can edit (--editor-link-only)
         self._stopping = False
         self._album_after_stop = False           # stop the server, then export the print album
+        self._library_paths: list = []           # the trips of the library file last written, in order
+        self._trip_dates: dict = {}              # trip folder -> its first day, as read by a task
         self._album_after_server = False         # this export followed a server: offer to start it again
         self._search_offered = False             # the album did not fit and no other book was searched
         self._searched_books = False             # this export already searched other books
@@ -2039,6 +2044,38 @@ class MainWindow(QMainWindow):
                 f"Added {added} folder(s). Skipped {skipped} folder(s) already in the library.",
             )
 
+    def _sort_trips_by_date(self) -> None:
+        """Put the trips in the list in date order, newest first (as on the library page),
+        now that a task has read their dates. The new order is saved, so it is the order
+        the list has the next time the app starts."""
+        paths = self._trip_paths()
+        ordered = sort_trips_by_date(paths, self._trip_dates)
+        if ordered == paths:
+            return
+        table = self.trip_table
+        rows = {}
+        selected = {index.row() for index in table.selectionModel().selectedRows()}
+        for row in range(table.rowCount()):
+            folder_item, zone_item = table.item(row, 0), table.item(row, 1)
+            rows[paths[row]] = (zone_item.data(ZONE_ROLE) or "", folder_item.toolTip(),
+                                row in selected)
+        with _signals_blocked(table, table.selectionModel()):
+            table.setUpdatesEnabled(False)
+            try:
+                table.setRowCount(0)
+                for row, path in enumerate(ordered):
+                    zone, tooltip, was_selected = rows[path]
+                    self._add_trip_item(path, zone)
+                    table.item(row, 0).setToolTip(tooltip)     # keeps "Folder not found"
+                    if was_selected:
+                        table.selectionModel().select(
+                            table.model().index(row, 0),
+                            QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+            finally:
+                table.setUpdatesEnabled(True)
+        self._update_trip_selection()
+        self._schedule_save()
+
     def _remove_trips(self) -> None:
         rows = sorted(
             {index.row() for index in self.trip_table.selectionModel().selectedRows()},
@@ -2605,7 +2642,9 @@ class MainWindow(QMainWindow):
         if not self._save_from_ui():
             raise SettingsError(f"Could not persist settings to {settings_path()}.")
         target = settings_path().parent / "gui-trip-library.txt"
-        return write_library_file(self.settings["trips"], target)
+        library = write_library_file(self.settings["trips"], target)
+        self._library_paths = [trip["path"] for trip in self.settings["trips"]]
+        return library
 
     def _launch(self, kind: str, arguments: list[str]) -> None:
         if self._process and self._process.state() != QProcess.ProcessState.NotRunning:
@@ -2816,6 +2855,11 @@ class MainWindow(QMainWindow):
                             and self._preparing is not None:
                         self._preparing.update_progress(self._progress)
                     continue
+                if message.startswith(TRIP_LINE):       # a trip was read: when it starts
+                    number, _, first_date = message[len(TRIP_LINE):].partition("|")
+                    if number.isdigit() and 1 <= int(number) <= len(self._library_paths):
+                        self._trip_dates[self._library_paths[int(number) - 1]] = first_date.strip()
+                    continue
                 if message.startswith(SEARCH_LINE):     # the album does not fit: ask before searching
                     self._search_offered = True
                     continue
@@ -2858,6 +2902,7 @@ class MainWindow(QMainWindow):
                     self.editor_link_button.setVisible(self._editor_link_needed())
                     self.server_links.show()
                     self.status_label.setText("Server running")
+                    self._sort_trips_by_date()
                     self._update_workflow()
                     self._update_actions()
                     self._hide_preparing()
@@ -2936,6 +2981,8 @@ class MainWindow(QMainWindow):
         if kind == "ffmpeg setup":
             self._update_ffmpeg_button(force=True)
         self._append_log(f"{_task_name(kind)} finished with exit code {exit_code}.")
+        if kind == "build":
+            self._sort_trips_by_date()
         self._cleanup_process()
         self._update_actions()
         if kind == "server" and self._album_after_stop:

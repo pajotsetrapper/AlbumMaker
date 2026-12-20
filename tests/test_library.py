@@ -178,6 +178,15 @@ class SummaryTests(unittest.TestCase):
                          "28 Dec 2025 – 3 Jan 2026")
         self.assertEqual(library.format_date_span(None, None), "Date unknown")
 
+    def test_the_trip_date_line_tells_the_app_where_a_trip_starts(self):
+        from albummaker.print_formats import TRIP_LINE
+        unsorted = DayGroup("unknown", None, items=[], is_unknown=True)
+        first = DayGroup("2026-05-01", datetime(2026, 5, 1), items=[])
+        later = DayGroup("2026-05-03", datetime(2026, 5, 3), items=[])
+        self.assertEqual(library.trip_date_line(2, [unsorted, first, later]), f"{TRIP_LINE}2|2026-05-01")
+        self.assertEqual(library.trip_date_line(1, [unsorted]), f"{TRIP_LINE}1|")     # nothing dated
+        self.assertEqual(library.trip_date_line(3, []), f"{TRIP_LINE}3|")
+
     def test_an_untitled_trip_shows_its_folders_name_and_the_map_line_is_capped(self):
         class Urls:
             def thumb(self, item, from_index):

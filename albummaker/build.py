@@ -43,7 +43,7 @@ from .metadata import HEIF_SUPPORT, check_ffmpeg, meta_from_json, meta_to_json, 
 from .model import BROWSER_NATIVE_IMAGE_EXTS, VIDEO_EXTS, StaticOutputs
 from .offline import VENDOR_DIR, fetch_offline_assets, vendor_ready
 from .library import (TripListError, build_library_context, check_library_args, library_title_arg, missing_folder,
-                      read_trip_list, trip_args, trip_summary)
+                      read_trip_list, trip_args, trip_date_line, trip_summary)
 from .places import ATTRIBUTION as PLACES_ATTRIBUTION
 from .render import SiteUrls, build_day_context, build_index_context, get_template
 from .scan import (LIBRARY_MARKER, SITE_MARKER, apply_date_check, assign_rel_paths, build_media_item, collect_candidates,
@@ -984,6 +984,7 @@ def build_library(args) -> int:
             print(f"! {entry.path} could not be built (see above).", file=sys.stderr)
             failed.append(entry)
         else:
+            print(trip_date_line(n, days), flush=True)
             summaries[entry.name] = trip_summary(entry.name, days, content, urls,
                                                  href=f"{entry.name}/index.html", base=f"{entry.name}/",
                                                  folder_title=entry.path.name)

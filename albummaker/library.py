@@ -28,6 +28,7 @@ from typing import Optional
 from .cli import add_content_arg, add_date_check_args, add_location_args, add_timezone_arg, resolve_date_range
 from .content import trip_title, _text
 from .model import DAY_COLORS
+from .print_formats import TRIP_LINE
 from .places import day_places
 from .render import pick_cover
 from .util import script_json
@@ -250,6 +251,13 @@ def trip_args(args, entry: TripEntry, list_file: Path) -> tuple:
 
 
 # ---------------------------------------------------------------- the library page
+
+def trip_date_line(number: int, days: list) -> str:
+    """The line that tells the desktop app on which day trip ``number`` (1-based, in the
+    library file) starts, so it can sort its list of trips by date."""
+    real = [d for d in days if not d.is_unknown]
+    return f"{TRIP_LINE}{number}|{real[0].date_key if real else ''}"
+
 
 def format_date_span(first, last) -> str:
     """'1 May 2026', '1 – 12 May 2026', '28 Apr – 3 May 2026', '28 Dec 2025 – 3 Jan 2026'."""

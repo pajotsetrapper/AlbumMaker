@@ -66,3 +66,13 @@ class FolderChecker:
         """True while some folder has not been answered (and collected) yet."""
         with self._lock:
             return self._pending > 0
+
+
+def sort_trips_by_date(paths: list, first_dates: dict) -> list:
+    """`paths` with the newest trip first (the order of the library page). `first_dates`
+    maps a path to the first day of that trip, 'YYYY-MM-DD'. A trip whose date is not
+    known (not read yet, or without dated photos) goes last; trips that are equal in
+    that respect keep the order they have."""
+    dated = [path for path in paths if first_dates.get(path)]
+    undated = [path for path in paths if not first_dates.get(path)]
+    return sorted(dated, key=lambda path: first_dates[path], reverse=True) + undated

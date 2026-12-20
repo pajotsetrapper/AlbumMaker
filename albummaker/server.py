@@ -58,7 +58,7 @@ from .metadata import HEIF_SUPPORT, MetadataCache, check_ffmpeg, read_metadata
 from .model import MediaItem
 from .offline import DEFAULT_TILE_URL, VENDOR_DIR, fetch_offline_assets, vendor_ready
 from .library import (TripListError, build_library_context, check_library_args, library_title_arg, missing_folder,
-                      read_trip_list, trip_args, trip_cover, trip_summary)
+                      read_trip_list, trip_args, trip_cover, trip_date_line, trip_summary)
 from .places import ATTRIBUTION as PLACES_ATTRIBUTION, PlaceCache
 from .render import ASSET_VERSION, PREVIEW_IMAGE_SIZE, SiteUrls, build_day_context, build_index_context, get_template  # noqa: F401
 from .scan import (apply_date_check, assign_rel_paths, build_media_item, collect_candidates,
@@ -1972,6 +1972,7 @@ def load_library(args, shared: "Shared") -> "Library":
             content_files[content_key] = entry.name
             trips[entry.name] = app
             titles[entry.name] = entry.path.name
+            print(trip_date_line(n, app.days), flush=True)
         except TripListError as e:
             print(f"! {args.library}, line {entry.line}: {e}\n  This trip is left out.", file=sys.stderr)
         except TripLoadError as e:

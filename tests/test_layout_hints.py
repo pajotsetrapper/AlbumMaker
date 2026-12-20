@@ -262,13 +262,16 @@ class PlannerSpanTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- whole album plan
-def make_day(count, ratios=None, date="2026-07-01"):
+def make_day(count, ratios=None, date="2026-07-01", gps=True):
+    """A day of photos. With GPS (the default) the album has its map page, which is the
+    first page of the plan; without, the album starts at the first day."""
     items = []
     for i in range(count):
         ratio = (ratios or {}).get(i, 1.5)
         height = 2000
         items.append(MediaItem(path=Path(f"/photos/{date}_{i:02d}.jpg"), media_type="image",
-                               dt=datetime(2026, 7, 1, 8, i), dt_is_fallback=False, lat=None, lon=None,
+                               dt=datetime(2026, 7, 1, 8, i), dt_is_fallback=False,
+                               lat=50.85 if gps else None, lon=4.35 if gps else None,
                                width=round(height * ratio), height=height, rel=f"{date}_{i:02d}.jpg"))
     return DayGroup(date_key=date, date_obj=datetime.strptime(date, "%Y-%m-%d"), items=items)
 
@@ -292,6 +295,25 @@ class AlbumPlanTests(unittest.TestCase):
 
     def solo_pages(self, pages):
         return {p.photos[0][0].rel for p in pages if p.kind == "photos" and len(p.photos) == 1}
+
+    def test_the_trip_map_page_is_only_made_when_there_is_gps_data(self):
+        with_gps, without = make_day(4), make_day(4, gps=False)
+        self.assertEqual(self.plan(with_gps, {})[0].kind, "title")
+        pages = self.plan(without, {})
+        self.assertNotIn("title", [page.kind for page in pages])
+        self.assertEqual(pages[0].kind, "photos")          # the first day starts the album
+
+    def test_a_day_with_text_but_no_gps_data_starts_the_album_without_a_map_page(self):
+        pages = self.plan(make_day(3, gps=False), self.story_content())
+        self.assertEqual(pages[0].kind, "story")
+        self.assertEqual([page.kind for page in pages].count("title"), 0)
+
+    def test_photos_without_a_usable_time_do_not_count_as_gps_data(self):
+        day = make_day(1)
+        # a single located photo is still a point on the map
+        self.assertEqual(self.plan(day, {})[0].kind, "title")
+        day.items[0].lat = day.items[0].lon = None
+        self.assertNotEqual(self.plan(day, {})[0].kind, "title")
 
     def test_hints_none_and_empty_give_the_same_plan(self):
         day = make_day(12, {4: 3.0})

@@ -417,6 +417,10 @@ PAGE_LINE = "@page "
 # --suggest-lines, when the search time is up: checked|total|found. The answer comes on stdin:
 # "y" searches another round, anything else stops.
 MORE_LINE = "@more "
+# Library tasks (live server, static site): one line per trip that was read, so the desktop app
+# can sort its trip list by date: the trip's number in the library file | its first day (YYYY-MM-DD,
+# empty when it has no dated photos)
+TRIP_LINE = "@trip "
 SPREAD_CHOICES = ("off", "few", "some", "many")
 SPREAD_LABELS = (("off", "Never"), ("few", "Few"), ("some", "Some"), ("many", "Many"))
 COVER_LABELS = {"hardcover": "Hardcover", "softcover": "Softcover",

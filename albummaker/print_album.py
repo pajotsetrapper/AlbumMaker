@@ -1531,7 +1531,9 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
     ``hints`` maps a favourite's path to its layout hint ("full" / "spread" / "plain").
     With ``shared``, a photo flagged "full" or "spread" may share its page with a few
     smaller photos when there is room."""
-    pages: list[PagePlan] = [PagePlan("title")]
+    # The title page is the map of the whole trip: without any GPS data it has nothing to
+    # show, so it is left out and the album starts with the first day.
+    pages: list[PagePlan] = [PagePlan("title")] if _has_map_data(selected_days) else []
     # "plain" photos only keep to the ordinary layout; they ask nothing of the planner
     plain = frozenset(rel for rel, layout in (hints or {}).items() if layout == "plain")
     hints = {rel: layout for rel, layout in (hints or {}).items() if layout in ("full", "spread")}

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from albummaker.gui.folders import FolderChecker
+from albummaker.gui.folders import FolderChecker, sort_trips_by_date
 
 
 def collect(checker, timeout=5.0):
@@ -69,3 +69,22 @@ class FolderCheckerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SortTripsByDateTests(unittest.TestCase):
+    def test_the_newest_trip_comes_first(self):
+        dates = {"/a": "2023-05-01", "/b": "2025-01-10", "/c": "2024-07-20"}
+        self.assertEqual(sort_trips_by_date(["/a", "/b", "/c"], dates), ["/b", "/c", "/a"])
+
+    def test_trips_without_a_known_date_go_last_in_their_own_order(self):
+        dates = {"/a": "2023-05-01", "/c": "2024-07-20", "/e": ""}
+        self.assertEqual(sort_trips_by_date(["/d", "/a", "/e", "/c", "/f"], dates),
+                         ["/c", "/a", "/d", "/e", "/f"])
+
+    def test_trips_that_start_on_the_same_day_keep_their_order(self):
+        dates = {"/a": "2024-01-01", "/b": "2024-01-01", "/c": "2024-01-01"}
+        self.assertEqual(sort_trips_by_date(["/b", "/c", "/a"], dates), ["/b", "/c", "/a"])
+
+    def test_nothing_is_lost_or_added(self):
+        self.assertEqual(sort_trips_by_date([], {"/x": "2024-01-01"}), [])
+        self.assertEqual(sort_trips_by_date(["/a"], {}), ["/a"])

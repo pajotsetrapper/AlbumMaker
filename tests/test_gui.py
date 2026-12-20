@@ -1275,6 +1275,68 @@ class MainWindowTests(unittest.TestCase):
         self.assertFalse(window.output_dir.isEnabled())
         self.assertFalse(window.browse_output_button.isEnabled())
 
+    def _window_with_trips(self, paths):
+        from albummaker.gui.app import MainWindow
+        settings = default_settings()
+        settings["trips"] = [{"path": path, "timezone": ""} for path in paths]
+        window = MainWindow(settings)
+        self.addCleanup(window.deleteLater)
+        return window
+
+    def test_trips_are_sorted_by_date_once_a_task_has_read_them_and_the_order_is_saved(self):
+        from albummaker.print_formats import TRIP_LINE
+        from albummaker.gui.app import ZONE_ROLE
+        window = self._window_with_trips(["/photos/old", "/photos/new", "/photos/mid"])
+        window._library_paths = window._trip_paths()
+        window.trip_table.item(0, 1).setData(ZONE_ROLE, "Asia/Tokyo")      # the zone follows its trip
+        window._process = mock.Mock()
+        window._process_kind = "build"
+        window._output_decoder = __import__("codecs").getincrementaldecoder("utf-8")()
+        window._log_remainder = ""
+        lines = f"{TRIP_LINE}1|2022-03-01\n{TRIP_LINE}2|2025-08-09\n{TRIP_LINE}3|2024-01-15\n"
+        window._process.readAllStandardOutput.return_value = lines.encode()
+        window._read_process_output()
+        window._process = None
+        self.assertNotIn(TRIP_LINE.strip(), window.log_view.toPlainText())    # not shown as log text
+        self.assertEqual([Path(p).name for p in window._trip_paths()], ["old", "new", "mid"])  # not yet
+        with mock.patch("albummaker.gui.app.QTimer.singleShot"):
+            window._sort_trips_by_date()
+        self.assertEqual([Path(p).name for p in window._trip_paths()], ["new", "mid", "old"])
+        self.assertEqual(window.trip_table.item(2, 1).data(ZONE_ROLE), "Asia/Tokyo")
+        saved = window._settings_from_ui()["trips"]
+        self.assertEqual([Path(trip["path"]).name for trip in saved], ["new", "mid", "old"])
+        self.assertTrue(window._save_timer.isActive())          # the new order is written to disk
+
+    def test_sorting_the_trips_keeps_the_selection_and_unread_trips_go_last(self):
+        window = self._window_with_trips(["/photos/a", "/photos/b", "/photos/c"])
+        window._trip_dates = {str(Path("/photos/b")): "2024-01-01", str(Path("/photos/c")): "2025-01-01"}
+        window.trip_table.selectRow(1)                              # b
+        window._sort_trips_by_date()
+        self.assertEqual([Path(p).name for p in window._trip_paths()], ["c", "b", "a"])
+        selected = window.trip_table.selectionModel().selectedRows()
+        self.assertEqual([window.trip_table.item(i.row(), 0).text() for i in selected], ["b"])
+
+    def test_an_already_sorted_list_is_left_alone(self):
+        window = self._window_with_trips(["/photos/b", "/photos/a"])
+        window._trip_dates = {str(Path("/photos/b")): "2025-01-01", str(Path("/photos/a")): "2024-01-01"}
+        window._save_timer.stop()
+        window._sort_trips_by_date()
+        self.assertFalse(window._save_timer.isActive())
+
+    def test_a_trip_line_is_matched_to_the_library_file_that_was_written(self):
+        from albummaker.print_formats import TRIP_LINE
+        window = self._window_with_trips(["/photos/a", "/photos/b"])
+        window._library_paths = window._trip_paths()
+        window._process = mock.Mock()
+        window._process_kind = "server"
+        window._output_decoder = __import__("codecs").getincrementaldecoder("utf-8")()
+        window._log_remainder = ""
+        window._process.readAllStandardOutput.return_value = (
+            f"{TRIP_LINE}2|2024-06-01\n{TRIP_LINE}9|2030-01-01\n{TRIP_LINE}x|2031-01-01\n").encode()
+        window._read_process_output()
+        window._process = None
+        self.assertEqual(window._trip_dates, {window._trip_paths()[1]: "2024-06-01"})
+
     def test_selecting_a_trip_starts_from_the_print_choices_saved_in_the_editor(self):
         window = self.make_window()
         with tempfile.TemporaryDirectory() as tmp:

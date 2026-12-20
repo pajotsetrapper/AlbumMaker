@@ -4,6 +4,12 @@ All notable changes to AlbumMaker (formerly TripServer) are documented in this f
 
 ## [Unreleased]
 
+### Improved
+- **Trip list sorted by date in the desktop app:** Once the live server or a static site build has read your trips, the list of trip folders is put in date order, newest first, like the trip page on the site. The order is saved, so the list looks the same the next time you start the app. Trips that have not been read yet, or have no dated photos, are listed last. Time zones and the selection stay with their trips.
+
+### Fixed
+- **No empty map page in print albums:** When none of the photos in an album had GPS data (and no GPS track was added), the first page still showed an empty map with the text "No location data for this map". That page is no longer made.
+
 ## [3.4.0] - 2026-12-18
 
 Exporting a print album is (much) faster and easier to follow, and a Spread photo no longer has to cost you a blank page. The export report is now a web page you can check before you order, and the desktop app always keeps its Export button in view.

@@ -1117,10 +1117,11 @@ class PrintAlbumTests(TempDirMixin, unittest.TestCase):
         self.assertIn("Selected layflat format: Vlakliggend A4 liggend; 24 pages; "
                       "layflat spine width 10 mm", export_info)
         self.assertIn("blank first page and a blank last page", export_info)
+        # the photo has no GPS data, so there is no map page: the photo is plan page 1
         self.assertIn("Lined notes pages added to meet Fotofabriek's page-count rules: "
-                      "20", export_info)
+                      "21", export_info)
         self.assertIn('<td>first.jpg</td><td class=num>31</td>'
-                      '<td class=num><a href="pages/page-002.jpg">3</a></td>', export_info)   # plan page 2 + blank front
+                      '<td class=num><a href="pages/page-001.jpg">2</a></td>', export_info)   # plan page 1 + blank front
 
     def test_cewe_spines_and_page_counts_match_available_templates(self):
         profile = album_format("cewe", "large-portrait-hardcover")
