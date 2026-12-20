@@ -2,13 +2,13 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
-## [Unreleased]
-
-### Improved
-- **Trip list sorted by date in the desktop app:** Once the live server or a static site build has read your trips, the list of trip folders is put in date order, newest first, like the trip page on the site. The order is saved, so the list looks the same the next time you start the app. Trips that have not been read yet, or have no dated photos, are listed last. Time zones and the selection stay with their trips.
+## [3.4.1] - 2026-12-19
 
 ### Fixed
 - **No empty map page in print albums:** When none of the photos in an album had GPS data (and no GPS track was added), the first page still showed an empty map with the text "No location data for this map". That page is no longer made.
+
+### Improved
+- **Trip list sorted by date in the desktop app:** Once the live server or a static site build has read your trips, the list of trip folders is put in date order, newest first, like the trip page on the site. The order is saved, so the list looks the same the next time you start the app. Trips that have not been read yet, or have no dated photos, are listed last. Time zones and the selection stay with their trips.
 
 ## [3.4.0] - 2026-12-18
 
