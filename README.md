@@ -606,7 +606,7 @@ With `--library`, one template applies to the whole library.
 ### 4. Offline Assets & Caching
 * Run `python album_server.py --fetch-offline-assets` once (needs internet) to download the Leaflet map library and the fonts into AlbumMaker's settings folder. Static sites bundle them when they are present. The desktop app already includes them. The live server downloads them by itself on start if they are missing (from source).
 * Map tiles are separate and come from the map provider. With the live server, `--tile-cache DIR` keeps the tiles you view, so those map areas work offline later; `--tile-url` and `--tile-attribution` use another provider.
-* `--index-cache PATH` keeps the metadata read from your files (dates, GPS, dimensions, camera, video details) so an unchanged file is not read again on the next start. The print album command takes the same option, but with a folder (the one the live server uses, for example the app's metadata cache folder): `--index-cache FOLDER`. The desktop app passes it, so exporting again, for example after clicking **Use …** on a book that fits, does not read every photo again. The place names are kept in the same folder.
+* `--index-cache PATH` keeps the metadata read from your files (dates, GPS, dimensions, camera, video details) so that metadata is not read again for an unchanged file on the next start. It is saved while indexing, so a start that is stopped part-way keeps most of the work. Confirmed duplicates are remembered too. The print album command takes the same option, but with a folder (the one the live server uses, for example the app's metadata cache folder): `--index-cache FOLDER`. The desktop app passes it, so exporting again, for example after clicking **Use …** on a book that fits, does not read every photo again. The place names are kept in the same folder.
 
 ### 5. GPS Tracks & Place Names
 * Drop `.gpx` files into the photos folder (or give `--gpx FILE-OR-FOLDER`, repeatable) to place photos that have no location and to draw your route on the maps. `--no-gpx` ignores tracks. `--timezone` and `--tz-offset` matter here and for video times (see [Time zones](#time-zones-do-you-need-to-set-one)).
@@ -615,7 +615,7 @@ With `--library`, one template applies to the whole library.
 
 ### 6. Dates, duplicates and Live Photos
 * A date counts as wrong if it is before 1995, in the future, or more than a year from the rest of your files; such files go to *Unsorted*. `--date-range START END` sets the range yourself and `--no-date-check` trusts every date.
-* Exact duplicate files are skipped (`--no-dedupe` keeps them). iPhone Live Photo clips are attached to their photos (`--no-live-photos` lists them as videos).
+* Exact duplicate files are skipped (`--no-dedupe` keeps them). Only files of the same size are compared. With `--index-cache`, the live server trusts an earlier match until the size or modification time of either file changes; delete the cache file to check again. iPhone Live Photo clips are attached to their photos (`--no-live-photos` lists them as videos).
 
 ### Running Tests
 ```bash

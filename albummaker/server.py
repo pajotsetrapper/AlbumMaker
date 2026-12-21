@@ -152,10 +152,9 @@ def build_index(input_dir: Path, tz_offset: Optional[float], dedupe: bool,
     process, so threads help), and taken from the --index-cache where a file
     hasn't changed since it was last read."""
     candidates = collect_candidates(input_dir)
-    groups = dedupe_groups(candidates) if dedupe else no_dedupe_groups(candidates)
     cache = cache or MetadataCache(None, tz_offset, timezone_name)
-
     rel = relative_namer(input_dir)
+    groups = dedupe_groups(candidates, cache, rel) if dedupe else no_dedupe_groups(candidates)
 
     todo, metas = [], {}
     for path, media_type, _ in groups:
@@ -182,6 +181,7 @@ def build_index(input_dir: Path, tz_offset: Optional[float], dedupe: bool,
                 try:
                     metas[path] = fut.result()
                     cache.put(rel(path), path, metas[path])
+                    cache.flush_if_due()
                     print(f"[{done}/{total}] indexed {media_type:5s} {path.name}")
                 except Exception as e:
                     print(f"[{done}/{total}]  ! failed to index {path.name}: {e}", file=sys.stderr)
@@ -194,7 +194,7 @@ def build_index(input_dir: Path, tz_offset: Optional[float], dedupe: bool,
             items.append(build_media_item(path, media_type, metas[path], duplicates=list(dups)))
         except OSError as e:
             print(f"  ! failed to index {path.name}: {e}", file=sys.stderr)
-    cache.save({rel(p) for p, _, _ in groups})
+    cache.save({rel(p) for p, _, _ in groups}, deduped=dedupe)
 
     items = pair_live_photos(items) if live_photos else sorted(items, key=lambda it: it.path)
     assign_rel_paths(items, input_dir)   # the keys trip_content.json uses for captions etc.

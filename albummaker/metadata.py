@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -558,12 +559,17 @@ class MetadataCache:
         self.tz = tz_offset
         self.timezone_name = timezone_name
         self.entries = {}
+        self.comparisons = {}        # duplicate's name -> {"of": kept name, "sigs": [...]}
+        self._compared = set()       # the comparisons this run used
         self.dirty = False
+        self._saved_at = time.monotonic()
         if self.path and self.path.exists():
             try:
                 data = json.loads(self.path.read_text(encoding="utf-8"))
                 if isinstance(data, dict) and isinstance(data.get("files"), dict):
                     self.entries = data["files"]
+                    if isinstance(data.get("duplicates"), dict):
+                        self.comparisons = data["duplicates"]
             except (OSError, ValueError) as e:
                 print(f"! ignoring unreadable index cache {self.path} ({e})", file=sys.stderr)
 
@@ -588,16 +594,45 @@ class MetadataCache:
                              "meta": meta_to_json(meta, self.tz, self.timezone_name)}
         self.dirty = True
 
-    def save(self, keep: set):
+    def get_comparison(self, name: str, other: str, sigs: list) -> Optional[bool]:
+        """True if these two files, unchanged since, were found identical before."""
+        if self.comparisons.get(name) != {"of": other, "sigs": sigs}:
+            return None
+        self._compared.add(name)
+        return True
+
+    def put_comparison(self, name: str, other: str, sigs: list):
+        self.comparisons[name] = {"of": other, "sigs": sigs}
+        self._compared.add(name)
+        self.dirty = True
+
+    def flush_if_due(self, seconds: float = 5.0):
+        """Save what is known so far, at most every few seconds, so that stopping
+        a long first index does not lose it. Nothing is pruned here."""
+        if self.dirty and time.monotonic() - self._saved_at >= seconds:
+            self._write()
+
+    def save(self, keep: set, deduped: bool = False):
         if not self.path:
             return
         stale = set(self.entries) - keep
         for rel in stale:
             del self.entries[rel]
-        if not (self.dirty or stale):
+        # without duplicate detection (--no-dedupe) no comparison is used, so keep them all
+        old = set(self.comparisons) - self._compared if deduped else set()
+        for name in old:
+            del self.comparisons[name]
+        if self.dirty or stale or old:
+            self._write()
+
+    def _write(self):
+        if not self.path:
             return
         from .util import atomic_write_text
         try:
-            atomic_write_text(self.path, json.dumps({"version": 1, "files": self.entries}) + "\n")
+            atomic_write_text(self.path, json.dumps({"version": 1, "files": self.entries,
+                                                     "duplicates": self.comparisons}) + "\n")
+            self.dirty = False
         except OSError as e:
             print(f"! could not save the index cache {self.path}: {e}", file=sys.stderr)
+        self._saved_at = time.monotonic()

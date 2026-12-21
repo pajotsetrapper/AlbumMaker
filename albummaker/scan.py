@@ -10,6 +10,7 @@ import filecmp
 import hashlib
 import os
 import sys
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Optional
@@ -140,18 +141,49 @@ def same_file_content(a: Path, b: Path) -> bool:
         return False
 
 
-def dedupe_groups(candidates: list) -> list:
+def _signature(path: Path) -> Optional[list]:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return [st.st_size, st.st_mtime_ns]
+
+
+def dedupe_groups(candidates: list, cache=None, rel: Optional[Callable[[Path], str]] = None) -> list:
     """[(path, media_type, [identical paths skipped in its favour])]: the
-    first file of each set of byte-identical files is kept."""
+    first file of each set of byte-identical files is kept.
+
+    Only files that share their size with another are opened. With a
+    MetadataCache (and `rel`, giving each path's name in it), the result of a
+    byte-for-byte comparison is remembered until either file's size or
+    modification time changes."""
+    signatures = {path: _signature(path) for path, _ in candidates}
+    sizes = Counter(sig[0] for sig in signatures.values() if sig)
+
+    def identical(a: Path, b: Path) -> bool:
+        if cache is None:
+            return same_file_content(a, b)
+        sigs = [signatures[a], signatures[b]]
+        same = cache.get_comparison(rel(b), rel(a), sigs)
+        if same is None:
+            same = same_file_content(a, b)
+            # a False may be a read error, so only matches are remembered
+            if same:
+                cache.put_comparison(rel(b), rel(a), sigs)
+                cache.flush_if_due()
+        return same
+
     seen = {}       # fingerprint -> [kept path, its group]
     groups = []
     skipped = 0
     for path, media_type in candidates:
-        fp = fast_fingerprint(path)
+        sig = signatures[path]
+        # a file whose size no other file has cannot have a duplicate
+        fp = fast_fingerprint(path) if sig and sizes[sig[0]] > 1 else None
         hit = seen.get(fp) if fp is not None else None
         # the fingerprint only samples each file, so confirm a match
         # byte-for-byte before skipping anything
-        if hit is not None and same_file_content(hit[0], path):
+        if hit is not None and identical(hit[0], path):
             print(f"  ~ skipping {path.name}: exact duplicate of {hit[0].name}", file=sys.stderr)
             hit[1][2].append(path)
             skipped += 1
