@@ -19,13 +19,13 @@ def localize_items(items: list, args) -> None:
               f"trip's photos (set --timezone to choose it yourself).")
 
 
-def locate_items(items: list, args, exclude_dirs=()) -> tuple:
+def locate_items(items: list, args, exclude_dirs=(), gpx_cache=None) -> tuple:
     """Before the files are grouped into days: give files without a location
     their position on the GPX track. Returns what describe_days needs."""
     if args.no_gpx:
         return None, None
     return apply_gpx(items, args.input, args.gpx, args.tz_offset, exclude_dirs,
-                     timezone_name=getattr(args, "timezone", None))
+                     timezone_name=getattr(args, "timezone", None), cache_file=gpx_cache)
 
 
 def describe_days(days: list, items: list, located: tuple, args, place_cache=None):

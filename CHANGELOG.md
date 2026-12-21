@@ -6,7 +6,7 @@ All notable changes to AlbumMaker (formerly TripServer) are documented in this f
 
 ### Improved
 - **Faster restarts of the live server:** Looking for duplicate files now only opens files that have the same size as another file. With `--index-cache`, a confirmed duplicate is also remembered, so the two files are not read in full again until the size or modification time of either one changes. The size check also speeds up first starts and static site builds.
-- **Stopping a first index no longer loses it:** The index cache is now saved about every five seconds while files are being read, so the next start carries on from there.
+- **GPS tracks are only read once:** With `--index-cache`, the points of each GPX file are remembered, so the live server parses a file again only when its size or modification time changes.\n- **Stopping a first index no longer loses it:** The index cache is now saved about every five seconds while files are being read, so the next start carries on from there.
 
 ## [3.4.1] - 2026-12-19
 

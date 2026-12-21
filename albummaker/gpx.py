@@ -17,13 +17,15 @@ files of that day, else --timezone/--tz-offset, else the rest of the trip (TimeZ
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from xml.parsers import expat
+from array import array
 from bisect import bisect_left
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from math import asin, cos, radians, sin, sqrt
+from math import asin, cos, nan, radians, sin, sqrt
 from statistics import median
 from pathlib import Path
 from typing import Optional
@@ -33,6 +35,7 @@ from .model import route_distance_km
 from .routeinfo import climb_m
 from .scan import list_media_files
 from .timezones import get_timezone
+from .util import atomic_write_bytes
 
 MAX_GAP_S = 10 * 60       # between two track points, a photo's position is interpolated ...
 EDGE_S = 2 * 60           # ... and just before/after a stretch of track, its end point is used
@@ -351,17 +354,91 @@ def localize_utc_videos(items: list, tz_offset_hours: Optional[float] = None,
 
 # ---------------------------------------------------------------- applying
 
-def load_tracks(files: list) -> Optional[Track]:
+GPX_CACHE_FORMAT = 1     # bump when read_gpx starts answering differently
+
+
+class GpxCache:
+    """The points read_gpx(elevations=True) found in each GPX file, kept between runs so an
+    unchanged file (same path, size and modification time) is not parsed again.
+
+    The file is one line of JSON listing the GPX files and their segment lengths, followed by
+    the points as raw doubles (time, lat, lon, elevation; NaN for no elevation). It only
+    holds numbers and names, so reading a damaged or foreign file can't run anything."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.entries = {}       # GPX path -> (size, mtime_ns, segments)
+        self.used = set()
+        self.dirty = False
+        try:
+            self._read()
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print(f"! ignoring unreadable GPX cache {self.path} ({e})", file=sys.stderr)
+            self.entries = {}
+
+    def _read(self):
+        with open(self.path, "rb") as f:
+            header = json.loads(f.readline())
+            if header["format"] != GPX_CACHE_FORMAT or header["byteorder"] != sys.byteorder:
+                return
+            for name, size, mtime_ns, lengths in header["files"]:
+                segments = []
+                for n in lengths:
+                    values = array("d")
+                    values.fromfile(f, 4 * n) if n else None    # raises if cut short
+                    segments.append([(t, la, lo, ele if ele == ele else None) for t, la, lo, ele
+                                     in zip(values[0::4], values[1::4], values[2::4], values[3::4])])
+                self.entries[name] = (size, mtime_ns, segments)
+
+    def read(self, path: Path) -> list:
+        """read_gpx(path, elevations=True), from the cache when the file is unchanged."""
+        name = str(path)
+        st = Path(path).stat()
+        hit = self.entries.get(name)
+        if hit is not None and hit[:2] == (st.st_size, st.st_mtime_ns):
+            self.used.add(name)
+            return hit[2]
+        segments = read_gpx(path, elevations=True)
+        self.entries[name] = (st.st_size, st.st_mtime_ns, segments)
+        self.used.add(name)
+        self.dirty = True
+        return segments
+
+    def save(self):
+        stale = set(self.entries) - self.used
+        for name in stale:
+            del self.entries[name]
+        if not (self.dirty or stale):
+            return
+        files, values = [], array("d")
+        for name, (size, mtime_ns, segments) in self.entries.items():
+            files.append([name, size, mtime_ns, [len(s) for s in segments]])
+            for segment in segments:
+                for t, la, lo, ele in segment:
+                    values.extend((t, la, lo, nan if ele is None else ele))
+        header = json.dumps({"format": GPX_CACHE_FORMAT, "byteorder": sys.byteorder, "files": files})
+        try:
+            atomic_write_bytes(self.path, header.encode("utf-8") + b"\n" + values.tobytes())
+            self.dirty = False
+        except OSError as e:
+            print(f"! could not save the GPX cache {self.path}: {e}", file=sys.stderr)
+
+
+def load_tracks(files: list, cache: Optional[GpxCache] = None) -> Optional[Track]:
     segments = []
     for f in files:
         try:
-            got = read_gpx(f, elevations=True)
+            got = cache.read(f) if cache else read_gpx(f, elevations=True)
         except (OSError, ValueError) as e:
             print(f"  ! skipping GPX file {f.name}: {e}", file=sys.stderr)
             continue
         if not got:
             print(f"  ! {f.name} has no track points with a time; skipped", file=sys.stderr)
         segments += got
+    if cache:
+        cache.save()
     track = Track(segments)
     if len(track):
         print(f"Read {len(track)} track point(s) from {len(files)} GPX file(s).")
@@ -477,7 +554,7 @@ def attach_day_tracks(days: list, track: Track, zones: TimeZones,
 
 
 def apply_gpx(items: list, input_dir: Path, gpx_args=(), tz_offset: Optional[float] = None,
-              exclude_dirs=(), timezone_name: Optional[str] = None) -> tuple:
+              exclude_dirs=(), timezone_name: Optional[str] = None, cache_file: Optional[Path] = None) -> tuple:
     """Find and read the GPX files, place unlocated files on the track.
     Returns (track or None, TimeZones), for attach_day_tracks once the
     days are known."""
@@ -485,7 +562,7 @@ def apply_gpx(items: list, input_dir: Path, gpx_args=(), tz_offset: Optional[flo
     files = find_gpx_files(input_dir, gpx_args, exclude_dirs)
     if not files:
         return None, zones
-    track = load_tracks(files)
+    track = load_tracks(files, GpxCache(cache_file) if cache_file else None)
     if track is not None:
         locate_from_track(items, track, zones)
     return track, zones

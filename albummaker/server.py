@@ -1910,7 +1910,9 @@ def load_trip(args, date_range, shared: "Shared", prefix: str = "", index_cache:
     localize_items(items, args)
     if not args.no_date_check:
         apply_date_check(items, date_range)
-    located = locate_items(items, args)
+    # parsed GPS tracks are kept next to the index cache too
+    gpx_cache = index_cache.with_name(f"{index_cache.stem}.gpx.bin") if index_cache else None
+    located = locate_items(items, args, gpx_cache=gpx_cache)
     fallback_count = sum(1 for it in items if it.dt_is_fallback)
     gps_count = sum(1 for it in items if it.has_gps)
     print(f"\nFound {len(items)} media files "
