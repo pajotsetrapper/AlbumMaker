@@ -2,7 +2,7 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
-## [Unreleased]
+## [3.4.2] - 2026-12-22
 
 ### Improved
 - **Faster restarts of the live server:** Looking for duplicate files now only opens files that have the same size as another file. With `--index-cache`, a confirmed duplicate is also remembered, so the two files are not read in full again until the size or modification time of either one changes. The size check also speeds up first starts and static site builds.
