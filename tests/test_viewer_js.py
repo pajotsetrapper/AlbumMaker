@@ -126,6 +126,9 @@ class ViewerJsTests(TempDirMixin, unittest.TestCase):
     def test_editing_controls(self):
         self.run_js("editing.test.js")
 
+    def test_correcting_dates_places_and_order(self):
+        self.run_js("corrections.test.js")
+
     def test_print_layout_hints(self):
         self.run_js("layout_hints.test.js")
 

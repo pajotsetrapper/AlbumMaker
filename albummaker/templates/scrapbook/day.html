@@ -113,7 +113,7 @@ openSlideshowFromHash();
 initSizeControls();
 initSharpThumbs();
 initDayNav({{ prev_href_json }}, {{ next_href_json }}, {{ home_href_json }});
-{% if editable %}initDayEditor({{ date_key_json }});{% endif %}
+{% if editable %}initDayEditor({{ date_key_json }}, {customOrder: {{ 'true' if custom_order else 'false' }}});{% endif %}
 {% if route or track %}
 try { initScrapbookDayMap('day-map', {{ route_json }}, {{ route_thumbs_json }}, {{ route_slide_indices_json }}, {{ track_json }}, {{ route_info_json }}); }
 catch(e) { console.error('Map failed to load (check your internet connection):', e); }

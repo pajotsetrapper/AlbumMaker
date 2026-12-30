@@ -36,11 +36,13 @@
       <li><h2>The app will not open the first time</h2>
 <p>That is the first-launch confirmation. Windows: <b>More info</b>, then <b>Run anyway</b>. Mac: <b>System Settings → Privacy &amp; Security → Open Anyway</b>. See <a href="install.html">Install AlbumMaker</a>.</p></li>
       <li><h2>Photos appear on the “Unsorted” page</h2>
-<p>They have no capture date, or a date that looks wrong. Videos have no date without FFmpeg. In <b>Options → General</b> you can set a date range your photos should fall in, or switch on <b>Trust all captured dates</b>.</p></li>
+<p>They have no capture date, or a date that looks wrong. Videos have no date without FFmpeg. In <b>Options → General</b> you can set a date range your photos should fall in, or switch on <b>Trust all captured dates</b>. In the live server, <b>Set for this photo</b> under <b>Info</b> gives one file its date (see <a href="fix-dates.html">Fix dates, places and order</a>).</p></li>
+      <li><h2>One camera&#x27;s photos are on the wrong day or out of order</h2>
+<p>That camera's clock was wrong, often still on the time at home. Open one of its photos, press <kbd>I</kbd>, type when it was really taken under <b>Correct</b> and click <b>Shift all photos from …</b>. See <a href="fix-dates.html">Fix dates, places and order</a>.</p></li>
       <li><h2>Videos have no preview or date</h2>
 <p>Install FFmpeg with <b>Install FFmpeg</b> in the main window, or yourself (<code>winget install Gyan.FFmpeg</code> on Windows, <code>brew install ffmpeg</code> on a Mac), restart AlbumMaker and start the server again.</p></li>
       <li><h2>The route is missing for a day</h2>
-<p>Photos from a camera without a UTC offset cannot be placed on a GPS track. Set the trip's time zone in <b>Step 1</b> to the zone you were in. Check that <b>Ignore GPS tracks</b> is off.</p></li>
+<p>Photos from a camera without a UTC offset cannot be placed on a GPS track. Set the trip's time zone in <b>Step 1</b> to the zone you were in. Check that <b>Ignore GPS tracks</b> is off. If only one camera's photos are off the route, its clock was wrong: see <a href="fix-dates.html">Fix dates, places and order</a>.</p></li>
       <li><h2>The map background is empty or says “Access blocked”</h2>
 <p>On the live server, wait for the tiles to load and check your internet. For a static site opened from disk, publish the folder or use the live server. See <a href="share-site.html">Share your trip</a>.</p></li>
       <li><h2>I cannot edit in the browser</h2>

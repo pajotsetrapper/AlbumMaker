@@ -41,6 +41,27 @@
       </div>
       <div class="info-no-gps" id="info-no-gps">No location data for this file.</div>
       <a class="info-download" id="info-download" href="#" download>Download original file</a>
+      {% if editable %}
+      <div class="info-fix" id="info-fix">
+        <div class="info-eyebrow">Correct</div>
+        <label class="info-fix-label" for="fix-time">Taken on (local time)</label>
+        <input id="fix-time" class="info-fix-input" type="datetime-local" step="1">
+        <div class="info-fix-actions">
+          <button type="button" class="info-fix-btn" id="fix-time-save" title="Use this date and time for this photo only. It moves to that day.">Set for this photo</button>
+          <button type="button" class="info-fix-btn" id="fix-camera-save" hidden>Shift the camera</button>
+          <button type="button" class="info-fix-btn" id="fix-time-reset" hidden title="Forget the date set by hand and use the one in the file">Use the file&rsquo;s date</button>
+        </div>
+        <p class="info-fix-note" id="fix-time-note"></p>
+        <div class="info-fix-label">Location</div>
+        <div class="info-fix-actions">
+          <button type="button" class="info-fix-btn" id="fix-place-pick" title="Click the map where the photo was taken">Set on the map</button>
+          <button type="button" class="info-fix-btn" id="fix-place-save" hidden>Save this location</button>
+          <button type="button" class="info-fix-btn" id="fix-place-cancel" hidden>Cancel</button>
+          <button type="button" class="info-fix-btn" id="fix-place-reset" hidden title="Forget the location set by hand">Remove location set by hand</button>
+        </div>
+        <p class="info-fix-note" id="fix-place-note"></p>
+      </div>
+      {% endif %}
     </div>
   </div>
 </div>

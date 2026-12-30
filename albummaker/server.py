@@ -54,7 +54,12 @@ from .content import (CAPTION_MAX, LAYOUTS, ContentFileError, day_text, default_
                       trip_subtitle, trip_title, write_content, DAY_DESCRIPTION_MAX, DAY_TITLE_MAX,
                       TRIP_SUBTITLE_MAX, TRIP_TITLE_MAX)
 from .imaging import display_jpeg_bytes, image_thumbnails, video_thumbnails
-from .locations import describe_days, localize_items, locate_items
+from .corrections import (apply_corrections, apply_day_orders, camera_clock_offsets, corrections_signature,
+                          format_offset, parse_local_datetime, parse_location, report_corrections,
+                          set_camera_clock, set_day_order, set_photo_date, set_photo_location,
+                          MAX_CLOCK_OFFSET_S, ORDER_MAX)
+from .gpx import GpxCache, TimeZones, find_gpx_files, load_tracks, locate_from_track, localize_utc_videos
+from .locations import describe_days, localize_items
 from .metadata import HEIF_SUPPORT, MetadataCache, check_ffmpeg, read_metadata
 from .model import MediaItem
 from .offline import DEFAULT_TILE_URL, VENDOR_DIR, fetch_offline_assets, vendor_ready
@@ -210,6 +215,90 @@ def build_index(input_dir: Path, tz_offset: Optional[float], dedupe: bool,
     return items
 
 
+class TripSource:
+    """What the live server needs to sort a trip again without a restart: the files as
+    read from the folder (kept untouched), the GPS track, and the caches. `organize` puts
+    copies of the files into days with the corrections of the moment (an edited date,
+    camera clock, location or photo order); `scan` reads the folder again, taking every
+    file that hasn't changed from the metadata cache (kept in memory without --index-cache)."""
+
+    def __init__(self, args, date_range=None, index_cache: Optional[Path] = None):
+        self.args = args
+        self.date_range = date_range
+        self.cache = MetadataCache(index_cache, args.tz_offset, args.timezone)
+        # parsed GPS tracks and place names are kept next to the index cache too
+        self.gpx_cache = (GpxCache(index_cache.with_name(f"{index_cache.stem}.gpx.bin"))
+                          if index_cache else None)
+        # in memory without --index-cache: sorting again after an edit must not search the town list again
+        self.place_cache = (None if args.no_places else
+                            PlaceCache(index_cache.with_name(f"{index_cache.stem}.places.json")
+                                       if index_cache else None))
+        self.raw: list = []
+        self.track = None
+
+    def scan(self) -> list:
+        """Read the folder (and the GPX files) again. Returns the files found; when there are
+        none (an unplugged drive), what the last scan found is kept."""
+        args = self.args
+        items = build_index(args.input, args.tz_offset, dedupe=not args.no_dedupe,
+                            live_photos=not args.no_live_photos, cache=self.cache, timezone_name=args.timezone)
+        if not items:
+            return items
+        track = None
+        if not args.no_gpx:
+            files = find_gpx_files(args.input, args.gpx)
+            track = load_tracks(files, self.gpx_cache) if files else None
+        self.raw, self.track = items, track
+        return items
+
+    @staticmethod
+    def _copy(item: MediaItem) -> MediaItem:
+        # sorting changes dt, location, place and the Details rows: on a copy, so the
+        # next sort starts from the file's own values again
+        it = copy.copy(item)
+        it.detail = dict(item.detail)
+        return it
+
+    def organize(self, content: dict, quiet: bool = False) -> tuple:
+        """(items, days) for the files of the last scan, with the corrections in `content`."""
+        args = self.args
+        items = [self._copy(it) for it in self.raw]
+        if quiet:
+            localize_utc_videos(items, args.tz_offset, args.timezone)
+        else:
+            localize_items(items, args)
+        counts = apply_corrections(items, content)
+        if not quiet:
+            report_corrections(counts)
+        if not args.no_date_check:
+            apply_date_check(items, self.date_range, quiet=quiet)
+        zones = TimeZones(items, args.tz_offset, args.timezone)
+        if self.track is not None:
+            locate_from_track(items, self.track, zones, quiet=quiet)
+        days = group_by_day(items)
+        apply_day_orders(days, content)
+        describe_days(days, items, (self.track, zones) if not args.no_gpx else (None, None), args,
+                      place_cache=self.place_cache)
+        return items, days
+
+
+class TripIndex:
+    """One sorted view of a trip, swapped as a whole when the trip is sorted again, so a
+    request never sees the days of one sort with the files of another."""
+
+    def __init__(self, items: list, days: list, fixes: Optional[str] = None):
+        self.items = items
+        self.days = days
+        self.fixes = fixes      # corrections_signature of the content it was sorted with
+        self.by_key = {it.key: it for it in items}
+        self.by_rel = {it.rel: it for it in items}
+        self.known_rels = set(self.by_rel)
+        self.day_keys = {d.date_key for d in days}
+        self.day_rels = {d.date_key: {it.rel for it in d.items} for d in days}
+        self.day_of = {it.rel: d.date_key for d in days for it in d.items}
+        self.tile_area = trip_area(items, days)     # where visitors may have new map tiles fetched
+
+
 # --------------------------------------------------------------------------
 # In-memory caches and the render limiter
 # --------------------------------------------------------------------------
@@ -224,6 +313,13 @@ CLIENT_GONE = (ConnectionError, TimeoutError, socket.timeout)
 # sent twice (the new text and the text the form started from); in JSON a character can
 # take up to 6 bytes ("\u00e9" when escaped, 3 bytes for most non-Latin text as UTF-8).
 MAX_REQUEST_BYTES = 2 * 6 * (DAY_TITLE_MAX + DAY_DESCRIPTION_MAX) + 4096
+# ... except the order of a day's photos, which lists every one of them
+MAX_ORDER_REQUEST_BYTES = 8 * 1024 * 1024
+
+# The editor's corrections (see albummaker.corrections) and the rescan: path -> handler method
+CORRECTION_APIS = {"/api/photo-date": "_api_photo_date", "/api/location": "_api_location",
+                   "/api/camera-clock": "_api_camera_clock", "/api/day-order": "_api_day_order",
+                   "/api/rescan": "_api_rescan"}
 
 class ByteLRU:
     """Least-recently-used cache limited by the total size of its values in
@@ -479,11 +575,13 @@ class ContentStore:
     def __init__(self, path: Path, day_keys: list, write: bool = True, title: Optional[str] = None):
         self.path = path
         self.write = write
-        self._lock = threading.Lock()
+        # reentrant: an edit's `mutate` may look at the trip (App.index), which reads the content
+        self._lock = threading.RLock()
         self._warned_sig = object()
         self._cache = load_or_init_content(path, day_keys, write=write, title=title)
         self._sig = self._sig_now()
         self._hidden = hidden_rels(self._cache)
+        self._fixes = corrections_signature(self._cache)
 
     def _sig_now(self):
         # mtime_ns + size: catches edits even on filesystems with coarse
@@ -497,6 +595,7 @@ class ContentStore:
     def _set(self, content: dict):
         self._cache = content
         self._hidden = hidden_rels(content)
+        self._fixes = corrections_signature(content)
 
     def update(self, mutate) -> dict:
         """Change the file safely: re-read it as it is on disk right now, let
@@ -524,6 +623,12 @@ class ContentStore:
         with self._lock:
             self._refresh()
             return self._cache
+
+    def snapshot(self) -> tuple:
+        """(content, corrections_signature(content)), both of the same version of the file."""
+        with self._lock:
+            self._refresh()
+            return self._cache, self._fixes
 
     def hidden(self) -> set:
         """hidden_rels() of the current content, computed once per change
@@ -646,19 +751,76 @@ class App:
     def __init__(self, args, items: list, days: list, content: ContentStore,
                  tiles: Optional[TileCache] = None, tile_client_url: str = DEFAULT_TILE_URL,
                  vendor: bool = False, allowed_hostnames: Optional[set] = None,
-                 editor_token: Optional[str] = None, shared: Optional[Shared] = None, prefix: str = ""):
+                 editor_token: Optional[str] = None, shared: Optional[Shared] = None, prefix: str = "",
+                 source: Optional[TripSource] = None, fixes: Optional[str] = None):
         self.args = args
-        self.items = items
-        self.days = days
         self.content = content
         self.prefix = prefix
         self.shared = shared or Shared(args, tiles, tile_client_url, vendor, allowed_hostnames, editor_token)
-        self.by_key = {it.key: it for it in items}
-        self.by_rel = {it.rel: it for it in items}
-        self.known_rels = set(self.by_rel)
-        self.day_keys = {d.date_key for d in days}
-        self.day_rels = {d.date_key: {it.rel for it in d.items} for d in days}
-        self.tile_area = trip_area(items, days)     # where visitors may have new map tiles fetched
+        # with a source, the trip is sorted again when a correction changes (an edit, or
+        # trip_content.json changed by hand) and the folder can be read again (rescan)
+        self.source = source
+        self._index = TripIndex(items, days, fixes)
+        self._index_lock = threading.Lock()
+
+    @property
+    def index(self) -> TripIndex:
+        """The trip as it is sorted now: sorted again first when the corrections in
+        trip_content.json have changed since."""
+        idx = self._index
+        if self.source is None:
+            return idx
+        content, fixes = self.content.snapshot()
+        if idx.fixes == fixes:
+            return idx
+        with self._index_lock:
+            if self._index.fixes != fixes:
+                started = time.monotonic()
+                items, days = self.source.organize(content, quiet=True)
+                self._index = TripIndex(items, days, fixes)
+                took = time.monotonic() - started
+                if took > SLOW_REQUEST_SECONDS:
+                    print(f"Sorting the trip again after a change took {took:.1f} s.")
+            return self._index
+
+    # the sorted trip's parts, each read from the current index
+    items = property(lambda self: self.index.items)
+    days = property(lambda self: self.index.days)
+    by_key = property(lambda self: self.index.by_key)
+    by_rel = property(lambda self: self.index.by_rel)
+    known_rels = property(lambda self: self.index.known_rels)
+    day_keys = property(lambda self: self.index.day_keys)
+    day_rels = property(lambda self: self.index.day_rels)
+    tile_area = property(lambda self: self.index.tile_area,
+                         lambda self, area: setattr(self.index, "tile_area", area))
+
+    def rescan(self) -> dict:
+        """Read the photos folder again (new, changed and removed files, and GPX tracks),
+        without a restart. Unchanged files come from the metadata cache. Returns what changed."""
+        if self.source is None:
+            raise ValueError("This trip can't be read again while the server runs")
+        # the content first, then the index lock: always in this order (an edit holds the
+        # content's lock while it may read the index), so two requests can't wait on each other.
+        # If the content changes meanwhile, the next request sorts the trip again.
+        content, fixes = self.content.snapshot()
+        with self._index_lock:
+            old = self._index
+            before = {it.rel: file_version(it.path) for it in old.items}
+            print(f"Reading {self.args.input} again ...")
+            items = self.source.scan()
+            if not items:
+                # keep showing what there was: an unplugged drive must not empty the trip
+                raise ValueError("No photos or videos found in the folder (is the drive connected?). "
+                                 "Nothing was changed.")
+            items, days = self.source.organize(content)
+            self._index = TripIndex(items, days, fixes)
+        after = {it.rel: it for it in items}
+        added = len(set(after) - set(before))
+        removed = len(set(before) - set(after))
+        changed = sum(1 for rel, it in after.items() if rel in before and before[rel] != file_version(it.path))
+        print(f"Rescan: {added} new, {changed} changed, {removed} removed file(s); {len(days)} day(s).")
+        return {"added": added, "removed": removed, "changed": changed, "days": len(days),
+                "files": len(items)}
 
     def __getattr__(self, name):
         # tiles, vendor, editor_token, the caches, ...: kept once, in Shared
@@ -1284,7 +1446,8 @@ class RequestHandler(BaseHTTPRequestHandler):
         else:
             self._app, path = self._select_trip(raw)
         if self._app is None or path not in ("/api/photo", "/api/cover", "/api/day", "/api/trip-cover",
-                                             "/api/trip", "/api/print", "/api/library-template"):
+                                             "/api/trip", "/api/print", "/api/library-template",
+                                             *CORRECTION_APIS):
             return self._fail(404, "Not found")
         if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
             return self._fail(415, "Expected application/json")
@@ -1292,7 +1455,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", ""))
         except ValueError:
             return self._fail(411, "Content-Length required")
-        if not 0 <= length <= MAX_REQUEST_BYTES:
+        if not 0 <= length <= (MAX_ORDER_REQUEST_BYTES if path == "/api/day-order" else MAX_REQUEST_BYTES):
             return self._fail(413, "Request too large")
         try:
             body = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -1313,6 +1476,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                 result = self._api_print(body)
             elif path == "/api/library-template":
                 result = self._api_library_template(body)
+            elif path in CORRECTION_APIS:
+                result = getattr(self, CORRECTION_APIS[path])(body)
             else:
                 result = self._api_day(body)
         except ContentFileError as e:
@@ -1414,14 +1579,16 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def _api_trip_cover(self, body: dict) -> dict:
         rel = body.get("rel")
+        item = None
         if rel is not None:
             if not isinstance(rel, str) or rel not in self.app.known_rels:
                 raise ValueError("Unknown photo")
+            item = self.app.by_rel[rel]
 
         def mutate(c):
             # checked against the file as it is now: visitors never see a hidden
             # photo, so it can't be what the trip shows them on its card
-            if rel is not None and is_hidden(self.app.by_rel[rel], hidden_rels(c)):
+            if item is not None and is_hidden(item, hidden_rels(c)):
                 raise ValueError("A hidden photo can't be the trip's cover: visitors don't see it. "
                                  "Unhide it first, or pick another photo.")
             set_trip_cover(c, rel)
@@ -1488,6 +1655,115 @@ class RequestHandler(BaseHTTPRequestHandler):
             set_day_text(c, date, **fields)
         self.app.content.update(mutate)
         return {}
+
+    # -- corrections: date, camera clock, location, order; and rescan ---
+
+    def _where(self, rel: str) -> dict:
+        """Where a file is after the trip was sorted again: its day, and the page that shows it."""
+        idx = self.app.index
+        it = idx.by_rel.get(rel)
+        date_key = idx.day_of.get(rel)
+        if it is None or date_key is None:
+            return {}
+        return {"date_key": date_key, "key": it.key, "time": it.dt.replace(microsecond=0).isoformat(),
+                "href": f"{self.app.prefix}/day/{quote(date_key)}#p={it.key}"}
+
+    def _api_photo_date(self, body: dict) -> dict:
+        """{rel, date: "2026-05-03T14:22[:05]" or null}: the local date and time the file was
+        taken, set by hand (null: the file's own, with the camera clock correction)."""
+        item = self._item_by_rel(body.get("rel"))
+        if "date" not in body:
+            raise ValueError("Nothing to change")
+        value = None
+        if body["date"] is not None:
+            value = parse_local_datetime(body["date"])
+            if value is None:
+                raise ValueError("date must be a date and time such as 2026-05-03T14:22")
+        self.app.content.update(lambda c: set_photo_date(c, item.rel, value, item.aliases))
+        return self._where(item.rel)
+
+    def _api_location(self, body: dict) -> dict:
+        """{rel, location: [lat, lon] or null}: where the file was taken, set by hand."""
+        item = self._item_by_rel(body.get("rel"))
+        if "location" not in body:
+            raise ValueError("Nothing to change")
+        value = None
+        if body["location"] is not None:
+            value = parse_location(body["location"])
+            if value is None:
+                raise ValueError("location must be [latitude, longitude]")
+        self.app.content.update(lambda c: set_photo_location(c, item.rel, value, item.aliases))
+        out = self._where(item.rel)
+        it = self.app.by_rel.get(item.rel)
+        if it is not None:
+            out.update(lat=it.lat, lon=it.lon, detail=it.detail)
+        return out
+
+    def _api_camera_clock(self, body: dict) -> dict:
+        """The clock correction of one camera, as {camera, offset: seconds} or, from one of
+        its photos, {camera, rel, time: "2026-05-03T14:22[:05]"}: the moment that photo was
+        really taken (its own date set by hand is then cleared, so it follows the camera)."""
+        camera = body.get("camera")
+        if not isinstance(camera, str) or not camera.strip() or len(camera) > 200:
+            raise ValueError("Unknown camera")
+        source = self.app.source
+        raw = {it.rel: it for it in source.raw} if source is not None else {}
+        cameras = {it.detail.get("camera") for it in raw.values() if it.media_type == "image"}
+        known = set(camera_clock_offsets(self.app.content.get()))
+        if camera not in cameras and camera not in known:
+            raise ValueError("No photo in this trip was taken with that camera")
+        item = None
+        if "time" in body or "rel" in body:
+            item = self._item_by_rel(body.get("rel"))
+            original = raw.get(item.rel)
+            if original is None or original.detail.get("camera") != camera or original.media_type != "image":
+                raise ValueError("That photo wasn't taken with this camera")
+            if original.dt_is_fallback:
+                raise ValueError("That photo has no date of its own to correct. Set its date instead.")
+            target = parse_local_datetime(body.get("time"))
+            if target is None:
+                raise ValueError("time must be a date and time such as 2026-05-03T14:22")
+            offset = int(round((target - original.dt).total_seconds()))
+        else:
+            offset = body.get("offset")
+            if isinstance(offset, bool) or not isinstance(offset, (int, float)) or not math.isfinite(offset):
+                raise ValueError("offset must be a number of seconds")
+            offset = int(round(offset))
+        if abs(offset) > MAX_CLOCK_OFFSET_S:
+            raise ValueError("That is more than 60 years: check the date")
+
+        def mutate(c):
+            set_camera_clock(c, camera, offset)
+            if item is not None:
+                set_photo_date(c, item.rel, None, item.aliases)
+        self.app.content.update(mutate)
+        out = {"camera": camera, "offset": offset, "offset_text": format_offset(offset) if offset else ""}
+        if item is not None:
+            out.update(self._where(item.rel))
+        return out
+
+    def _api_day_order(self, body: dict) -> dict:
+        """{date, order: [rel, ...] or null}: the order of the day's files (null: time order)."""
+        date = body.get("date")
+        if not isinstance(date, str) or date not in self.app.day_keys:
+            raise ValueError("Unknown day")
+        order = body.get("order")
+        if order is not None:
+            if not isinstance(order, list) or len(order) > ORDER_MAX or not all(isinstance(r, str) for r in order):
+                raise ValueError("order must be a list of photos")
+            in_day = self.app.day_rels.get(date, set())
+            if any(r not in in_day for r in order):
+                raise ValueError("That photo isn't on this day any more. Reload the page and try again.")
+            if len(set(order)) != len(order):
+                raise ValueError("A photo is listed twice")
+        self.app.content.update(lambda c: set_day_order(c, date, order or None))
+        return {"custom_order": bool(order)}
+
+    def _api_rescan(self, body: dict) -> dict:
+        """Read the photos folder again: new, changed and removed files, without a restart."""
+        if self.app.args.read_only:
+            raise ValueError("Rescanning is switched off with --read-only")
+        return self.app.rescan()
 
     # -- routing --------------------------------------------------------
 
@@ -1921,8 +2197,9 @@ def main(argv=None):
         else:
             where = "on this computer"
         saved = "each trip's own trip_content.json" if library else content_files[0]
-        print(f"Editing works {where}: captions, favorites, hiding, cover photos and day text are "
-              f"saved into {saved}. Use --read-only to turn it off.")
+        print(f"Editing works {where}: captions, favorites, hiding, cover photos, day text and corrected "
+              f"dates, places, camera clocks and photo order are saved into {saved}. "
+              f"Use --read-only to turn it off.")
         if library:
             print(f"The template can be picked on the library page; the choice is remembered in "
                   f"{shared.settings_path}.")
@@ -1980,29 +2257,20 @@ def load_trip(args, date_range, shared: "Shared", prefix: str = "", index_cache:
             raise TripLoadError(f"! {e}\n  Nothing was changed. Fix the file and start the server again.")
 
     print(f"Indexing {args.input} ...")
-    cache = MetadataCache(index_cache, args.tz_offset, args.timezone)
-    items = build_index(args.input, args.tz_offset, dedupe=not args.no_dedupe,
-                        live_photos=not args.no_live_photos, cache=cache, timezone_name=args.timezone)
-    if not items:
+    source = TripSource(args, date_range, index_cache)
+    if not source.scan():
         raise TripLoadError("No supported photos or videos found.")
-
-    localize_items(items, args)
-    if not args.no_date_check:
-        apply_date_check(items, date_range)
-    # parsed GPS tracks are kept next to the index cache too
-    gpx_cache = index_cache.with_name(f"{index_cache.stem}.gpx.bin") if index_cache else None
-    located = locate_items(items, args, gpx_cache=gpx_cache)
+    # the corrections made in the editor (dates, camera clocks, locations, photo order)
+    try:
+        early = parse_content_file(content_path) if content_path.exists() else default_content()
+    except ContentFileError as e:      # edited while the folder was read
+        raise TripLoadError(f"! {e}\n  Nothing was changed. Fix the file and start the server again.")
+    items, days = source.organize(early)
     fallback_count = sum(1 for it in items if it.dt_is_fallback)
     gps_count = sum(1 for it in items if it.has_gps)
     print(f"\nFound {len(items)} media files "
           f"({fallback_count} without a usable capture date, filed under Unsorted; "
           f"{gps_count} with GPS location).")
-
-    days = group_by_day(items)
-    # place names are remembered next to the index cache, so a restart doesn't search the town list again
-    place_cache = (PlaceCache(index_cache.with_name(f"{index_cache.stem}.places.json"))
-                   if index_cache and not args.no_places else None)
-    describe_days(days, items, located, args, place_cache=place_cache)
     print(f"Grouped into {len(days)} day(s).")
 
     try:
@@ -2010,7 +2278,8 @@ def load_trip(args, date_range, shared: "Shared", prefix: str = "", index_cache:
     except ContentFileError as e:
         raise TripLoadError(f"! {e}\n  Nothing was changed. Fix the file and start the server again.")
     report_unknown_photo_keys(content.get(), {k for it in items for k in it.content_keys})
-    return App(args, items, days, content, shared=shared, prefix=prefix)
+    return App(args, items, days, content, shared=shared, prefix=prefix, source=source,
+               fixes=corrections_signature(early))
 
 
 def load_library(args, shared: "Shared") -> "Library":

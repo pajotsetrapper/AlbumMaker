@@ -103,13 +103,17 @@ def _dms(value: float):
 
 
 def make_jpeg(path: Path, when: str | None = "2026:05:01 09:00:00", gps=None,
-              size=(320, 240), color=(90, 120, 200), offset: str | None = None) -> Path:
+              size=(320, 240), color=(90, 120, 200), offset: str | None = None,
+              camera: tuple | None = None) -> Path:
     """A small JPEG. `when` is the EXIF capture time ('YYYY:MM:DD HH:MM:SS',
     or None for no date at all); `gps` is (lat, lon) in decimal degrees;
-    `offset` is the EXIF OffsetTimeOriginal of `when`, e.g. '+02:00'."""
+    `offset` is the EXIF OffsetTimeOriginal of `when`, e.g. '+02:00';
+    `camera` is the EXIF (Make, Model)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     exif = Image.Exif()
+    if camera:
+        exif[271], exif[272] = camera
     if when:
         exif[306] = when
         exif.get_ifd(0x8769)[36867] = when

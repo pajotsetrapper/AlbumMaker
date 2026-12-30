@@ -47,8 +47,9 @@ The same sample trip in every template: [Cinema (default)](https://pajotsetrappe
 - **Place names, offline.** The nearest town to each photo, from a built-in
   list of about 160,000 towns. No account, no internet.
 - **Live editing.** Titles, day descriptions, captions, favorites, hidden photos
-  and covers, saved straight into `trip_content.json`. Your photo files are
-  never changed.
+  and covers, saved straight into `trip_content.json`. You can also fix a camera
+  whose clock was wrong, set a photo's date or location by hand, and drag a
+  day's photos into the order you like. Your photo files are never changed.
 - **Printed photo books.** Export your favourite photos, with captions, day
   stories, route maps and covers, as print-ready PDFs for Fotofabriek and CEWE or
   as page-sized JPGs for the Albelli and smartphoto online editors (see
@@ -125,7 +126,7 @@ in the page:
 | Python needed while viewing? | No. Copy the folder to a web host, a USB drive, etc. (maps need the site to be served over http(s); see [Viewing a static site](#viewing-a-static-site-maps-need-a-web-server)) | Yes, the whole time |
 | Disk space | A site folder with thumbnails, copies of visible media and browser-ready conversions where needed | No generated site; optionally `trip_content.json`, metadata and map-tile caches |
 | Without internet | Everything works except the map tiles; the map library and fonts can be bundled into the site | The same, and map tiles you have already viewed can be kept in a local cache |
-| After adding or changing photos | Re-run the script (only new or changed files are processed) | Restart the server |
+| After adding or changing photos | Re-run the script (only new or changed files are processed) | Click **Look for new photos** on the trip page (or restart the server) |
 | Editing titles, descriptions, captions, favorites, hidden photos, covers | Edit `trip_content.json`, then re-run the script | In the page itself (from the computer running the server, or any browser with the editor link), or edit the file and refresh |
 | Cost | A build step | A little CPU on first view of each day |
 
@@ -498,6 +499,8 @@ Usually not. A trip's time zone is **Automatic** unless you choose one (in the d
 
 **Set a zone when** you use a GPS track and your camera does not record a UTC offset (many standalone cameras) and nothing else in the trip does; when your videos have only UTC times and this computer is not in the trip's zone; or when you want all videos in one local time. **Leave it on Automatic** for trips across several time zones: Automatic follows each file, whereas a chosen zone applies to every file that does not say, and with a named zone iPhone videos are shown in that zone instead of the phone's own local time.
 
+**A camera whose clock was simply wrong** (never set, or left on the time at home) is not a time-zone problem: a time zone never changes the time shown on a photo. Correct that camera's clock instead, in the live server's editor: open one of its photos, choose **Info**, type when it was really taken and click **Shift all photos from …**. See *Correcting dates, places and order* under [trip_content.json & Editing](#3-trip_contentjson--editing).
+
 A named zone follows daylight saving; a fixed `--tz-offset` does not, and it applies to every video with a time, iPhone videos included. Changing either is safe: the trip's videos are read again on the next start or build, photos are not affected.
 
 ### Where AlbumMaker keeps its files
@@ -571,15 +574,30 @@ Saved in plain JSON next to your photos (or wherever `-c` points), and never los
   "subtitle": "Spring in the Alps",
   "cover": "day1/IMG_0001.jpg",
   "days": {
-    "2025-05-14": { "title": "Lake Lucerne", "description": "…", "cover": "day1/IMG_0002.jpg" }
+    "2025-05-14": { "title": "Lake Lucerne", "description": "…", "cover": "day1/IMG_0002.jpg",
+                    "order": ["day1/IMG_0007.jpg", "day1/IMG_0002.jpg"] }
   },
   "photos": {
     "day1/IMG_0002.jpg": { "caption": "Sunrise over the lake", "favorite": true, "hidden": false },
-    "day1/IMG_0007.jpg": { "favorite": true, "layout": "spread" }
+    "day1/IMG_0007.jpg": { "favorite": true, "layout": "spread" },
+    "scans/old.jpg":     { "date": "2025-05-14T18:30:00", "location": [47.0502, 8.3093] }
+  },
+  "cameras": {
+    "Sony ILCE-7M3": { "clock_offset": 3780 }
   }
 }
 ```
 Photos are identified by their path relative to the photos folder. The trip `title` and `subtitle` can be edited on the trip's main page of the live server ("Edit title & subtitle"), and so can everything else in this file except the `"template"` key. A `"template"` key, if present, is ignored: the template is chosen when you run the program (see below).
+
+**Correcting dates, places and order.** These corrections are kept in `trip_content.json` too, so your photo files are never changed. `generate_site.py` and the print album use them as well.
+- **A camera whose clock was wrong** (`"cameras"`). The camera is moved forward by `clock_offset` seconds (negative: back). Every photo from that camera moves the same amount, so they land on the right day, in the right order and on the right spot of a GPS track. On the trip's main page, **Camera clocks** lists the cameras of the trip (make and model, as shown under *Info*) and takes the correction as `+1:03:00` or `-0:00:40` (`+2d 0:00:00` for days). It's easier to open one of the camera's photos, choose **Info**, type the time it was really taken (a phone photo of the same moment tells you), and click **Shift all photos from …**. Two cameras of the same make and model can't be told apart. Videos aren't moved, because most cameras don't record their name in a video.
+- **One file's date** (`"date"`, local clock time). Under **Info**, type the date and time and click **Set for this photo**. This also gives a file in *Unsorted* a day. A date set by hand is never rejected by the date check. **Use the file's date** removes it.
+- **One file's location** (`"location"`, `[latitude, longitude]`). Under **Info**, click **Set on the map**, click where the photo was taken, then **Save this location**. This wins over the file's own GPS and the GPX track.
+- **The order of a day's photos** (`"order"`). On a day page, drag a thumbnail onto another, or focus it and press Alt+← or Alt+→. Photos added later go right after the listed photo taken just before them. **Back to time order** removes the order. The route on the map always follows the time the photos were taken.
+
+When a camera's time or a file's date is corrected, the UTC offset stored in the file is ignored (it went with the wrong clock). The offset the day's other files state is used instead, as for files that state none.
+
+**New photos without a restart.** With the live server, **Look for new photos** on the trip's main page reads the photos folder again. Added, changed and removed photos, videos and GPX tracks show up without a restart. Files that haven't changed are not read again (also without `--index-cache`, as long as the server runs). If the folder suddenly looks empty (a drive that was unplugged), the trip stays as it was.
 
 ### 3b. Templates (`--template NAME`)
 Both scripts, the library builds and the desktop app (*Site template*) take a template. All templates show the same content and keep the viewer, maps and in-page editing; only the look changes. The whole site (every trip of a library) uses one template.

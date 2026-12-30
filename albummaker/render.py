@@ -14,6 +14,7 @@ from jinja2 import Environment, FunctionLoader, StrictUndefined  # noqa: F401
 from markupsafe import Markup  # noqa: F401
 
 from .content import _text, day_text, photo_entry, print_choices, trip_title
+from .corrections import camera_summary
 from .model import DAY_COLORS, UNKNOWN_DAY_COLOR, DayGroup, MediaItem
 from .offline import DEFAULT_TILE_URL
 from .places import ATTRIBUTION as PLACES_ATTRIBUTION
@@ -294,6 +295,8 @@ def build_index_context(days: list, content: dict, urls: SiteUrls, editable: boo
         footer=urls.footer,
         title=trip_title(content),
         editable=editable,
+        # the Camera clocks panel (editing only)
+        cameras=camera_summary([it for d in days for it in d.items], content) if editable else [],
         raw_title=_text(content.get("title")).strip(),
         raw_subtitle=_text(content.get("subtitle")).strip(),
         api_base_json=script_json(urls.api_base),
@@ -351,18 +354,27 @@ def build_day_context(days: list, i: int, content: dict, urls: SiteUrls,
         if editable:
             slide["rel"] = it.rel   # what edits are saved against; visitors never get it
             slide["layout"] = pe["layout"]   # print-album hint; editors only
+            # for the date, camera clock and location editors (editors only)
+            slide["edit_time"] = it.dt.replace(microsecond=0).isoformat()
+            slide["dt_fix"] = it.dt_fix
+            slide["location_fix"] = it.location_fix
+            if it.media_type == "image" and it.detail.get("camera"):
+                slide["camera"] = it.detail["camera"]
         if it.media_type == "video":
             slide["poster"] = urls.thumb(it, from_index=False)
         if it.live_clip is not None:
             slide["live"] = urls.live(it)
         slides.append(slide)
+
+    # the day map's route only includes items with GPS, in the order they were taken (the
+    # photos may be shown in an order set by hand), so its index doesn't line up with the
+    # slides list: this records which slide each map point corresponds to, so clicking a
+    # marker can open the right photo
+    slide_of = {id(it): idx for idx, it in enumerate(d.items)}
+    for it in d.by_time:
         if it.has_gps:
             route_thumbs.append(urls.thumb(it, from_index=False))
-            # the day map's route only includes items with GPS, so its
-            # index doesn't line up with the full slides list: this records
-            # which slide each map point corresponds to, so clicking a
-            # marker can open the right photo
-            route_slide_indices.append(idx)
+            route_slide_indices.append(slide_of[id(it)])
 
     # the print album counter (editing only): visible favourite photos in the whole trip
     trip_favorites = sum(
@@ -409,6 +421,7 @@ def build_day_context(days: list, i: int, content: dict, urls: SiteUrls,
         date_key=d.date_key,
         date_key_json=script_json(d.date_key),
         editable=editable,
+        custom_order=d.custom_order,
         print_counter_json=script_json({
             "tripFavorites": trip_favorites, "tripCoverSet": bool(content.get("cover")),
             **page_count_limits(),

@@ -143,7 +143,7 @@ GUIDES = [
                 ("A row says “Folder not found”",
                  "<p>The folder was moved, renamed or is on a drive that is not connected. Remove the row and add the folder again.</p>"),
                 ("Many photos end up under “Unsorted”",
-                 "<p>Their files have no capture date, or a date that looks wrong. Videos have no date at all without FFmpeg. Install FFmpeg, or see <a href=\"troubleshooting.html\">Troubleshooting</a>.</p>"),
+                 "<p>Their files have no capture date, or a date that looks wrong. Videos have no date at all without FFmpeg. Install FFmpeg, or see <a href=\"troubleshooting.html\">Troubleshooting</a>. In the live server you can also give a photo its date by hand (see <a href=\"fix-dates.html\">Fix dates, places and order</a>).</p>"),
                 ("HEIC photos from my iPhone do not appear (running from source)",
                  f"<p>On Python 3.15 an extra package is needed; the <a href=\"{README}\">README</a> explains it. The downloadable app already handles HEIC.</p>"),
             ],
@@ -182,7 +182,7 @@ GUIDES = [
                 ("Een rij zegt “Folder not found”",
                  "<p>De map is verplaatst, hernoemd of staat op een schijf die niet is aangesloten. Verwijder de rij en voeg de map opnieuw toe.</p>"),
                 ("Veel foto's belanden onder “Unsorted”",
-                 "<p>Hun bestanden hebben geen opnamedatum, of een datum die er verkeerd uitziet. Video's hebben zonder FFmpeg helemaal geen datum. Installeer FFmpeg, of lees <a href=\"troubleshooting.html\">Problemen oplossen</a>.</p>"),
+                 "<p>Hun bestanden hebben geen opnamedatum, of een datum die er verkeerd uitziet. Video's hebben zonder FFmpeg helemaal geen datum. Installeer FFmpeg, of lees <a href=\"troubleshooting.html\">Problemen oplossen</a>. In de live server kan je een foto ook zelf een datum geven (zie <a href=\"fix-dates.html\">Datums, plaatsen en volgorde corrigeren</a>).</p>"),
                 ("HEIC-foto's van mijn iPhone verschijnen niet (draaien vanuit de broncode)",
                  f"<p>Op Python 3.15 is een extra pakket nodig; de <a href=\"{README}\">README</a> (Engels) legt het uit. De downloadbare app ondersteunt HEIC al.</p>"),
             ],
@@ -215,6 +215,8 @@ GUIDES = [
                  """<p>In the slideshow, <b>Set as cover</b> makes the photo the card of that day on the trip homepage, and <b>Set trip cover</b> makes it the cover of the whole trip. The trip cover is also the front cover of a printed album.</p>"""),
                 ("Hide what is private",
                  """<p><b>Hide</b> keeps a photo from visitors and from any static site; you still see it, dimmed, and <b>Unhide</b> brings it back. Your files are never changed or deleted.</p>"""),
+                ("Fix dates, places and order",
+                 """<p>A photo on the wrong day, in the wrong place or in the wrong order? Under <b>Info</b> in the slideshow you can correct its date or location, or the clock of the camera that took it, and on a day page you can drag the photos into the order you like. See <a href="fix-dates.html">Fix dates, places and order</a>.</p>"""),
                 ("Stop the server when you are done",
                  """<p>Click <b>Stop server</b> (or close AlbumMaker). Nothing needs saving: every change was written to <code>trip_content.json</code> in the trip's photo folder the moment you made it.</p>"""),
             ],
@@ -229,7 +231,7 @@ GUIDES = [
                 ("The map background is empty",
                  "<p>Map tiles come from the internet the first time you view an area. Once seen, they are kept in the tile cache and work offline.</p>"),
                 ("I added photos but they do not show",
-                 "<p>Restart the server. It reads the folders when it starts.</p>"),
+                 "<p>Click <b>Look for new photos</b> on the trip's main page. The server reads the folder again; photos it already knows are not read again. Restarting the server works too.</p>"),
             ],
             "next": ["explore", "choose-photos"],
         },
@@ -256,6 +258,8 @@ GUIDES = [
                  """<p>In de slideshow maakt <b>Set as cover</b> van de foto de kaart van die dag op de startpagina van de reis, en <b>Set trip cover</b> maakt er het omslag van de hele reis van. Het reisomslag is ook de voorkant van een gedrukt album.</p>"""),
                 ("Verberg wat privé is",
                  """<p><b>Hide</b> houdt een foto weg van bezoekers en van elke statische site; jij ziet ze nog wel, gedimd, en <b>Unhide</b> haalt ze terug. Je bestanden worden nooit gewijzigd of verwijderd.</p>"""),
+                ("Datums, plaatsen en volgorde corrigeren",
+                 """<p>Een foto op de verkeerde dag, op de verkeerde plaats of in de verkeerde volgorde? Onder <b>Info</b> in de slideshow corrigeer je haar datum of plaats, of de klok van de camera die ze nam, en op een dagpagina sleep je de foto's in de volgorde die je wil. Zie <a href="fix-dates.html">Datums, plaatsen en volgorde corrigeren</a>.</p>"""),
                 ("Stop de server als je klaar bent",
                  """<p>Klik op <b>Stop server</b> (of sluit AlbumMaker). Er hoeft niets bewaard te worden: elke wijziging werd meteen weggeschreven naar <code>trip_content.json</code> in de fotomap van de reis.</p>"""),
             ],
@@ -270,7 +274,7 @@ GUIDES = [
                 ("De kaartachtergrond is leeg",
                  "<p>Kaarttegels komen van het internet de eerste keer dat je een gebied bekijkt. Eens gezien, worden ze in de tegelcache bewaard en werken ze offline.</p>"),
                 ("Ik heb foto's toegevoegd maar ze verschijnen niet",
-                 "<p>Start de server opnieuw. Hij leest de mappen bij het opstarten.</p>"),
+                 "<p>Klik op <b>Look for new photos</b> op de hoofdpagina van de reis. De server leest de map opnieuw; foto's die hij al kent, leest hij niet nog eens. De server opnieuw starten kan ook.</p>"),
             ],
             "next": ["explore", "choose-photos"],
         },
@@ -296,7 +300,7 @@ GUIDES = [
                 ("Add a slow pan and zoom",
                  """<p>The <b>Ken Burns</b> button (or <kbd>K</kbd>) gives each photo a slow pan and zoom while the slideshow plays. It is off by default, skips videos and stops when you zoom by hand.</p>"""),
                 ("Open the details panel",
-                 """<p>Press <kbd>I</kbd> in the slideshow to see camera settings, the place, a small map of where the photo was taken and a link to download the original file. Photos with a Live Photo clip have a <b>Live</b> button (<kbd>L</kbd>) that plays the clip.</p>"""),
+                 """<p>Press <kbd>I</kbd> in the slideshow to see camera settings, the place, a small map of where the photo was taken and a link to download the original file. Photos with a Live Photo clip have a <b>Live</b> button (<kbd>L</kbd>) that plays the clip. While you edit, the panel also has a <b>Correct</b> section for the date and the location (see <a href="fix-dates.html">Fix dates, places and order</a>).</p>"""),
                 ("Look at favourites only",
                  """<p>Once photos are marked with ★, the <b>★ Favorites</b> button above the thumbnails shows only those, and the slideshow then steps through favourites only.</p>"""),
                 ("Link to one photo",
@@ -317,7 +321,8 @@ GUIDES = [
 <tr><td>Slideshow</td><td><kbd>F</kbd></td><td>True full-screen</td></tr>
 <tr><td>Slideshow</td><td><kbd>K</kbd></td><td>Ken Burns on / off</td></tr>
 <tr><td>Slideshow</td><td><kbd>L</kbd></td><td>Play a Live Photo's clip</td></tr>
-<tr><td>Slideshow, editing</td><td><kbd>S</kbd> <kbd>P</kbd> <kbd>D</kbd></td><td>Favourite / full page / spread</td></tr>
+<tr><td>Slideshow, editing</td><td><kbd>S</kbd> <kbd>P</kbd> <kbd>D</kbd> <kbd>N</kbd></td><td>Favourite / full page / spread / keep ordinary</td></tr>
+<tr><td>Day page, editing</td><td><kbd>Alt</kbd>+<kbd>←</kbd> <kbd>Alt</kbd>+<kbd>→</kbd></td><td>Move the selected photo one place earlier / later</td></tr>
 <tr><td>Slideshow</td><td><kbd>Esc</kbd></td><td>Close the details panel, then the viewer</td></tr>
 </table>
 <p>Shortcuts are off while you type in a caption or title box.</p>""",
@@ -327,7 +332,7 @@ GUIDES = [
                 ("The maps show “Access blocked” or only an outline",
                  "<p>That happens when a static site is opened straight from disk. See <a href=\"share-site.html\">Share your trip</a>.</p>"),
             ],
-            "next": ["choose-photos"],
+            "next": ["fix-dates", "choose-photos"],
         },
         "nl": {
             "title": "Je reis verkennen",
@@ -347,7 +352,7 @@ GUIDES = [
                 ("Voeg een trage pan en zoom toe",
                  """<p>De knop <b>Ken Burns</b> (of <kbd>K</kbd>) geeft elke foto een trage pan en zoom terwijl de slideshow speelt. Standaard staat het uit, video's worden overgeslagen en het stopt als je zelf zoomt.</p>"""),
                 ("Open het infopaneel",
-                 """<p>Druk in de slideshow op <kbd>I</kbd> voor camera-instellingen, de plaats, een kleine kaart van waar de foto genomen is en een link om het origineel te downloaden. Foto's met een Live Photo-fragment hebben een knop <b>Live</b> (<kbd>L</kbd>) die het fragment afspeelt.</p>"""),
+                 """<p>Druk in de slideshow op <kbd>I</kbd> voor camera-instellingen, de plaats, een kleine kaart van waar de foto genomen is en een link om het origineel te downloaden. Foto's met een Live Photo-fragment hebben een knop <b>Live</b> (<kbd>L</kbd>) die het fragment afspeelt. Terwijl je bewerkt, heeft het paneel ook een deel <b>Correct</b> voor de datum en de plaats (zie <a href="fix-dates.html">Datums, plaatsen en volgorde corrigeren</a>).</p>"""),
                 ("Bekijk enkel de favorieten",
                  """<p>Zodra foto's een ★ hebben, toont de knop <b>★ Favorites</b> boven de miniaturen alleen die foto's, en de slideshow loopt dan enkel door de favorieten.</p>"""),
                 ("Link naar één foto",
@@ -368,7 +373,8 @@ GUIDES = [
 <tr><td>Slideshow</td><td><kbd>F</kbd></td><td>Echt volledig scherm</td></tr>
 <tr><td>Slideshow</td><td><kbd>K</kbd></td><td>Ken Burns aan / uit</td></tr>
 <tr><td>Slideshow</td><td><kbd>L</kbd></td><td>Live Photo-fragment afspelen</td></tr>
-<tr><td>Slideshow, bewerken</td><td><kbd>S</kbd> <kbd>P</kbd> <kbd>D</kbd></td><td>Favoriet / volledige pagina / dubbele pagina</td></tr>
+<tr><td>Slideshow, bewerken</td><td><kbd>S</kbd> <kbd>P</kbd> <kbd>D</kbd> <kbd>N</kbd></td><td>Favoriet / volledige pagina / dubbele pagina / gewoon houden</td></tr>
+<tr><td>Dagpagina, bewerken</td><td><kbd>Alt</kbd>+<kbd>←</kbd> <kbd>Alt</kbd>+<kbd>→</kbd></td><td>Verplaats de geselecteerde foto één plaats naar voren / achteren</td></tr>
 <tr><td>Slideshow</td><td><kbd>Esc</kbd></td><td>Sluit het infopaneel, daarna de viewer</td></tr>
 </table>
 <p>Sneltoetsen staan uit terwijl je in een bijschrift- of titelvak typt.</p>""",
@@ -377,6 +383,82 @@ GUIDES = [
                  "<p>Videovoorbeelden hebben FFmpeg nodig. Installeer het (zie <a href=\"install.html\">AlbumMaker installeren</a>); de voorbeelden worden gemaakt zodra je de server opnieuw start.</p>"),
                 ("De kaarten tonen “Access blocked” of enkel een omtrek",
                  "<p>Dat gebeurt als een statische site rechtstreeks vanaf schijf wordt geopend. Zie <a href=\"share-site.html\">Je reis delen</a>.</p>"),
+            ],
+            "next": ["fix-dates", "choose-photos"],
+        },
+    },
+    # ------------------------------------------------------------------ 4b
+    {
+        "slug": "fix-dates", "group": "explore",
+        "en": {
+            "title": "Fix dates, places and order",
+            "summary": "Correct a camera whose clock was wrong, move a photo to the right day or place, and choose the order of a day.",
+            "time": "10 minutes",
+            "lead": "Photos land on a day, in an order and on a map by the time and place stored in them. When that is wrong, you correct it in the page. Your photo files are never changed: the corrections are kept in <code>trip_content.json</code>.",
+            "needs": ["The live server running with editing allowed (see <a href=\"live-server-story.html\">Start the live server</a>)"],
+            "steps": [
+                ("Fix a camera whose clock was wrong",
+                 """<p>A camera that was never set to local time puts its photos on the wrong day, between the wrong phone photos, or in the wrong place on a GPS track. Open one of its photos, press <kbd>I</kbd> (or <b>Info</b>) and look under <b>Correct</b>. In <b>Taken on (local time)</b>, type when the photo was really taken; a phone photo of the same moment tells you. Then click <b>Shift all photos from …</b>: every photo from that camera moves by the same amount, and the page reloads with the photo on its right day.</p>"""),
+                ("Check or change the camera clocks",
+                 """<p>On the trip's homepage, <b>Camera clocks</b> lists the cameras of the trip with their correction. Type how much a clock was behind (<code>+1:03:00</code>) or ahead (<code>-0:00:40</code>), or <code>+2d 0:00:00</code> for days. Empty the box to remove a correction, then click <b>Save</b>.</p>"""),
+                ("Give one photo another date",
+                 """<p>Under <b>Correct</b>, type the date and time and click <b>Set for this photo</b>. Only that photo moves. This is also how a file on the <b>Unsorted</b> page gets a day. <b>Use the file’s date</b> undoes it.</p>"""),
+                ("Put a photo on the map",
+                 """<p>Under <b>Correct</b>, click <b>Set on the map</b>, then click the small map where the photo was taken; scroll to zoom. Click <b>Save this location</b>. It wins over the photo’s own GPS and the GPX track. <b>Remove location set by hand</b> undoes it.</p>"""),
+                ("Choose the order of a day’s photos",
+                 """<p>On a day page, drag a thumbnail onto another; the gold line shows where it goes. With the keyboard, press <kbd>Tab</kbd> until the thumbnail is selected and press <kbd>Alt</kbd>+<kbd>←</kbd> or <kbd>Alt</kbd>+<kbd>→</kbd>. The order is used for visitors, on a static site and in the print album. <b>Back to time order</b> next to <b>★ Favorites</b> undoes it. The route on the map keeps following the time the photos were taken.</p>"""),
+                ("Add photos while the server runs",
+                 """<p>Copied more photos or a GPX track into the folder? Click <b>Look for new photos</b> on the trip’s homepage. New, changed and removed files show up without a restart, and photos the server already knows are not read again.</p>"""),
+            ],
+            "see": "<p>Under <b>Info</b>, a <b>Correct</b> section with a date box and buttons for the date and the location. On the trip's homepage, <b>Look for new photos</b> and <b>Camera clocks</b> next to <b>Edit title &amp; subtitle</b>.</p>",
+            "more": """<h3>Good to know</h3>
+<ul><li>A camera is known by its make and model, as <b>Info</b> shows it. Two cameras of the same model (yours and a friend’s) are shifted together; give the photos of the other one their date one by one.</li>
+<li>Videos are not shifted with their camera: most cameras do not record their name in a video. Give a video its date with <b>Set for this photo</b>.</li>
+<li>Typed times are local clock time where the photo was taken. The time zone stored in a corrected photo is ignored, and the one the other photos of that day state is used.</li>
+<li>Everything is kept in <code>trip_content.json</code>, so it is in your backup and used by <code>generate_site</code> and the print album.</li></ul>""",
+            "trouble": [
+                ("There is no Shift all photos button",
+                 "<p>The photo has no camera name: a video, a scan, or a copy exported by an editing app. Use <b>Set for this photo</b> instead.</p>"),
+                ("Other photos moved too",
+                 "<p>They have the same camera make and model. Open <b>Camera clocks</b> to check the correction, and give the photos that should not move their own date with <b>Set for this photo</b>.</p>"),
+                ("I do not see the Correct section or the buttons",
+                 "<p>They only show while you are editing on the live server. A static site or <b>Preview as visitor</b> does not have them.</p>"),
+            ],
+            "next": ["choose-photos"],
+        },
+        "nl": {
+            "title": "Datums, plaatsen en volgorde corrigeren",
+            "summary": "Corrigeer een camera waarvan de klok verkeerd stond, zet een foto op de juiste dag of plaats, en kies de volgorde van een dag.",
+            "time": "10 minuten",
+            "lead": "Foto's komen op een dag, in een volgorde en op de kaart terecht volgens het tijdstip en de plaats die erin bewaard zijn. Klopt dat niet, dan corrigeer je het in de pagina. Je fotobestanden worden nooit gewijzigd: de correcties staan in <code>trip_content.json</code>.",
+            "needs": ["De live server draait en bewerken is toegestaan (zie <a href=\"live-server-story.html\">De live server starten</a>)"],
+            "steps": [
+                ("Corrigeer een camera waarvan de klok verkeerd stond",
+                 """<p>Een camera die nooit op de lokale tijd gezet werd, zet haar foto's op de verkeerde dag, tussen de verkeerde gsm-foto's, of op de verkeerde plaats van een GPS-track. Open een van haar foto's, druk op <kbd>I</kbd> (of <b>Info</b>) en kijk onder <b>Correct</b>. Typ in <b>Taken on (local time)</b> wanneer de foto echt genomen is; een gsm-foto van hetzelfde moment vertelt het je. Klik dan op <b>Shift all photos from …</b>: elke foto van die camera schuift evenveel op, en de pagina laadt opnieuw met de foto op de juiste dag.</p>"""),
+                ("Bekijk of wijzig de cameraklokken",
+                 """<p>Op de startpagina van de reis toont <b>Camera clocks</b> de camera's van de reis met hun correctie. Typ hoeveel een klok achterliep (<code>+1:03:00</code>) of voorliep (<code>-0:00:40</code>), of <code>+2d 0:00:00</code> voor dagen. Maak het vak leeg om een correctie te verwijderen en klik op <b>Save</b>.</p>"""),
+                ("Geef één foto een andere datum",
+                 """<p>Typ onder <b>Correct</b> de datum en het uur en klik op <b>Set for this photo</b>. Alleen die foto verhuist. Zo krijgt ook een bestand op de pagina <b>Unsorted</b> een dag. <b>Use the file’s date</b> maakt het ongedaan.</p>"""),
+                ("Zet een foto op de kaart",
+                 """<p>Klik onder <b>Correct</b> op <b>Set on the map</b> en klik dan op het kaartje waar de foto genomen is; scrol om te zoomen. Klik op <b>Save this location</b>. Dat gaat voor op de eigen GPS van de foto en op de GPX-track. <b>Remove location set by hand</b> maakt het ongedaan.</p>"""),
+                ("Kies de volgorde van de foto's van een dag",
+                 """<p>Sleep op een dagpagina een miniatuur op een andere; de gouden lijn toont waar ze komt. Met het toetsenbord druk je op <kbd>Tab</kbd> tot de miniatuur geselecteerd is en druk je op <kbd>Alt</kbd>+<kbd>←</kbd> of <kbd>Alt</kbd>+<kbd>→</kbd>. De volgorde geldt voor bezoekers, op een statische site en in het fotoboek. <b>Back to time order</b> naast <b>★ Favorites</b> maakt het ongedaan. De route op de kaart blijft het tijdstip van de foto's volgen.</p>"""),
+                ("Voeg foto's toe terwijl de server draait",
+                 """<p>Meer foto's of een GPX-track in de map gezet? Klik op <b>Look for new photos</b> op de startpagina van de reis. Nieuwe, gewijzigde en verwijderde bestanden verschijnen zonder herstart, en foto's die de server al kent, leest hij niet opnieuw.</p>"""),
+            ],
+            "see": "<p>Onder <b>Info</b> een deel <b>Correct</b> met een datumvak en knoppen voor de datum en de plaats. Op de startpagina van de reis <b>Look for new photos</b> en <b>Camera clocks</b> naast <b>Edit title &amp; subtitle</b>.</p>",
+            "more": """<h3>Goed om te weten</h3>
+<ul><li>Een camera wordt herkend aan merk en model, zoals <b>Info</b> ze toont. Twee camera's van hetzelfde model (de jouwe en die van een vriend) schuiven samen op; geef de foto's van de andere dan één voor één hun datum.</li>
+<li>Video's schuiven niet mee met hun camera: de meeste camera's zetten hun naam niet in een video. Geef een video zijn datum met <b>Set for this photo</b>.</li>
+<li>Getypte tijden zijn de lokale kloktijd waar de foto genomen is. De tijdzone die in een gecorrigeerde foto staat, wordt genegeerd; die van de andere foto's van die dag wordt gebruikt.</li>
+<li>Alles staat in <code>trip_content.json</code>, dus het zit in je back-up en <code>generate_site</code> en het fotoboek gebruiken het ook.</li></ul>""",
+            "trouble": [
+                ("Er is geen knop Shift all photos",
+                 "<p>De foto heeft geen cameranaam: een video, een scan, of een kopie uit een fotobewerkingsprogramma. Gebruik dan <b>Set for this photo</b>.</p>"),
+                ("Er zijn ook andere foto's verschoven",
+                 "<p>Ze hebben hetzelfde cameramerk en -model. Controleer de correctie in <b>Camera clocks</b>, en geef de foto's die niet mogen verschuiven hun eigen datum met <b>Set for this photo</b>.</p>"),
+                ("Ik zie het deel Correct of de knoppen niet",
+                 "<p>Ze verschijnen alleen terwijl je bewerkt op de live server. Een statische site of <b>Preview as visitor</b> heeft ze niet.</p>"),
             ],
             "next": ["choose-photos"],
         },
@@ -401,7 +483,7 @@ GUIDES = [
 <li><b>Book:</b> the size and cover, grouped as hardcover, softcover, layflat or spiral and ordered from small to large.</li>
 <li><b>Panoramas across two pages:</b> how readily a wide panorama runs across both pages of a double page (Never, Few, Some, Many).</li>
 <li><b>Let other photos share the page of a highlighted photo:</b> on by default. A photo you mark <b>Full page</b> or <b>Spread</b> stays the highlight, but other photos may fill the space it leaves. Turn it off to print such photos alone.</li>
-<li><b>Reorder photos to avoid blank pages:</b> on by default. A <b>Spread</b> photo must start on a left page. When that would leave a blank page, up to two other photos from the same day may swap places with it. Turn it off to keep the pages in time order.</li></ul>
+<li><b>Reorder photos to avoid blank pages:</b> on by default. A <b>Spread</b> photo must start on a left page. When that would leave a blank page, up to two other photos from the same day may swap places with it. Turn it off to keep the photos in the order of the day pages: time order, or the order you chose (see <a href="fix-dates.html">Fix dates, places and order</a>).</li></ul>
 <p>The choice is saved with the trip. Once a book is chosen the counter uses its own limits, for example <em>34 favourites → about 7–35 pages · this book takes 24–140</em>, and warns precisely.</p>"""),
                 ("Highlight special photos, and keep others ordinary",
                  """<p>Under the star of every favourite are three small buttons. <b>Full page</b> (<kbd>P</kbd>) makes the photo the highlight of a page. <b>Spread</b> (<kbd>D</kbd>) makes it the highlight of two facing pages; the fold runs through the photo, so choose it for wide panoramas. Photos are never cropped.</p>
@@ -448,7 +530,7 @@ GUIDES = [
 <li><b>Book:</b> het formaat en de kaft, gegroepeerd als hardcover, softcover, vlakliggend (layflat) of spiraal en gesorteerd van klein naar groot.</li>
 <li><b>Panoramas across two pages:</b> hoe vlot een breed panorama over beide pagina's van een dubbele pagina loopt (Never, Few, Some, Many).</li>
 <li><b>Let other photos share the page of a highlighted photo:</b> standaard aan. Een foto die je markeert als <b>Full page</b> of <b>Spread</b> blijft de blikvanger, maar andere foto's mogen de ruimte opvullen die ze overlaat. Zet het uit om zulke foto's alleen af te drukken.</li>
-<li><b>Reorder photos to avoid blank pages:</b> standaard aan. Een <b>Spread</b>-foto moet op een linkerpagina beginnen. Zou dat een lege pagina geven, dan mogen tot twee andere foto's van dezelfde dag ermee van plaats wisselen. Zet het uit om de pagina's in tijdsvolgorde te houden.</li></ul>
+<li><b>Reorder photos to avoid blank pages:</b> standaard aan. Een <b>Spread</b>-foto moet op een linkerpagina beginnen. Zou dat een lege pagina geven, dan mogen tot twee andere foto's van dezelfde dag ermee van plaats wisselen. Zet het uit om de foto's in de volgorde van de dagpagina's te houden: tijdsvolgorde, of de volgorde die je koos (zie <a href="fix-dates.html">Datums, plaatsen en volgorde corrigeren</a>).</li></ul>
 <p>De keuze wordt bij de reis bewaard. Zodra een boek gekozen is, gebruikt de teller de eigen grenzen ervan, bijvoorbeeld <em>34 favourites → about 7–35 pages · this book takes 24–140</em>, en waarschuwt hij precies.</p>"""),
                 ("Licht bijzondere foto's uit en hou andere gewoon",
                  """<p>Onder de ster van elke favoriet staan drie kleine knoppen. <b>Full page</b> (<kbd>P</kbd>) maakt van de foto de blikvanger van een pagina. <b>Spread</b> (<kbd>D</kbd>) maakt ze de blikvanger van twee tegenover elkaar liggende pagina's; de vouw loopt dan door de foto, dus kies dit voor brede panorama's. Foto's worden nooit bijgesneden.</p>
@@ -654,7 +736,7 @@ GUIDES = [
             "needs": [],
             "steps": [
                 ("Back up the photo folder with its trip_content.json",
-                 """<p>In each trip's photo folder, <code>trip_content.json</code> holds your titles, stories, captions, favourites, hidden photos, covers and print choices. It is plain text. Copy the whole photo folder, including this file, to your backup. Your originals are never changed by AlbumMaker.</p>"""),
+                 """<p>In each trip's photo folder, <code>trip_content.json</code> holds your titles, stories, captions, favourites, hidden photos, covers, print choices, and the dates, places, camera clocks and photo order you corrected. It is plain text. Copy the whole photo folder, including this file, to your backup. Your originals are never changed by AlbumMaker.</p>"""),
                 ("Know what you can rebuild",
                  """<p>Thumbnails, the metadata cache, the map tile cache and the downloaded offline assets are created again when needed. Static sites and print albums can be generated again from the folder.</p>"""),
                 ("Keep the app settings if you like",
@@ -662,7 +744,7 @@ GUIDES = [
                 ("Move to a new computer",
                  """<p>Install AlbumMaker, copy the photo folders (with <code>trip_content.json</code>), then add the folders in <b>Step 1</b>. Your titles, captions and favourites are there again. Set a trip's time zone again if you had chosen one.</p>"""),
                 ("Do not rename photos inside the folder",
-                 """<p>A photo's captions and choices are tied to its path inside the trip folder. If you rename or move photos within the folder, those photos lose their caption and favourite mark. Renaming the folder itself is fine.</p>"""),
+                 """<p>A photo's captions and choices are tied to its path inside the trip folder. If you rename or move photos within the folder, those photos lose their caption, favourite mark, and the date and place you gave them. Renaming the folder itself is fine.</p>"""),
             ],
             "see": "<p>A <code>trip_content.json</code> file in every photo folder you edited.</p>",
             "trouble": [
@@ -681,7 +763,7 @@ GUIDES = [
             "needs": [],
             "steps": [
                 ("Maak een back-up van de fotomap met trip_content.json",
-                 """<p>In de fotomap van elke reis bevat <code>trip_content.json</code> je titels, verhalen, bijschriften, favorieten, verborgen foto's, omslagen en drukkeuzes. Het is gewone tekst. Kopieer de hele fotomap, met dit bestand erbij, naar je back-up. AlbumMaker wijzigt je originelen nooit.</p>"""),
+                 """<p>In de fotomap van elke reis bevat <code>trip_content.json</code> je titels, verhalen, bijschriften, favorieten, verborgen foto's, omslagen, drukkeuzes, en de datums, plaatsen, cameraklokken en fotovolgorde die je corrigeerde. Het is gewone tekst. Kopieer de hele fotomap, met dit bestand erbij, naar je back-up. AlbumMaker wijzigt je originelen nooit.</p>"""),
                 ("Weet wat je opnieuw kan opbouwen",
                  """<p>Miniaturen, de metadatacache, de kaarttegelcache en de gedownloade offline-onderdelen worden opnieuw gemaakt wanneer dat nodig is. Statische sites en drukalbums kan je opnieuw genereren uit de map.</p>"""),
                 ("Bewaar desgewenst de app-instellingen",
@@ -689,7 +771,7 @@ GUIDES = [
                 ("Verhuis naar een nieuwe computer",
                  """<p>Installeer AlbumMaker, kopieer de fotomappen (met <code>trip_content.json</code>) en voeg de mappen toe bij <b>Step 1</b>. Je titels, bijschriften en favorieten zijn er weer. Stel de tijdzone van een reis opnieuw in als je er een koos.</p>"""),
                 ("Hernoem geen foto's binnen de map",
-                 """<p>De bijschriften en keuzes bij een foto hangen vast aan haar pad binnen de reismap. Hernoem of verplaats je foto's binnen de map, dan verliezen die foto's hun bijschrift en favorietmarkering. De map zelf hernoemen mag wel.</p>"""),
+                 """<p>De bijschriften en keuzes bij een foto hangen vast aan haar pad binnen de reismap. Hernoem of verplaats je foto's binnen de map, dan verliezen die foto's hun bijschrift, favorietmarkering en de datum en plaats die je ze gaf. De map zelf hernoemen mag wel.</p>"""),
             ],
             "see": "<p>Een bestand <code>trip_content.json</code> in elke fotomap die je bewerkte.</p>",
             "trouble": [
@@ -714,11 +796,13 @@ GUIDES = [
                 ("The app will not open the first time",
                  """<p>That is the first-launch confirmation. Windows: <b>More info</b>, then <b>Run anyway</b>. Mac: <b>System Settings → Privacy &amp; Security → Open Anyway</b>. See <a href="install.html">Install AlbumMaker</a>.</p>"""),
                 ("Photos appear on the “Unsorted” page",
-                 """<p>They have no capture date, or a date that looks wrong. Videos have no date without FFmpeg. In <b>Options → General</b> you can set a date range your photos should fall in, or switch on <b>Trust all captured dates</b>.</p>"""),
+                 """<p>They have no capture date, or a date that looks wrong. Videos have no date without FFmpeg. In <b>Options → General</b> you can set a date range your photos should fall in, or switch on <b>Trust all captured dates</b>. In the live server, <b>Set for this photo</b> under <b>Info</b> gives one file its date (see <a href="fix-dates.html">Fix dates, places and order</a>).</p>"""),
+                ("One camera's photos are on the wrong day or out of order",
+                 """<p>That camera's clock was wrong, often still on the time at home. Open one of its photos, press <kbd>I</kbd>, type when it was really taken under <b>Correct</b> and click <b>Shift all photos from …</b>. See <a href="fix-dates.html">Fix dates, places and order</a>.</p>"""),
                 ("Videos have no preview or date",
                  """<p>Install FFmpeg with <b>Install FFmpeg</b> in the main window, or yourself (<code>winget install Gyan.FFmpeg</code> on Windows, <code>brew install ffmpeg</code> on a Mac), restart AlbumMaker and start the server again.</p>"""),
                 ("The route is missing for a day",
-                 """<p>Photos from a camera without a UTC offset cannot be placed on a GPS track. Set the trip's time zone in <b>Step 1</b> to the zone you were in. Check that <b>Ignore GPS tracks</b> is off.</p>"""),
+                 """<p>Photos from a camera without a UTC offset cannot be placed on a GPS track. Set the trip's time zone in <b>Step 1</b> to the zone you were in. Check that <b>Ignore GPS tracks</b> is off. If only one camera's photos are off the route, its clock was wrong: see <a href="fix-dates.html">Fix dates, places and order</a>.</p>"""),
                 ("The map background is empty or says “Access blocked”",
                  """<p>On the live server, wait for the tiles to load and check your internet. For a static site opened from disk, publish the folder or use the live server. See <a href="share-site.html">Share your trip</a>.</p>"""),
                 ("I cannot edit in the browser",
@@ -750,11 +834,13 @@ GUIDES = [
                 ("De app wil de eerste keer niet openen",
                  """<p>Dat is de bevestiging bij het eerste gebruik. Windows: <b>More info</b>, dan <b>Run anyway</b>. Mac: <b>Systeeminstellingen → Privacy en beveiliging → Open Anyway</b>. Zie <a href="install.html">AlbumMaker installeren</a>.</p>"""),
                 ("Foto's staan op de pagina “Unsorted”",
-                 """<p>Ze hebben geen opnamedatum, of een datum die er verkeerd uitziet. Video's hebben zonder FFmpeg geen datum. In <b>Options → General</b> kan je een datumbereik instellen waarin je foto's moeten vallen, of <b>Trust all captured dates</b> aanzetten.</p>"""),
+                 """<p>Ze hebben geen opnamedatum, of een datum die er verkeerd uitziet. Video's hebben zonder FFmpeg geen datum. In <b>Options → General</b> kan je een datumbereik instellen waarin je foto's moeten vallen, of <b>Trust all captured dates</b> aanzetten. In de live server geeft <b>Set for this photo</b> onder <b>Info</b> één bestand zijn datum (zie <a href="fix-dates.html">Datums, plaatsen en volgorde corrigeren</a>).</p>"""),
+                ("De foto's van één camera staan op de verkeerde dag of in de verkeerde volgorde",
+                 """<p>De klok van die camera stond verkeerd, vaak nog op de tijd van thuis. Open een van haar foto's, druk op <kbd>I</kbd>, typ onder <b>Correct</b> wanneer ze echt genomen is en klik op <b>Shift all photos from …</b>. Zie <a href="fix-dates.html">Datums, plaatsen en volgorde corrigeren</a>.</p>"""),
                 ("Video's hebben geen voorbeeld of datum",
                  """<p>Installeer FFmpeg met <b>Install FFmpeg</b> in het hoofdvenster, of zelf (<code>winget install Gyan.FFmpeg</code> op Windows, <code>brew install ffmpeg</code> op een Mac), start AlbumMaker opnieuw en start de server opnieuw.</p>"""),
                 ("De route ontbreekt voor een dag",
-                 """<p>Foto's van een camera zonder UTC-verschil kunnen niet op een GPS-track geplaatst worden. Stel bij <b>Step 1</b> de tijdzone van de reis in op de zone waarin je was. Controleer dat <b>Ignore GPS tracks</b> uit staat.</p>"""),
+                 """<p>Foto's van een camera zonder UTC-verschil kunnen niet op een GPS-track geplaatst worden. Stel bij <b>Step 1</b> de tijdzone van de reis in op de zone waarin je was. Controleer dat <b>Ignore GPS tracks</b> uit staat. Liggen alleen de foto's van één camera naast de route, dan stond haar klok verkeerd: zie <a href="fix-dates.html">Datums, plaatsen en volgorde corrigeren</a>.</p>"""),
                 ("De kaartachtergrond is leeg of zegt “Access blocked”",
                  """<p>Wacht op de live server tot de tegels geladen zijn en controleer je internet. Publiceer voor een statische site die vanaf schijf geopend wordt de map, of gebruik de live server. Zie <a href="share-site.html">Je reis delen</a>.</p>"""),
                 ("Ik kan niet bewerken in de browser",

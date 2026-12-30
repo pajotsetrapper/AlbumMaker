@@ -50,6 +50,8 @@
 <p>In the slideshow, <b>Set as cover</b> makes the photo the card of that day on the trip homepage, and <b>Set trip cover</b> makes it the cover of the whole trip. The trip cover is also the front cover of a printed album.</p></li>
       <li><h2>Hide what is private</h2>
 <p><b>Hide</b> keeps a photo from visitors and from any static site; you still see it, dimmed, and <b>Unhide</b> brings it back. Your files are never changed or deleted.</p></li>
+      <li><h2>Fix dates, places and order</h2>
+<p>A photo on the wrong day, in the wrong place or in the wrong order? Under <b>Info</b> in the slideshow you can correct its date or location, or the clock of the camera that took it, and on a day page you can drag the photos into the order you like. See <a href="fix-dates.html">Fix dates, places and order</a>.</p></li>
       <li><h2>Stop the server when you are done</h2>
 <p>Click <b>Stop server</b> (or close AlbumMaker). Nothing needs saving: every change was written to <code>trip_content.json</code> in the trip's photo folder the moment you made it.</p></li>
     </ol>
@@ -60,7 +62,7 @@
       <details><summary>I cannot edit</summary><p>Editing is off if <b>Disable all in-page editing</b> is on, or if <b>Only browsers with the editor link can edit</b> is on and you opened the normal address. Open <b>Open editing link (private)</b> from the window, or check these two settings in <b>Options → Live server</b>.</p></details>
       <details><summary>The server will not start because the port is in use</summary><p>Another program uses port 8000. Choose another number under <b>Port</b> in <b>Options → Live server</b>.</p></details>
       <details><summary>The map background is empty</summary><p>Map tiles come from the internet the first time you view an area. Once seen, they are kept in the tile cache and work offline.</p></details>
-      <details><summary>I added photos but they do not show</summary><p>Restart the server. It reads the folders when it starts.</p></details>
+      <details><summary>I added photos but they do not show</summary><p>Click <b>Look for new photos</b> on the trip's main page. The server reads the folder again; photos it already knows are not read again. Restarting the server works too.</p></details>
     </section>
     <nav class="nextrow" aria-label="Next"><a class="next" href="explore.html"><span>Next</span>Explore your trip</a><a class="next" href="choose-photos.html"><span>Next</span>Choose photos for your book</a></nav>
   </div></main>

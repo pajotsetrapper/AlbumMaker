@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Correct a camera whose clock was wrong, move a photo to the right day or place, and choose the order of a day.">
+  <meta name="theme-color" content="#141c30">
+  <meta property="og:title" content="Fix dates, places and order · AlbumMaker guides">
+  <meta property="og:description" content="Correct a camera whose clock was wrong, move a photo to the right day or place, and choose the order of a day.">
+  <meta property="og:image" content="../assets/template-cinema-home.webp">
+  <title>Fix dates, places and order · AlbumMaker guides</title>
+  <link rel="alternate" hreflang="en" href="fix-dates.html">
+  <link rel="alternate" hreflang="nl" href="../nl/guide/fix-dates.html">
+  <link rel="stylesheet" href="../demo/assets/vendor/fonts/fonts.css">
+  <link rel="stylesheet" href="../assets/guide.css">
+</head>
+<body>
+  <a class="skip" href="#guide">Skip to the guide</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="../index.html">Album<i>Maker</i></a>
+      <nav aria-label="Main">
+        <a href="../index.html">Home</a>
+        <a href="index.html" aria-current="page">Guides</a>
+        <a href="../index.html#get">Get the app</a>
+        <a class="heart-link" href="../index.html#support"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Support</a>
+        <span class="lang" role="group" aria-label="Language"><span aria-current="true" lang="en" title="English">EN</span><a href="../nl/guide/fix-dates.html" hreflang="nl" lang="nl" title="Nederlands">NL</a></span>
+      </nav>
+    </div>
+  </header>
+  <main id="guide"><div class="wrap article">
+    <p class="crumbs"><a href="index.html">Guides</a> / Tell and explore</p>
+    <h1>Fix dates, places and order</h1>
+    <p class="lead">Photos land on a day, in an order and on a map by the time and place stored in them. When that is wrong, you correct it in the page. Your photo files are never changed: the corrections are kept in <code>trip_content.json</code>.</p>
+    <dl class="facts"><div><dt>Time</dt><dd>10 minutes</dd></div><div><dt>What you need</dt><dd><ul><li>The live server running with editing allowed (see <a href="live-server-story.html">Start the live server</a>)</li></ul></dd></div></dl>
+    <ol class="steps-list">
+      <li><h2>Fix a camera whose clock was wrong</h2>
+<p>A camera that was never set to local time puts its photos on the wrong day, between the wrong phone photos, or in the wrong place on a GPS track. Open one of its photos, press <kbd>I</kbd> (or <b>Info</b>) and look under <b>Correct</b>. In <b>Taken on (local time)</b>, type when the photo was really taken; a phone photo of the same moment tells you. Then click <b>Shift all photos from …</b>: every photo from that camera moves by the same amount, and the page reloads with the photo on its right day.</p></li>
+      <li><h2>Check or change the camera clocks</h2>
+<p>On the trip's homepage, <b>Camera clocks</b> lists the cameras of the trip with their correction. Type how much a clock was behind (<code>+1:03:00</code>) or ahead (<code>-0:00:40</code>), or <code>+2d 0:00:00</code> for days. Empty the box to remove a correction, then click <b>Save</b>.</p></li>
+      <li><h2>Give one photo another date</h2>
+<p>Under <b>Correct</b>, type the date and time and click <b>Set for this photo</b>. Only that photo moves. This is also how a file on the <b>Unsorted</b> page gets a day. <b>Use the file’s date</b> undoes it.</p></li>
+      <li><h2>Put a photo on the map</h2>
+<p>Under <b>Correct</b>, click <b>Set on the map</b>, then click the small map where the photo was taken; scroll to zoom. Click <b>Save this location</b>. It wins over the photo’s own GPS and the GPX track. <b>Remove location set by hand</b> undoes it.</p></li>
+      <li><h2>Choose the order of a day’s photos</h2>
+<p>On a day page, drag a thumbnail onto another; the gold line shows where it goes. With the keyboard, press <kbd>Tab</kbd> until the thumbnail is selected and press <kbd>Alt</kbd>+<kbd>←</kbd> or <kbd>Alt</kbd>+<kbd>→</kbd>. The order is used for visitors, on a static site and in the print album. <b>Back to time order</b> next to <b>★ Favorites</b> undoes it. The route on the map keeps following the time the photos were taken.</p></li>
+      <li><h2>Add photos while the server runs</h2>
+<p>Copied more photos or a GPX track into the folder? Click <b>Look for new photos</b> on the trip’s homepage. New, changed and removed files show up without a restart, and photos the server already knows are not read again.</p></li>
+    </ol>
+    <aside class="see"><h2>What you should see</h2><p>Under <b>Info</b>, a <b>Correct</b> section with a date box and buttons for the date and the location. On the trip's homepage, <b>Look for new photos</b> and <b>Camera clocks</b> next to <b>Edit title &amp; subtitle</b>.</p></aside>
+    <section class="more"><h3>Good to know</h3>
+<ul><li>A camera is known by its make and model, as <b>Info</b> shows it. Two cameras of the same model (yours and a friend’s) are shifted together; give the photos of the other one their date one by one.</li>
+<li>Videos are not shifted with their camera: most cameras do not record their name in a video. Give a video its date with <b>Set for this photo</b>.</li>
+<li>Typed times are local clock time where the photo was taken. The time zone stored in a corrected photo is ignored, and the one the other photos of that day state is used.</li>
+<li>Everything is kept in <code>trip_content.json</code>, so it is in your backup and used by <code>generate_site</code> and the print album.</li></ul></section>
+    <section class="trouble"><h2>If something looks different</h2>
+      <details><summary>There is no Shift all photos button</summary><p>The photo has no camera name: a video, a scan, or a copy exported by an editing app. Use <b>Set for this photo</b> instead.</p></details>
+      <details><summary>Other photos moved too</summary><p>They have the same camera make and model. Open <b>Camera clocks</b> to check the correction, and give the photos that should not move their own date with <b>Set for this photo</b>.</p></details>
+      <details><summary>I do not see the Correct section or the buttons</summary><p>They only show while you are editing on the live server. A static site or <b>Preview as visitor</b> does not have them.</p></details>
+    </section>
+    <nav class="nextrow" aria-label="Next"><a class="next" href="choose-photos.html"><span>Next</span>Choose photos for your book</a></nav>
+  </div></main>
+  <footer>
+    <div class="wrap">
+      <p><strong>AlbumMaker.</strong> Keep your trip stories close.</p>
+      <p><a href="https://github.com/pajotsetrapper/AlbumMaker">Source code</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/README.md">Documentation</a> &nbsp;·&nbsp;
+      <a href="https://github.com/pajotsetrapper/AlbumMaker/blob/main/LICENSE">License</a></p>
+    </div>
+  </footer>
+</body>
+</html>

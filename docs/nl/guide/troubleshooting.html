@@ -36,11 +36,13 @@
       <li><h2>De app wil de eerste keer niet openen</h2>
 <p>Dat is de bevestiging bij het eerste gebruik. Windows: <b>More info</b>, dan <b>Run anyway</b>. Mac: <b>Systeeminstellingen → Privacy en beveiliging → Open Anyway</b>. Zie <a href="install.html">AlbumMaker installeren</a>.</p></li>
       <li><h2>Foto&#x27;s staan op de pagina “Unsorted”</h2>
-<p>Ze hebben geen opnamedatum, of een datum die er verkeerd uitziet. Video's hebben zonder FFmpeg geen datum. In <b>Options → General</b> kan je een datumbereik instellen waarin je foto's moeten vallen, of <b>Trust all captured dates</b> aanzetten.</p></li>
+<p>Ze hebben geen opnamedatum, of een datum die er verkeerd uitziet. Video's hebben zonder FFmpeg geen datum. In <b>Options → General</b> kan je een datumbereik instellen waarin je foto's moeten vallen, of <b>Trust all captured dates</b> aanzetten. In de live server geeft <b>Set for this photo</b> onder <b>Info</b> één bestand zijn datum (zie <a href="fix-dates.html">Datums, plaatsen en volgorde corrigeren</a>).</p></li>
+      <li><h2>De foto&#x27;s van één camera staan op de verkeerde dag of in de verkeerde volgorde</h2>
+<p>De klok van die camera stond verkeerd, vaak nog op de tijd van thuis. Open een van haar foto's, druk op <kbd>I</kbd>, typ onder <b>Correct</b> wanneer ze echt genomen is en klik op <b>Shift all photos from …</b>. Zie <a href="fix-dates.html">Datums, plaatsen en volgorde corrigeren</a>.</p></li>
       <li><h2>Video&#x27;s hebben geen voorbeeld of datum</h2>
 <p>Installeer FFmpeg met <b>Install FFmpeg</b> in het hoofdvenster, of zelf (<code>winget install Gyan.FFmpeg</code> op Windows, <code>brew install ffmpeg</code> op een Mac), start AlbumMaker opnieuw en start de server opnieuw.</p></li>
       <li><h2>De route ontbreekt voor een dag</h2>
-<p>Foto's van een camera zonder UTC-verschil kunnen niet op een GPS-track geplaatst worden. Stel bij <b>Step 1</b> de tijdzone van de reis in op de zone waarin je was. Controleer dat <b>Ignore GPS tracks</b> uit staat.</p></li>
+<p>Foto's van een camera zonder UTC-verschil kunnen niet op een GPS-track geplaatst worden. Stel bij <b>Step 1</b> de tijdzone van de reis in op de zone waarin je was. Controleer dat <b>Ignore GPS tracks</b> uit staat. Liggen alleen de foto's van één camera naast de route, dan stond haar klok verkeerd: zie <a href="fix-dates.html">Datums, plaatsen en volgorde corrigeren</a>.</p></li>
       <li><h2>De kaartachtergrond is leeg of zegt “Access blocked”</h2>
 <p>Wacht op de live server tot de tegels geladen zijn en controleer je internet. Publiceer voor een statische site die vanaf schijf geopend wordt de map, of gebruik de live server. Zie <a href="share-site.html">Je reis delen</a>.</p></li>
       <li><h2>Ik kan niet bewerken in de browser</h2>

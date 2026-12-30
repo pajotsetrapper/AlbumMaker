@@ -457,9 +457,9 @@ def load_tracks(files: list, cache: Optional[GpxCache] = None) -> Optional[Track
     return track if len(track) else None
 
 
-def locate_from_track(items: list, track: Track, zones: TimeZones) -> int:
+def locate_from_track(items: list, track: Track, zones: TimeZones, quiet: bool = False) -> int:
     """Give files without a location their position on the track. Returns how
-    many got one; says so when the time zone, not the track, was missing."""
+    many got one; says so (unless `quiet`) when the time zone, not the track, was missing."""
     located = no_zone = 0
     for it in items:
         if it.has_gps or it.dt_is_fallback:
@@ -474,6 +474,8 @@ def locate_from_track(items: list, track: Track, zones: TimeZones) -> int:
         it.lat, it.lon = round(pos[0], 6), round(pos[1], 6)
         it.detail["gps_display"] = format_gps_display(it.lat, it.lon) + " (from GPX track)"
         located += 1
+    if quiet:
+        return located
     if located:
         print(f"Placed {located} file(s) without a location on the GPX track.")
     if no_zone:

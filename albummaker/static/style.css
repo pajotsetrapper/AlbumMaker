@@ -148,6 +148,31 @@ img,video{max-width:100%; display:block;}
 .info-download{display:block; margin-top:1rem; font-family:var(--mono); font-size:.78rem; text-align:center;
   padding:.6rem; border:1px solid rgba(31,42,61,.25); border-radius:8px; color:var(--ink);}
 .info-download:hover{background:rgba(31,42,61,.06); text-decoration:none;}
+/* correcting a photo's date, camera clock and location (editing only) */
+.info-fix{margin-top:1.6rem; padding-top:1rem; border-top:1px dashed rgba(31,42,61,.3);}
+.info-fix-label{display:block; font-family:var(--mono); font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; opacity:.65; margin:.7rem 0 .35rem;}
+.info-fix-input{width:100%; font-family:var(--mono); font-size:.85rem; color:var(--ink); background:#fbf7ec; border:1px solid rgba(31,42,61,.25); border-radius:6px; padding:.4rem .5rem;}
+.info-fix-actions{display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.45rem;}
+.info-fix-btn{background:rgba(31,42,61,.08); color:var(--ink); border:1px solid rgba(31,42,61,.22); border-radius:6px; padding:.35rem .65rem; font-family:var(--mono); font-size:.72rem; cursor:pointer; text-align:left;}
+.info-fix-btn:hover{background:rgba(31,42,61,.15);}
+.info-fix-btn:disabled{opacity:.45; cursor:default;}
+.info-fix-btn[hidden]{display:none;}
+.info-fix-note{font-family:var(--mono); font-size:.7rem; opacity:.7; margin:.4rem 0 0; min-height:0;}
+.info-fix-note:empty{display:none;}
+/* the order of a day's photos (editing only) */
+.thumb[draggable="true"]{cursor:grab;}
+.thumb.dragging{opacity:.4;}
+.thumb.drop-before{box-shadow:inset 4px 0 0 var(--gold);}
+.thumb.drop-after{box-shadow:inset -4px 0 0 var(--gold);}
+.order-reset{margin-right:0;}
+/* camera clocks, on the trip page (editing only) */
+html body .day-editor.camera-clocks{max-width:640px; text-align:left;}
+.camera-clocks-help{font-size:.85rem; line-height:1.5; margin:0 0 1rem;}
+.camera-clocks-help code{font-family:var(--mono); font-size:.8rem;}
+.camera-row{display:flex; align-items:center; gap:1rem;}
+.day-editor .camera-row label.camera-name{flex:1; margin:0 0 .9rem; text-transform:none; letter-spacing:0; font-size:.85rem; opacity:1;}
+.day-editor .camera-row input.camera-offset{width:9.5rem; font-family:var(--mono);}
+.day-editor .camera-row input.camera-offset.invalid{border-color:#c0392b;}
 
 .site-footer{text-align:center; padding:2.5rem 1.5rem 3.5rem; font-family:var(--mono); font-size:.72rem; opacity:.5;}
 

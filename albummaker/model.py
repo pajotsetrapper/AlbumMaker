@@ -68,6 +68,11 @@ class MediaItem:
     utc_offset: Optional[int] = None
     utc_offset_src: str = ""
     place: str = ""               # nearest town, e.g. "Kyoto" (see albummaker.places)
+    # corrections from trip_content.json (see albummaker.corrections): how `dt` was
+    # corrected ("camera": the camera's clock, "manual": set by hand), and whether the
+    # location was set by hand
+    dt_fix: str = ""
+    location_fix: bool = False
 
     @property
     def has_gps(self) -> bool:
@@ -103,10 +108,18 @@ class DayGroup:
     # the route facts chosen with --route-info that are known for this day, for the maps:
     # {"distance": km, "ascent": m, "descent": m} (empty unless asked for)
     route_info: dict = field(default_factory=dict)
+    # the items are in an order saved by hand, not in time order (albummaker.corrections)
+    custom_order: bool = False
+
+    @property
+    def by_time(self) -> list:
+        """The items in the order they were taken (`items` may be in an order set by hand)."""
+        return sorted(self.items, key=lambda it: it.dt) if self.custom_order else self.items
 
     @property
     def route(self):
-        return [[it.lat, it.lon] for it in self.items if it.has_gps]
+        # the way travelled, so in time order even when the photos are shown in another
+        return [[it.lat, it.lon] for it in self.by_time if it.has_gps]
 
     @property
     def photo_count(self):
@@ -125,7 +138,7 @@ class DayGroup:
     @property
     def places(self) -> list:
         """The day's main towns, in visiting order (see albummaker.places)."""
-        return [] if self.is_unknown else day_places(self.items)
+        return [] if self.is_unknown else day_places(self.by_time)
 
 
 def route_distance_km(points) -> float:

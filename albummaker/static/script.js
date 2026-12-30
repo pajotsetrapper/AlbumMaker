@@ -83,9 +83,9 @@ function showToast(msg, isError){
 // Wi-Fi dropped) is given up after API_TIMEOUT_MS, so the saves queued behind it and
 // the disabled Save buttons don't wait forever.
 let API_TIMEOUT_MS = 15000;            // (a let: the tests shorten it)
-async function apiPost(path, body){
+async function apiPost(path, body, timeoutMs){
   const abort = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = abort ? setTimeout(() => abort.abort(), API_TIMEOUT_MS) : null;
+  const timer = abort ? setTimeout(() => abort.abort(), timeoutMs || API_TIMEOUT_MS) : null;
   try {
     const r = await fetch((window.API_BASE || '') + path, {
       method: 'POST',
@@ -675,6 +675,7 @@ function openSlideshowFromHash(){
   if(idx < 0) return;
   try { history.replaceState(null, '', location.href); } catch(e){}
   openSlideshow(idx, true);
+  if(EDITABLE) reopenInfoAfterCorrection();
 }
 
 function onPopState(){
@@ -1091,16 +1092,14 @@ function renderInfoPanel(){
 
   const mapWrap = document.getElementById('info-map-wrap');
   const noGps = document.getElementById('info-no-gps');
+  if(placePick && placePick.rel !== item.rel) stopPicking();     // moved on to another photo
+  if(EDITABLE) renderFixPanel(item);
+  if(placePick){ showPickMap(item); return; }
   if(item.lat != null && item.lon != null){
     mapWrap.style.display = '';
     noGps.style.display = 'none';
     try {
-      if(!infoMap){
-        // a small map, so a compact credit: no "Leaflet" prefix, smaller type (style.css)
-        infoMap = L.map('info-map', {zoomControl:false, attributionControl:false, scrollWheelZoom:false});
-        L.control.attribution({prefix: false}).addTo(infoMap);
-        addBaseMap(infoMap);
-      }
+      ensureInfoMap();
       const latlng = [item.lat, item.lon];
       infoMap.setView(latlng, 15);
       if(infoMarker){
@@ -1120,6 +1119,278 @@ function renderInfoPanel(){
   }
 }
 
+function ensureInfoMap(){
+  if(infoMap) return infoMap;
+  // a small map, so a compact credit: no "Leaflet" prefix, smaller type (style.css)
+  infoMap = L.map('info-map', {zoomControl:false, attributionControl:false, scrollWheelZoom:false});
+  L.control.attribution({prefix: false}).addTo(infoMap);
+  addBaseMap(infoMap);
+  return infoMap;
+}
+
+// ---------- correcting a photo's date, its camera's clock and its location (editing only) ----------
+// The trip is sorted again by the server after each of these, so the page is reloaded: the
+// photo may now be on another day, in another place in the day, or on another spot of the map.
+let placePick = null;            // while choosing a location on the map: {rel, latlng or null}
+let pickMarker = null;
+const REOPEN_INFO_KEY = 'albummakerReopenInfo';
+
+function localInputValue(iso){
+  // "2026-05-03T14:22:05" -> the same, as <input type="datetime-local" step="1"> wants it
+  return (iso || '').slice(0, 19);
+}
+
+// After a correction: show the photo again, where it is now (maybe another day's page).
+function showCorrected(res, message){
+  try { sessionStorage.setItem(REOPEN_INFO_KEY, res.key || ''); } catch(e){}
+  leavingAfterSave = true;
+  if(res.date_key && res.date_key !== DAY_KEY && res.href){
+    showToast(message + ' It is now on ' + res.date_key + '.');
+    setTimeout(() => { window.location.href = res.href; }, 900);
+  } else {
+    showToast(message);
+    if(res.key) location.hash = '#p=' + encodeURIComponent(res.key);
+    setTimeout(() => location.reload(), 600);
+  }
+}
+
+function renderFixPanel(item){
+  const box = document.getElementById('info-fix');
+  if(!box || !item) return;
+  const time = document.getElementById('fix-time');
+  if(document.activeElement !== time) time.value = localInputValue(item.edit_time);
+  const cameraBtn = document.getElementById('fix-camera-save');
+  cameraBtn.hidden = !item.camera;
+  if(item.camera){
+    cameraBtn.textContent = 'Shift all photos from ' + item.camera;
+    cameraBtn.title = 'This camera\'s clock was wrong: move all its photos by the same amount, so this one gets this time';
+  }
+  document.getElementById('fix-time-reset').hidden = item.dt_fix !== 'manual';
+  const unsorted = DAY_KEY === 'unknown';
+  document.getElementById('fix-time-note').textContent =
+    item.dt_fix === 'manual' ? 'This date was set by hand.'
+    : item.dt_fix === 'camera' ? 'The time is corrected for the camera\'s clock (Camera clocks, on the trip page).'
+    : unsorted ? 'This file has no usable date: the time shown is when the file was last changed.' : '';
+  const picking = placePick && placePick.rel === item.rel;
+  document.getElementById('fix-place-pick').hidden = !!picking;
+  document.getElementById('fix-place-save').hidden = !picking;
+  document.getElementById('fix-place-save').disabled = !(picking && placePick.latlng);
+  document.getElementById('fix-place-cancel').hidden = !picking;
+  document.getElementById('fix-place-reset').hidden = !item.location_fix || !!picking;
+  document.getElementById('fix-place-note').textContent = picking
+    ? (placePick.latlng ? 'Click again to move the pin, then save.' : 'Click the map where the photo was taken. Scroll or use + and \u2212 to zoom.')
+    : (item.location_fix ? 'This location was set by hand.' : '');
+}
+
+function pickCenter(item){
+  if(item.lat != null && item.lon != null) return {latlng: [item.lat, item.lon], zoom: 15};
+  // the nearest photo of the day that has a location (by position in the day), else the world
+  for(let d = 1; d < SLIDES.length; d++){
+    for(const j of [currentSlide - d, currentSlide + d]){
+      const s = SLIDES[j];
+      if(s && s.lat != null && s.lon != null) return {latlng: [s.lat, s.lon], zoom: 13};
+    }
+  }
+  return {latlng: [20, 0], zoom: 2};
+}
+
+function showPickMap(item){
+  const mapWrap = document.getElementById('info-map-wrap');
+  mapWrap.style.display = '';
+  document.getElementById('info-no-gps').style.display = 'none';
+  try {
+    const map = ensureInfoMap();
+    if(!map._pickZoom){ map._pickZoom = L.control.zoom({position: 'topright'}); }
+    map._pickZoom.addTo(map);
+    map.scrollWheelZoom.enable();
+    const at = placePick.latlng ? {latlng: placePick.latlng, zoom: map.getZoom() || 13} : pickCenter(item);
+    map.setView(at.latlng, at.zoom);
+    if(infoMarker){ infoMarker.remove(); infoMarker = null; }
+    if(!map._pickHandler){
+      map._pickHandler = (e) => {
+        if(!placePick) return;
+        placePick.latlng = [e.latlng.lat, e.latlng.lng];
+        if(pickMarker) pickMarker.setLatLng(e.latlng);
+        else pickMarker = L.marker(e.latlng).addTo(map);
+        renderFixPanel(SLIDES[currentSlide]);
+      };
+      map.on('click', map._pickHandler);
+    }
+    setTimeout(() => { if(infoMap) infoMap.invalidateSize(); }, 260);
+  } catch(e){
+    console.error('Map failed to load (check your internet connection):', e);
+    showToast('The map could not be loaded, so a location can\'t be picked', true);
+    stopPicking();
+  }
+}
+
+function stopPicking(){
+  placePick = null;
+  if(pickMarker){ pickMarker.remove(); pickMarker = null; }
+  if(infoMap){
+    if(infoMap._pickZoom) infoMap._pickZoom.remove();
+    infoMap.scrollWheelZoom.disable();
+  }
+}
+
+function initFixPanel(){
+  const box = document.getElementById('info-fix');
+  if(!box) return;
+  const time = document.getElementById('fix-time');
+  time.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter' && !isComposing(e)){ e.preventDefault(); document.getElementById('fix-time-save').click(); }
+  });
+  const typed = () => {
+    if(!time.value){ showToast('Type a date and time first', true); return null; }
+    return time.value.length === 16 ? time.value + ':00' : time.value;
+  };
+  const saveTime = document.getElementById('fix-time-save');
+  saveTime.addEventListener('click', () => saveOnce(saveTime, async () => {
+    const item = SLIDES[currentSlide], value = typed();
+    if(!item || !value) return;
+    const res = await apiPost('/api/photo-date', {rel: item.rel, date: value});
+    if(res) showCorrected(res, 'Date saved.');
+  }));
+  const resetTime = document.getElementById('fix-time-reset');
+  resetTime.addEventListener('click', () => saveOnce(resetTime, async () => {
+    const item = SLIDES[currentSlide];
+    if(!item) return;
+    const res = await apiPost('/api/photo-date', {rel: item.rel, date: null});
+    if(res) showCorrected(res, 'The file\'s own date is used again.');
+  }));
+  const camera = document.getElementById('fix-camera-save');
+  camera.addEventListener('click', () => saveOnce(camera, async () => {
+    const item = SLIDES[currentSlide], value = typed();
+    if(!item || !item.camera || !value) return;
+    const res = await apiPost('/api/camera-clock', {camera: item.camera, rel: item.rel, time: value});
+    if(res) showCorrected(res, res.offset ? 'Every photo from ' + item.camera + ' is shifted by ' + res.offset_text + '.'
+                                          : 'The clock correction of ' + item.camera + ' is removed.');
+  }));
+  document.getElementById('fix-place-pick').addEventListener('click', () => {
+    const item = SLIDES[currentSlide];
+    if(!item) return;
+    placePick = {rel: item.rel, latlng: null};
+    renderInfoPanel();
+  });
+  document.getElementById('fix-place-cancel').addEventListener('click', () => { stopPicking(); renderInfoPanel(); });
+  const savePlace = document.getElementById('fix-place-save');
+  savePlace.addEventListener('click', () => saveOnce(savePlace, async () => {
+    const item = SLIDES[currentSlide];
+    if(!item || !placePick || placePick.rel !== item.rel || !placePick.latlng) return;
+    const at = placePick.latlng.map(v => Math.round(v * 1e6) / 1e6);
+    const res = await apiPost('/api/location', {rel: item.rel, location: at});
+    if(res){ stopPicking(); showCorrected(res, 'Location saved.'); }
+  }));
+  const resetPlace = document.getElementById('fix-place-reset');
+  resetPlace.addEventListener('click', () => saveOnce(resetPlace, async () => {
+    const item = SLIDES[currentSlide];
+    if(!item) return;
+    const res = await apiPost('/api/location', {rel: item.rel, location: null});
+    if(res) showCorrected(res, 'The location set by hand is removed.');
+  }));
+}
+
+// After a correction reloaded the page: open the Details panel again on the same photo.
+function reopenInfoAfterCorrection(){
+  let key = null;
+  try { key = sessionStorage.getItem(REOPEN_INFO_KEY); sessionStorage.removeItem(REOPEN_INFO_KEY); } catch(e){}
+  if(key === null || !document.getElementById('slideshow').classList.contains('open')) return;
+  const item = SLIDES[currentSlide];
+  if(item && String(item.key) === key && !infoPanelOpen) toggleInfoPanel();
+}
+
+// ---------- the order of a day's photos (editing only) ----------
+// Drag a thumbnail onto another, or focus one and press Alt+Left / Alt+Right. The order is
+// saved in trip_content.json (also used by the print album) and the page is reloaded.
+const REFOCUS_KEY = 'albummakerRefocus';
+async function saveDayOrder(dateKey, rels, focusKey){
+  const res = await apiPost('/api/day-order', {date: dateKey, order: rels});
+  if(!res) return;
+  try { if(focusKey) sessionStorage.setItem(REFOCUS_KEY, focusKey); } catch(e){}
+  leavingAfterSave = true;
+  location.reload();
+}
+
+function movedOrder(from, to){
+  const rels = SLIDES.map(s => s.rel);
+  const [moved] = rels.splice(from, 1);
+  rels.splice(to, 0, moved);
+  return rels;
+}
+
+function initDayOrder(dateKey, opts){
+  const thumbs = Array.from(document.querySelectorAll('[data-slide-index]'));
+  if(!thumbs.length || !SLIDES.every(s => s.rel)) return;
+  let dragFrom = -1;
+  const clearMarks = () => thumbs.forEach(t => t.classList.remove('drop-before', 'drop-after', 'dragging'));
+  const after = (el, e) => {
+    const r = el.getBoundingClientRect();
+    return e.clientX > r.left + r.width / 2;
+  };
+  thumbs.forEach(el => {
+    const idx = parseInt(el.dataset.slideIndex, 10);
+    el.draggable = true;
+    el.querySelectorAll('img').forEach(img => { img.draggable = false; });
+    el.title = (el.title ? el.title + ' \u00b7 ' : '') + 'Drag to change the order (or Alt+\u2190 / Alt+\u2192)';
+    el.addEventListener('dragstart', (e) => {
+      dragFrom = idx;
+      el.classList.add('dragging');
+      try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); } catch(err){}
+    });
+    el.addEventListener('dragend', () => { dragFrom = -1; clearMarks(); });
+    el.addEventListener('dragover', (e) => {
+      if(dragFrom < 0 || dragFrom === idx) return;
+      e.preventDefault();
+      const later = after(el, e);
+      el.classList.toggle('drop-after', later);
+      el.classList.toggle('drop-before', !later);
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('drop-before', 'drop-after'));
+    el.addEventListener('drop', (e) => {
+      if(dragFrom < 0 || dragFrom === idx) return;
+      e.preventDefault();
+      let to = idx + (after(el, e) ? 1 : 0);
+      if(dragFrom < to) to -= 1;
+      const from = dragFrom;
+      dragFrom = -1;
+      clearMarks();
+      if(to !== from) saveDayOrder(dateKey, movedOrder(from, to), SLIDES[from].key);
+    });
+    el.addEventListener('keydown', (e) => {
+      if(e.target !== el || !e.altKey || isComposing(e)) return;
+      const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if(!step) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const to = idx + step;
+      if(to < 0 || to >= SLIDES.length) return;
+      saveDayOrder(dateKey, movedOrder(idx, to), SLIDES[idx].key);
+    });
+  });
+  // back to the order the photos were taken in
+  const anchor = document.getElementById('fav-filter');
+  if(opts.customOrder && anchor){
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'fav-filter order-reset';
+    reset.textContent = 'Back to time order';
+    reset.title = 'The photos of this day are in an order you chose. Click to sort them by time again.';
+    reset.addEventListener('click', () => saveOnce(reset, async () => {
+      const res = await apiPost('/api/day-order', {date: dateKey, order: null});
+      if(res){ leavingAfterSave = true; location.reload(); }
+    }));
+    anchor.after(reset);
+  }
+  // after a move by keyboard: keep the focus on the photo that moved
+  let key = null;
+  try { key = sessionStorage.getItem(REFOCUS_KEY); sessionStorage.removeItem(REFOCUS_KEY); } catch(e){}
+  if(key !== null){
+    const i = SLIDES.findIndex(s => String(s.key) === key);
+    const el = i >= 0 ? document.querySelector('[data-slide-index="' + i + '"]') : null;
+    if(el) el.focus();
+  }
+}
+
 function toggleInfoPanel(){
   infoPanelOpen = !infoPanelOpen;
   document.getElementById('info-panel').classList.toggle('open', infoPanelOpen);
@@ -1128,6 +1399,7 @@ function toggleInfoPanel(){
 }
 
 function closeInfoPanel(){
+  if(placePick) stopPicking();
   infoPanelOpen = false;
   document.getElementById('info-panel').classList.remove('open');
   scheduleAdvance();
@@ -1575,7 +1847,8 @@ function leaveCaptionBox(){
   if(cap && document.activeElement === cap) cap.blur();
 }
 
-function initDayEditor(dateKey){
+function initDayEditor(dateKey, opts){
+  initDayOrder(dateKey, opts || {});
   const openBtn = document.getElementById('day-edit');
   const box = document.getElementById('day-editor');
   if(!openBtn || !box) return;
@@ -1613,7 +1886,84 @@ function initDayEditor(dateKey){
 // The trip's own title and subtitle, edited from its main page. Same rules as the day
 // editor: only changed fields are sent, with the text the form started from, so the server
 // can refuse (409) if trip_content.json was changed elsewhere meanwhile.
+// "Look for new photos": the server reads the folder again (new, changed and removed files).
+function initRescan(){
+  const btn = document.getElementById('trip-rescan');
+  if(!btn) return;
+  btn.addEventListener('click', () => saveOnce(btn, async () => {
+    const label = btn.textContent;
+    btn.textContent = 'Reading the folder\u2026';
+    try {
+      // new photos are read in full, which can take a while for a big card
+      const res = await apiPost('/api/rescan', {}, 30 * 60 * 1000);
+      if(!res) return;
+      const parts = [];
+      if(res.added) parts.push(res.added + ' new');
+      if(res.changed) parts.push(res.changed + ' changed');
+      if(res.removed) parts.push(res.removed + ' removed');
+      showToast(parts.length ? 'Found ' + parts.join(', ') + '. ' + res.files + ' files on ' + res.days + ' day(s).'
+                             : 'Nothing new: the folder has the same ' + res.files + ' files.');
+      if(parts.length){ leavingAfterSave = true; setTimeout(() => location.reload(), 1200); }
+    } finally {
+      btn.textContent = label;
+    }
+  }));
+}
+
+// "+1:03:00", "-0:40", "+2d 0:00:00", "" -> seconds; null when it isn't one
+function parseClockOffset(text){
+  const t = (text || '').trim().replace('\u2212', '-');
+  if(!t) return 0;
+  const m = /^([+-])?\s*(?:(\d+)\s*d\s*)?(\d+)(?::(\d{1,2}))?(?::(\d{1,2}))?$/i.exec(t);
+  if(!m) return null;
+  const mins = m[4] ? parseInt(m[4], 10) : 0, secs = m[5] ? parseInt(m[5], 10) : 0;
+  if(mins > 59 || secs > 59) return null;
+  const total = (parseInt(m[2] || '0', 10) * 86400) + parseInt(m[3], 10) * 3600 + mins * 60 + secs;
+  return m[1] === '-' ? -total : total;
+}
+
+function initCameraClocks(){
+  const openBtn = document.getElementById('cameras-edit');
+  const box = document.getElementById('camera-clocks');
+  if(!openBtn || !box) return;
+  const inputs = Array.from(box.querySelectorAll('.camera-offset'));
+  const close = () => { box.hidden = true; openBtn.hidden = false; };
+  openBtn.addEventListener('click', () => { box.hidden = false; openBtn.hidden = true; if(inputs[0]) inputs[0].focus(); });
+  document.getElementById('cameras-cancel').addEventListener('click', () => {
+    inputs.forEach(f => { f.value = f.defaultValue; f.classList.remove('invalid'); });
+    close();
+  });
+  inputs.forEach(f => f.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter' && !isComposing(e)){ e.preventDefault(); document.getElementById('cameras-save').click(); }
+  }));
+  guardUnsavedText(inputs);
+  const saveBtn = document.getElementById('cameras-save');
+  saveBtn.addEventListener('click', () => saveOnce(saveBtn, async () => {
+    const changes = [];
+    for(const f of inputs){
+      const seconds = parseClockOffset(f.value);
+      f.classList.toggle('invalid', seconds === null);
+      if(seconds === null){
+        f.focus();
+        showToast('Write the correction as hours:minutes:seconds, for example +1:03:00 or -0:00:40', true);
+        return;
+      }
+      if(seconds !== parseInt(f.dataset.offset || '0', 10)){
+        changes.push({camera: f.closest('.camera-row').dataset.camera, offset: seconds});
+      }
+    }
+    if(!changes.length){ close(); return; }
+    for(const body of changes){
+      if(!await apiPost('/api/camera-clock', body)) return;     // the toast says why
+    }
+    leavingAfterSave = true;
+    location.reload();
+  }));
+}
+
 function initTripEditor(){
+  initRescan();
+  initCameraClocks();
   const openBtn = document.getElementById('trip-edit');
   const box = document.getElementById('trip-editor');
   if(!openBtn || !box) return;
@@ -1669,6 +2019,7 @@ function initSlideshow(items, opts){
   initPrintCount();
   initFavFilter();
   if(EDITABLE) initEditBar();
+  if(EDITABLE) initFixPanel();
   playMs = loadPlayMs();
   kenBurns = loadKenBurns();
   syncKenBurnsButton();

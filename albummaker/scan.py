@@ -400,7 +400,8 @@ def find_suspicious_dates(items: list, date_range=None, now=None) -> list:
     """[(item, reason)] for files whose embedded capture date looks wrong.
     Files that already have no date (dt_is_fallback) aren't judged."""
     now = now or datetime.now()
-    dated = [it for it in items if not it.dt_is_fallback]
+    # a date set by hand in the editor is what the user says it is
+    dated = [it for it in items if not it.dt_is_fallback and it.dt_fix != "manual"]
     flagged = []
     if date_range:
         start, end = date_range      # `end` is exclusive

@@ -1,5 +1,5 @@
 {% if editable %}
-<div class="trip-edit-row"><button type="button" class="day-edit-btn" id="trip-edit">Edit title &amp; subtitle</button><a class="day-edit-btn" href="?preview=1">Preview as visitor</a></div>
+<div class="trip-edit-row"><button type="button" class="day-edit-btn" id="trip-edit">Edit title &amp; subtitle</button><a class="day-edit-btn" href="?preview=1">Preview as visitor</a><button type="button" class="day-edit-btn" id="trip-rescan" title="Read the photos folder again: added, changed and removed photos, videos and GPX tracks show up without restarting the server">Look for new photos</button>{% if cameras %}<button type="button" class="day-edit-btn" id="cameras-edit" title="Correct a camera whose clock was wrong">Camera clocks</button>{% endif %}</div>
 <div class="day-editor trip-editor" id="trip-editor" hidden>
   <label for="trip-edit-title">Trip title</label>
   <input id="trip-edit-title" type="text" maxlength="200" value="{{ raw_title }}" placeholder="Trip title">
@@ -10,4 +10,21 @@
     <button type="button" class="editor-btn secondary" id="trip-cancel">Cancel</button>
   </div>
 </div>
+{% if cameras %}
+<div class="day-editor camera-clocks" id="camera-clocks" hidden>
+  <p class="camera-clocks-help">Was a camera's clock wrong? Then its photos end up on the wrong day, in the wrong order, or in the wrong place on a GPS track. Enter how much its clock was <b>behind</b> (+) or <b>ahead</b> (&minus;), as hours:minutes:seconds, for example <code>+1:03:00</code> or <code>-0:00:40</code>; <code>+2d 0:00:00</code> for days. Easier: open one of its photos, choose <b>Info</b>, and type the time it was really taken (look at a phone photo of the same moment). Your photo files are never changed.</p>
+  <div class="camera-rows">
+    {% for cam in cameras %}
+    <div class="camera-row" data-camera="{{ cam.name }}">
+      <label class="camera-name" for="camera-offset-{{ loop.index }}">{{ cam.name }} <span>({{ cam.count }} photo{{ '' if cam.count == 1 else 's' }})</span></label>
+      <input id="camera-offset-{{ loop.index }}" class="camera-offset" type="text" inputmode="text" maxlength="24" value="{{ cam.offset_text }}" placeholder="+0:00:00" data-offset="{{ cam.offset }}">
+    </div>
+    {% endfor %}
+  </div>
+  <div class="day-editor-actions">
+    <button type="button" class="editor-btn" id="cameras-save">Save</button>
+    <button type="button" class="editor-btn secondary" id="cameras-cancel">Cancel</button>
+  </div>
+</div>
+{% endif %}
 {% endif %}

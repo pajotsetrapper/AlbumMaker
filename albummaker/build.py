@@ -35,9 +35,10 @@ from urllib.parse import quote
 from . import __version__
 from .cli import (add_content_arg, add_date_check_args, add_location_args, add_offline_args, add_template_arg, add_timezone_arg,
                   large_thumb_size_arg, positive_thumb_size, resolve_date_range, tz_offset_hours)
-from .content import (ContentFileError, hidden_rels, is_hidden, load_or_init_content, parse_content_file,
+from .content import (ContentFileError, default_content, hidden_rels, is_hidden, load_or_init_content, parse_content_file,
                       report_unknown_photo_keys, resolve_content_path)
 from .imaging import display_jpeg, image_thumbnails, open_upright, thumbnails_from, video_thumbnails
+from .corrections import apply_corrections, apply_day_orders, report_corrections
 from .locations import describe_days, localize_items, locate_items
 from .metadata import HEIF_SUPPORT, check_ffmpeg, meta_from_json, meta_to_json, read_metadata
 from .model import BROWSER_NATIVE_IMAGE_EXTS, VIDEO_EXTS, StaticOutputs
@@ -886,9 +887,11 @@ def build_trip(args, date_range, library_root: Optional[Path] = None,
     # check the content file *before* the (possibly long) processing step, so
     # a typo is reported immediately and never leads to the file being rewritten
     skip_rels = set()
+    early_content = default_content()
     if content_path.exists():
         try:
-            skip_rels = hidden_rels(parse_content_file(content_path))
+            early_content = parse_content_file(content_path)
+            skip_rels = hidden_rels(early_content)
         except ContentFileError as e:
             print(f"! {e}\n  Nothing was changed. Fix the file and run again.", file=sys.stderr)
             sys.exit(1)
@@ -913,6 +916,9 @@ def build_trip(args, date_range, library_root: Optional[Path] = None,
     assign_rel_paths(items, args.input)
 
     localize_items(items, args)
+    # the dates, camera clocks and locations corrected in the editor (the order of each
+    # day's photos is applied once they are grouped)
+    report_corrections(apply_corrections(items, early_content))
     if not args.no_date_check:
         apply_date_check(items, date_range)
     located = locate_items(items, args, exclude_dirs=(args.output,) + ((library_root,) if library_root else ()))
@@ -923,6 +929,7 @@ def build_trip(args, date_range, library_root: Optional[Path] = None,
           f"{gps_count} with GPS location).")
 
     days = group_by_day(items)
+    apply_day_orders(days, early_content)
     describe_days(days, items, located, args)
     print(f"Grouped into {len(days)} day(s).")
 
@@ -956,6 +963,7 @@ def build_trip(args, date_range, library_root: Optional[Path] = None,
             print("No photos or videos left to show: every one is marked hidden.", file=sys.stderr)
             sys.exit(1)
         days = group_by_day(items)
+        apply_day_orders(days, content)
         describe_days(days, items, located, args)
         skip_rels = skip_rels | hidden_now
 

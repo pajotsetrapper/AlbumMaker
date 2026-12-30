@@ -683,7 +683,8 @@ need more processing and memory; Off disables them.</li>
 site. Off by default. There is no password, so use it only on a trusted network. Other devices can
 look but not edit, unless they open the editor link.</li>
 <li><b>Disable all in-page editing:</b> prevents edits to captions, favorites, hidden photos,
-covers, titles and descriptions, for everyone. Off by default.</li>
+covers, titles, descriptions, dates, places, camera clocks and photo order, and <b>Look for new photos</b>,
+for everyone. Off by default.</li>
 <li><b>Only browsers with the editor link can edit (not this computer):</b> editing is allowed only in a
 browser opened with the private editor link (<b>Open editing link (private)</b>, also printed in
 Activity), even on this computer. Off by default: this computer can always edit, and the editor link is
@@ -775,8 +776,9 @@ viewer.</li>
 <b>Esc</b> back to the trip homepage (it closes anything open first; on a trip's homepage it goes back
 to the trip list). In the slideshow: <b>&larr;</b> / <b>&rarr;</b> previous / next photo, <b>Space</b>
 play / pause, <b>+</b> / <b>-</b> / <b>0</b> zoom in / out / reset, <b>I</b> details panel, <b>F</b>
-true full-screen, <b>K</b> Ken Burns on / off, <b>L</b> play a Live Photo's clip, <b>S</b> favorite, <b>P</b> full page, <b>D</b> spread (these three when editing), <b>Esc</b> close
-the details panel, then the viewer. Shortcuts are off while you type in a caption or title box.</p>
+true full-screen, <b>K</b> Ken Burns on / off, <b>L</b> play a Live Photo's clip, <b>S</b> favorite, <b>P</b> full page, <b>D</b> spread, <b>N</b> keep ordinary (these four when editing), <b>Esc</b> close
+the details panel, then the viewer. On a day page while editing, <b>Alt+&larr;</b> / <b>Alt+&rarr;</b> move the
+selected photo one place earlier / later. Shortcuts are off while you type in a caption or title box.</p>
 <p><b>Editing</b> (live server; on this computer, or in a browser opened with the editor link).
 Changes are saved immediately to <code>trip_content.json</code> in the trip's photos folder.</p>
 <ul>
@@ -802,9 +804,19 @@ makes it the cover of the whole trip in the trip list.</li>
 <li><b>Hide</b> / <b>Unhide:</b> hidden photos are never shown to visitors and are left out of a
 static site entirely; you still see them, dimmed, so you can unhide them. Your files are never
 changed or deleted.</li>
+<li><b>A camera whose clock was wrong:</b> open one of its photos, press <b>I</b> (<b>Info</b>), type under
+<b>Correct</b> when it was really taken (a phone photo of the same moment tells you), and click
+<b>Shift all photos from &hellip;</b>. Every photo from that camera (same make and model) moves by the same
+amount. <b>Camera clocks</b> on the trip's homepage lists the cameras and their corrections.</li>
+<li><b>One photo's date or place:</b> under <b>Correct</b>, <b>Set for this photo</b> gives it another date and
+time (also a photo on the Unsorted page), and <b>Set on the map</b> lets you click where it was taken.</li>
+<li><b>Order of a day's photos:</b> drag a thumbnail onto another (or <b>Alt+&larr;</b> / <b>Alt+&rarr;</b>).
+The order is used on the site and in the print album; <b>Back to time order</b> undoes it.</li>
+<li><b>Look for new photos</b> on the trip's homepage reads the folder again, so photos and GPX tracks
+you added show up without restarting the server.</li>
 </ul>
 <p><b>Trip title and subtitle:</b> use <b>Edit title &amp; subtitle</b> on the trip's homepage. They
-are stored, together with the day texts, captions, favorites, hidden photos and covers, in
+are stored, together with the day texts, captions, favorites, hidden photos, covers and corrections, in
 <code>trip_content.json</code> in the trip's photos folder. A new file starts with the folder's name
 as the title. You can also edit the <code>"title"</code> and <code>"subtitle"</code> lines with a text
 editor, then refresh the live page or create the static site again.</p>
@@ -1818,7 +1830,8 @@ class MainWindow(QMainWindow):
         self.lan.setToolTip("Anyone on your local network can access the site; there is no login.")
         form.addRow("", self.lan)
         self.read_only = QCheckBox("Disable all in-page editing")
-        self.read_only.setToolTip("Prevent changes to captions, favorites, hidden photos, covers, titles, and descriptions.")
+        self.read_only.setToolTip("Prevent changes to captions, favorites, hidden photos, covers, titles, descriptions, "
+                                  "dates, places, camera clocks and photo order.")
         form.addRow("", self.read_only)
         self.editor_link_only = QCheckBox("Only browsers with the editor link can edit (not this computer)")
         self.editor_link_only.setToolTip(

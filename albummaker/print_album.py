@@ -34,6 +34,7 @@ from .content import ContentFileError, default_content, day_text, parse_content_
 from .content import resolve_content_path, trip_subtitle, trip_title
 from .export_report import write_report
 from .imaging import LANCZOS, open_upright
+from .corrections import apply_corrections, apply_day_orders, report_corrections
 from .locations import describe_days, localize_items, locate_items
 from .model import DayGroup, MediaItem
 from .print_layout import (
@@ -546,7 +547,7 @@ def _map_points(days: list[DayGroup]) -> tuple[list, list]:
         for stretch in day.track:
             if len(stretch) >= 2:
                 tracks.append([(float(lat), float(lon)) for lat, lon in stretch])
-        route = [(float(item.lat), float(item.lon)) for item in day.items
+        route = [(float(item.lat), float(item.lon)) for item in day.by_time
                  if item.has_gps and not item.dt_is_fallback]
         if len(route) >= 2 and not any(len(stretch) >= 2 for stretch in day.track):
             # Photo positions only stand in for a route when there is no GPS track.
@@ -2541,11 +2542,13 @@ def export_album(args) -> tuple[int, int]:
         if not items:
             raise ValueError("No supported photos or videos found.")
         localize_items(items, args)
+        report_corrections(apply_corrections(items, content))
         date_range = resolve_date_range(args, _ParserProxy())
         if not args.no_date_check:
             apply_date_check(items, date_range)
         located = locate_items(items, args)
         days = group_by_day(items)
+        apply_day_orders(days, content)
         place_cache = (PlaceCache(cache_file.with_name(f"{cache_file.stem}.places.json"))
                        if cache_file and not args.no_places else None)
         describe_days(days, items, located, args, place_cache=place_cache)
