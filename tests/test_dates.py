@@ -264,3 +264,54 @@ class DateRangeArgumentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ZoneKeyAndOffsetArgTests(unittest.TestCase):
+    def test_without_a_zone_name_the_cache_key_does_not_change_with_dst(self):
+        from unittest import mock
+        from albummaker import metadata, timezones
+        with mock.patch.object(timezones, "local_timezone_name", return_value=None):
+            key = metadata.video_zone_key()
+        year = datetime.now().year
+        standard = min(datetime(year, m, 1).astimezone().utcoffset() for m in (1, 7))
+        self.assertEqual(key, f"local:{standard}")
+
+    def test_tz_offset_must_be_a_real_offset(self):
+        from albummaker.cli import tz_offset_hours
+        self.assertEqual(tz_offset_hours("-5.5"), -5.5)
+        for bad in ("nan", "inf", "30", "-15", "two"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                tz_offset_hours(bad)
+
+
+class ExifDetailTests(unittest.TestCase):
+    def test_a_hemisphere_stored_as_bytes_keeps_its_sign(self):
+        from albummaker.metadata import _gps_from_exif
+        got = _gps_from_exif({"GPSLatitude": (10, 0, 0), "GPSLatitudeRef": b"S",
+                              "GPSLongitude": (20, 0, 0), "GPSLongitudeRef": b"W\x00"})
+        self.assertEqual(got, (-10.0, -20.0))
+
+    def test_very_large_photos_are_not_refused_as_decompression_bombs(self):
+        from PIL import Image
+        import albummaker.metadata  # noqa: F401  (sets the limit)
+        self.assertGreaterEqual(Image.MAX_IMAGE_PIXELS, 16320 * 12240)   # a 200 MP phone photo
+
+
+class UnreadableFileCacheTests(unittest.TestCase):
+    def test_a_file_that_failed_is_skipped_until_it_changes_or_a_day_passes(self):
+        from unittest import mock
+        from albummaker.metadata import MetadataCache
+        tmp = Path(tempfile.mkdtemp(prefix="albummaker-test-"))
+        bad = tmp / "bad.jpg"
+        bad.write_bytes(b"not a photo")
+        cache = MetadataCache(tmp / "index.json", None)
+        self.assertIsNone(cache.failed("bad.jpg", bad))
+        cache.put_failed("bad.jpg", bad, "cannot identify image file")
+        cache.save({"bad.jpg"})
+        again = MetadataCache(tmp / "index.json", None)
+        self.assertEqual(again.failed("bad.jpg", bad), "cannot identify image file")
+        self.assertIsNone(again.get("bad.jpg", bad, "image"))
+        with mock.patch("albummaker.metadata.time.time", return_value=__import__("time").time() + 2 * 86400):
+            self.assertIsNone(again.failed("bad.jpg", bad))
+        bad.write_bytes(b"still not a photo, but changed")
+        self.assertIsNone(again.failed("bad.jpg", bad))

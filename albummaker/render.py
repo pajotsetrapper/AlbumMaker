@@ -203,7 +203,7 @@ def trip_cover_item(days: list, content: dict) -> Optional[MediaItem]:
     real = [d for d in days if not d.is_unknown] or days
     want = content.get("cover")
     if isinstance(want, str) and want:
-        for d in real:
+        for d in days:              # wherever it was taken, Unsorted included
             for it in d.items:
                 if want in it.content_keys:
                     return it

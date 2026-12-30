@@ -19,6 +19,12 @@ from typing import Optional
 
 from PIL import Image
 from PIL.ExifTags import GPSTAGS
+
+# Pillow refuses images over about 179 megapixels as possible "decompression bombs",
+# a guard for servers decoding uploads from strangers. These are the user's own photos:
+# 200 MP phone modes and stitched panoramas are real, and were silently left out. One
+# gigapixel still refuses a file that would need tens of GB to decode.
+Image.MAX_IMAGE_PIXELS = 1_000_000_000
 from .ffmpeg_setup import find_multimedia_tool    # re-exported: it used to be defined here
 from .timezones import get_timezone
 from .util import external_tool_env
@@ -119,15 +125,23 @@ def _to_deg(value) -> float:
     return float(d) + float(m) / 60.0 + float(s) / 3600.0
 
 
+def _ref_text(ref) -> str:
+    """A GPS hemisphere reference as text: some files store it as bytes (b'S'),
+    whose str() is "b'S'", which would lose the sign."""
+    if isinstance(ref, bytes):
+        ref = ref.decode("ascii", "ignore")
+    return str(ref).strip("\x00 ").upper()
+
+
 def _gps_from_exif(gps_ifd: dict) -> Optional[tuple]:
     if not gps_ifd or "GPSLatitude" not in gps_ifd or "GPSLongitude" not in gps_ifd:
         return None
     try:
         lat = _to_deg(gps_ifd["GPSLatitude"])
-        if str(gps_ifd.get("GPSLatitudeRef", "N")).upper().startswith("S"):
+        if _ref_text(gps_ifd.get("GPSLatitudeRef", "N")).startswith("S"):
             lat = -lat
         lon = _to_deg(gps_ifd["GPSLongitude"])
-        if str(gps_ifd.get("GPSLongitudeRef", "E")).upper().startswith("W"):
+        if _ref_text(gps_ifd.get("GPSLongitudeRef", "E")).startswith("W"):
             lon = -lon
         if not valid_gps(lat, lon):
             return None
@@ -496,7 +510,12 @@ def video_zone_key(tz_offset: Optional[float] = None, timezone_name: Optional[st
     if tz_offset is not None:
         return tz_offset
     from .timezones import local_timezone_name
-    local = local_timezone_name() or str(datetime.now().astimezone().utcoffset())
+    local = local_timezone_name()
+    if not local:
+        # no zone name (Windows, usually): the zone's standard offset, which unlike the
+        # current one does not change at every DST switch (which re-read every video)
+        year = datetime.now().year
+        local = str(min(datetime(year, month, 1).astimezone().utcoffset() for month in (1, 7)))
     return f"local:{local}"
 
 
@@ -594,6 +613,38 @@ class MetadataCache:
                              "meta": meta_to_json(meta, self.tz, self.timezone_name)}
         self.dirty = True
 
+    # A file that could not be read is tried again after this long even if unchanged:
+    # the failure may have been the drive's (a NAS waking up), not the file's.
+    FAILED_RETRY_SECONDS = 24 * 3600
+
+    def failed(self, rel: str, path: Path) -> Optional[str]:
+        """Why this file could not be read last time, if it hasn't changed since and the
+        failure is recent; else None (read it)."""
+        rec = self.entries.get(rel)
+        if not isinstance(rec, dict) or not isinstance(rec.get("failed"), str):
+            return None
+        try:
+            st = path.stat()
+        except OSError:
+            return None
+        if rec.get("size") != st.st_size or rec.get("mtime_ns") != st.st_mtime_ns:
+            return None
+        if not isinstance(rec.get("failed_at"), (int, float)) or \
+                time.time() - rec["failed_at"] > self.FAILED_RETRY_SECONDS:
+            return None
+        return rec["failed"]
+
+    def put_failed(self, rel: str, path: Path, error: str):
+        """Remember that this file could not be read, so a restart does not open it (or
+        run ffprobe on it, with its time-out) again while it is unchanged."""
+        try:
+            st = path.stat()
+        except OSError:
+            return
+        self.entries[rel] = {"size": st.st_size, "mtime_ns": st.st_mtime_ns,
+                             "failed": error[:300], "failed_at": time.time()}
+        self.dirty = True
+
     def get_comparison(self, name: str, other: str, sigs: list) -> Optional[bool]:
         """True if these two files, unchanged since, were found identical before."""
         if self.comparisons.get(name) != {"of": other, "sigs": sigs}:
@@ -609,6 +660,9 @@ class MetadataCache:
     def flush_if_due(self, seconds: float = 5.0):
         """Save what is known so far, at most every few seconds, so that stopping
         a long first index does not lose it. Nothing is pruned here."""
+        # each save writes the whole file: a big cache is saved less often, or a first
+        # index of tens of thousands of files would spend its time rewriting it
+        seconds *= 1 + len(self.entries) / 5000
         if self.dirty and time.monotonic() - self._saved_at >= seconds:
             self._write()
 

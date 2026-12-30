@@ -293,12 +293,6 @@ def _pyinstaller(
         "albummaker",
         "--collect-all",
         "tzdata",
-        "--hidden-import",
-        "albummaker.build",
-        "--hidden-import",
-        "albummaker.server",
-        "--hidden-import",
-        "albummaker.print_album",
         *extra,
     ]
     if node_runtime is not None and renderer_modules is not None:
@@ -310,6 +304,15 @@ def _pyinstaller(
         ))
     command.append(str(entry))
     _run(command)
+
+
+# Modules the command runner (tools/frozen_cli.py) loads by subcommand, so PyInstaller's
+# import scan may not find them by itself.
+ENGINE_HIDDEN_IMPORTS = [
+    "--hidden-import", "albummaker.build",
+    "--hidden-import", "albummaker.server",
+    "--hidden-import", "albummaker.print_album",
+]
 
 
 def _binary_argument(source: Path, destination: str) -> str:
@@ -353,7 +356,9 @@ def _build(output: Path) -> Path:
             "albummaker-cli",
             cli_dist,
             cli_work,
-            ["--onefile", "--collect-all", "pi_heif"],
+            # The engine is only imported by the command runner (the desktop app starts it
+            # as a separate program), so only its build pulls it in.
+            ["--onefile", "--collect-all", "pi_heif", *ENGINE_HIDDEN_IMPORTS],
             node_runtime=node_runtime,
             renderer_modules=renderer_modules,
         )

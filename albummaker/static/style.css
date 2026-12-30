@@ -7,6 +7,7 @@
   --parchment:#F1E9D8; --parchment-dim:#E4D9C0;
   --ink:#1F2A3D; --cream:#EDE6D6;
   --gold:#E3A857; --gold-dim:#B9863F; --teal:#4FA5A0;
+  --warn:#F6B35C;   /* warnings in text, on the navy background */
   --radius:14px;
   --wide:min(96vw,1700px);
   --serif:'Fraunces',Georgia,serif;
@@ -258,6 +259,7 @@ img,video{max-width:100%; display:block;}
 .fav-filter:hover{opacity:1;}
 .fav-filter.active{background:var(--gold); color:var(--navy-deep); border-color:var(--gold); opacity:1; font-weight:600;}
 .fav-filter[hidden]{display:none;}
+.thumb [data-caption][hidden]{display:none;}   /* a template's caption on a thumbnail, while the photo has none */
 
 /* print-album layout hints on favorites (editing only): "full page" and "two-page spread" */
 .layout-ico{width:1.1rem; height:.8rem; fill:none; stroke:currentColor; stroke-width:1.6; flex:none;}

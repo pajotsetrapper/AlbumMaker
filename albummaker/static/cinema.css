@@ -6,7 +6,8 @@
  * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 
 body.tpl-cinema{
-  --cn-bg:#0b0c10; --cn-bg-2:#14161d; --cn-text:#f4f1ea; --cn-dim:rgba(244,241,234,.68); --cn-faint:rgba(244,241,234,.42);
+  --cn-bg:#0b0c10; --cn-bg-2:#14161d; --cn-text:#f4f1ea; --cn-dim:rgba(244,241,234,.68); --cn-faint:rgba(244,241,234,.6);
+  --warn:#f8c25c;
   --cn-line:rgba(244,241,234,.16); --cn-accent:#ffb347; --cn-accent-2:#ff7a45;
   --cn-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --cn-display:var(--cn-sans);   /* big headings: heavy, tight, capitals */
@@ -56,9 +57,13 @@ body.tpl-cinema :focus-visible{outline:3px solid var(--cn-accent); outline-offse
   background:linear-gradient(180deg,rgba(6,7,10,.55) 0%,rgba(6,7,10,.05) 30%,rgba(6,7,10,.55) 68%,rgba(6,7,10,.94) 100%),
              linear-gradient(90deg,rgba(6,7,10,.65),transparent 62%);}
 .cn-bignum{position:absolute; z-index:-1; right:calc(var(--cn-pad) - .4rem); top:5.5rem; font-family:var(--cn-display); font-size:clamp(9rem,28vw,26rem); line-height:.8; letter-spacing:-.06em; font-weight:800;
-  color:transparent; -webkit-text-stroke:2px rgba(244,241,234,.2); user-select:none; pointer-events:none; transition:transform 1.4s cubic-bezier(.2,.6,.2,1), opacity 1s; transform:translateX(5%); opacity:0;}
+  color:transparent; -webkit-text-stroke:2px rgba(244,241,234,.2); user-select:none; pointer-events:none; transition:transform 1.4s cubic-bezier(.2,.6,.2,1), opacity 1s;}
+.cn-anim .cn-bignum{transform:translateX(5%); opacity:0;}
 .cn-scene.in-view .cn-bignum{transform:none; opacity:1;}
-.cn-content{position:relative; max-width:min(max(960px,56vw),1300px,100%); opacity:0; transform:translateY(34px); transition:opacity .9s ease .1s, transform .9s cubic-bezier(.2,.6,.2,1) .1s;}
+/* hidden until its scene is reached only once the script runs (.cn-anim): without it
+   (it failed to load, or the page is printed) the text must stay readable */
+.cn-content{position:relative; max-width:min(max(960px,56vw),1300px,100%); transition:opacity .9s ease .1s, transform .9s cubic-bezier(.2,.6,.2,1) .1s;}
+.cn-anim .cn-content{opacity:0; transform:translateY(34px);}
 .cn-scene.in-view .cn-content{opacity:1; transform:none;}
 .cn-kicker{font-size:.8rem; font-weight:700; letter-spacing:.2em; text-transform:uppercase; color:var(--cn-accent);}
 .cn-scene h1, .cn-scene h2{margin:.35rem 0 .4rem; font-family:var(--cn-display); font-weight:800; text-transform:uppercase; letter-spacing:-.045em; line-height:.9;
@@ -91,7 +96,8 @@ body.tpl-cinema :focus-visible{outline:3px solid var(--cn-accent); outline-offse
 
 /* the film strip of a day */
 .cn-strip{position:relative; display:flex; gap:6px; align-self:flex-start; width:min(max(820px,48vw),1100px,100%); margin-top:2rem; padding:18px 10px; background:#050608; border-radius:4px;
-  box-shadow:0 12px 40px rgba(0,0,0,.5); opacity:0; transform:translateY(24px); transition:opacity .9s ease .35s, transform .9s cubic-bezier(.2,.6,.2,1) .35s; text-decoration:none !important;}
+  box-shadow:0 12px 40px rgba(0,0,0,.5); transition:opacity .9s ease .35s, transform .9s cubic-bezier(.2,.6,.2,1) .35s; text-decoration:none !important;}
+.cn-anim .cn-strip{opacity:0; transform:translateY(24px);}
 .cn-scene.in-view .cn-strip{opacity:1; transform:none;}
 .cn-strip::before, .cn-strip::after{content:""; position:absolute; left:6px; right:6px; height:6px;
   background:repeating-linear-gradient(90deg,rgba(244,241,234,.72) 0 9px,transparent 9px 19px); border-radius:2px;}
@@ -245,6 +251,9 @@ body.tpl-cinema .editor-btn.secondary{background:#262a35; color:var(--cn-text);}
   .cn-gallery.size-xl .thumb{flex-basis:100%;}                       /* one frame per row on a phone */
   .cn-gallery-tools{margin-left:0;}
   .cn-bar-link + .cn-brand{display:none;}
+}
+@media print{
+  .cn-bignum, .cn-content, .cn-strip{transition:none !important; transform:none !important; opacity:1 !important;}
 }
 @media (prefers-reduced-motion:reduce){
   .cn-bg, .cn-bignum, .cn-content, .cn-strip{transition:none !important; transform:none !important; opacity:1 !important;}

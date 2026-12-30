@@ -6,6 +6,7 @@ into days."""
 
 from __future__ import annotations
 
+import dataclasses
 import filecmp
 import hashlib
 import os
@@ -173,24 +174,27 @@ def dedupe_groups(candidates: list, cache=None, rel: Optional[Callable[[Path], s
                 cache.flush_if_due()
         return same
 
-    seen = {}       # fingerprint -> [kept path, its group]
+    # fingerprint -> every kept file with it, and its group. A list: files that share a
+    # fingerprint but differ elsewhere (scans with the same header and a blank tail)
+    # must each stay findable, or a later true copy of the first would be missed.
+    seen = {}
     groups = []
     skipped = 0
     for path, media_type in candidates:
         sig = signatures[path]
         # a file whose size no other file has cannot have a duplicate
         fp = fast_fingerprint(path) if sig and sizes[sig[0]] > 1 else None
-        hit = seen.get(fp) if fp is not None else None
         # the fingerprint only samples each file, so confirm a match
         # byte-for-byte before skipping anything
-        if hit is not None and identical(hit[0], path):
+        hit = next((h for h in seen.get(fp, ()) if identical(h[0], path)), None) if fp is not None else None
+        if hit is not None:
             print(f"  ~ skipping {path.name}: exact duplicate of {hit[0].name}", file=sys.stderr)
             hit[1][2].append(path)
             skipped += 1
             continue
         group = (path, media_type, [])
         if fp is not None:
-            seen[fp] = (path, group)
+            seen.setdefault(fp, []).append((path, group))
         groups.append(group)
     if skipped:
         print(f"Skipped {skipped} duplicate file(s) (identical content to a file already found).")
@@ -501,8 +505,5 @@ def visible_days(days: list, content: dict, editable: bool = False) -> list:
         if items:
             # (the day's place names follow from `items`, so a hidden photo's
             # town isn't among them)
-            out.append(DayGroup(date_key=d.date_key, date_obj=d.date_obj, is_unknown=d.is_unknown,
-                                items=items, track=d.track, track_overview=d.track_overview,
-                                track_km=d.track_km, ascent_m=d.ascent_m, descent_m=d.descent_m,
-                                route_info=d.route_info))
+            out.append(dataclasses.replace(d, items=items))   # every other field kept as it is
     return out

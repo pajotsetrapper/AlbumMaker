@@ -98,6 +98,89 @@ class StaticHiddenDuplicateTests(TempDirTest):
         self.assertIn("meta", manifest["files"]["a/ok.jpg"])   # metadata cached for the next run
 
 
+class HiddenDuringBuildTests(TempDirTest):
+    """A photo hidden while the scan runs (in the live server, say) is left out too."""
+
+    def setUp(self):
+        super().setUp()
+        make_jpeg(self.photos / "secret.jpg", 1, color=(255, 0, 0))
+        make_jpeg(self.photos / "ok.jpg", 1, hour=13, color=(0, 255, 0))
+        self.out = self.tmp / "site"
+        self.write_content({"photos": {}})
+
+    def test_a_photo_hidden_during_the_scan_is_not_published(self):
+        real_scan = build.scan_media
+
+        def scan_then_hide(*args, **kwargs):
+            result = real_scan(*args, **kwargs)
+            self.write_content({"photos": {"secret.jpg": {"hidden": True}}})
+            return result
+        with mock.patch.object(build, "scan_media", scan_then_hide), \
+                mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+            build.main(["-i", str(self.photos), "-o", str(self.out), "--workers", "1"])
+        self.assertEqual(sorted(p.name for p in (self.out / "media").iterdir()), ["ok.jpg"])
+        self.assertEqual(sorted(p.name for p in (self.out / "thumbs").iterdir()), ["ok.jpg"])
+        pages = "".join(p.read_text(encoding="utf-8") for p in self.out.rglob("*.html"))
+        self.assertNotIn("secret", pages)
+        manifest = json.loads((self.out / scan.SITE_MARKER).read_text())
+        self.assertEqual(sorted(manifest["files"]), ["ok.jpg"])
+
+
+class ForeignOutputFolderTests(TempDirTest):
+    def test_an_unrelated_website_in_the_output_folder_is_not_overwritten(self):
+        make_jpeg(self.photos / "a.jpg", 1)
+        out = self.tmp / "mysite"
+        out.mkdir()
+        (out / "index.html").write_text("<html>my own page</html>", encoding="utf-8")
+        err = __import__("io").StringIO()
+        with mock.patch("sys.stdout"), mock.patch("sys.stderr", err), self.assertRaises(SystemExit):
+            build.main(["-i", str(self.photos), "-o", str(out), "--workers", "1"])
+        self.assertEqual((out / "index.html").read_text(encoding="utf-8"), "<html>my own page</html>")
+        self.assertIn("wasn't made by generate_site.py", err.getvalue())
+
+    def test_a_site_from_an_old_version_without_a_build_record_is_built_over(self):
+        out = self.tmp / "site"
+        out.mkdir()
+        (out / "index.html").write_text("<footer>Generated with generate_site.py, version 1.0</footer>")
+        self.assertIsNone(build.foreign_index_page(out))
+
+
+class OutputNameTests(unittest.TestCase):
+    def test_long_names_are_cut_to_a_byte_budget(self):
+        stem = build._natural_stem(Path("日" * 200 + ".jpg"))
+        self.assertLessEqual(len(stem.encode("utf-8")), 180)
+        self.assertTrue(stem and set(stem) == {"日"})
+
+    def test_windows_reserved_names_get_a_suffix(self):
+        self.assertEqual(build._natural_stem(Path("CON.jpg")), "CON_")
+        self.assertEqual(build._natural_stem(Path("com1.x.jpg")), "com1.x_")
+        self.assertEqual(build._natural_stem(Path("CONSOLE.jpg")), "CONSOLE")
+
+
+class ExportReportTextTests(unittest.TestCase):
+    def test_a_quote_in_a_linked_title_cannot_add_an_attribute(self):
+        from albummaker.export_report import _text
+        html = _text('Trip https://x.org/"onmouseover="alert(1)')
+        self.assertNotIn('"onmouseover', html)
+        self.assertIn('<a href="https://x.org/', html)
+
+
+class UnsortedTripCoverTests(unittest.TestCase):
+    def test_a_trip_cover_picked_from_unsorted_is_used(self):
+        from albummaker import library
+        from albummaker.model import DayGroup, MediaItem, UNKNOWN_DAY_KEY
+
+        def item(name):
+            return MediaItem(path=Path(name), media_type="image", dt=__import__("datetime").datetime(2026, 5, 1),
+                             dt_is_fallback=False, lat=None, lon=None, rel=name)
+        dated, undated = item("a.jpg"), item("b.jpg")
+        days = [DayGroup(date_key="2026-05-01", date_obj=None, items=[dated]),
+                DayGroup(date_key=UNKNOWN_DAY_KEY, date_obj=None, is_unknown=True, items=[undated])]
+        content = {"cover": "b.jpg", "days": {}}
+        self.assertIs(render.trip_cover_item(days, content), undated)
+        self.assertIs(library.trip_cover(days, content), undated)
+
+
 class RebuildCleanupTests(TempDirTest):
     """What a rebuild deletes, and what it must not."""
 
@@ -548,6 +631,21 @@ class LiveServerTests(TempDirTest):
         r, _ = self.request("GET", f"/thumb/{one.key}", headers={"Via": "1.1 proxy"})
         self.assertEqual(r.status, 404)
 
+    def test_visitors_get_new_map_tiles_only_near_the_trip(self):
+        self.start(editor_link_only=True)            # this computer is a visitor too
+        asked = []
+
+        class FakeTiles:
+            def get(self, z, x, y, download=True):
+                asked.append(download)
+                return None
+        self.app.shared.tiles = FakeTiles()
+        self.app.tile_area = (50.0, 4.0, 51.0, 5.0)
+        self.request("GET", "/tiles/3/4/2.png")              # low zoom: anywhere
+        self.request("GET", "/tiles/12/2099/1380.png")       # near (50.5 N, 4.5 E)
+        self.request("GET", "/tiles/12/100/100.png")         # far away
+        self.assertEqual(asked, [True, True, False])
+
     def test_editor_link_sets_a_cookie(self):
         self.start(editor_link_only=True)
         r, _ = self.request("POST", "/api/day", {"date": "2026-05-01", "title": "x"})
@@ -949,3 +1047,26 @@ class ZipappTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StopOnStdinEofTests(unittest.TestCase):
+    def test_the_server_stops_when_its_input_is_closed(self):
+        import io
+        stopped = threading.Event()
+
+        class FakeServer:
+            def shutdown(self):
+                stopped.set()
+        fake_stdin = mock.Mock()
+        fake_stdin.buffer = io.BytesIO(b"anything\n")      # read to the end: then closed
+        with mock.patch("sys.stdin", fake_stdin), mock.patch("sys.stdout"):
+            server.stop_when_stdin_closes(FakeServer()).join(5)
+        self.assertTrue(stopped.is_set())
+
+    def test_tile_area_covers_the_photos_and_tracks_with_a_margin(self):
+        from albummaker.model import DayGroup
+        item = mock.Mock(has_gps=True, lat=50.5, lon=4.5)
+        day = DayGroup(date_key="2026-05-01", date_obj=None, track=[[[51.0, 5.0]]])
+        s_, w, n, e = server.trip_area([item], [day])
+        self.assertLess(s_, 50.5); self.assertLess(w, 4.5); self.assertGreater(n, 51.0); self.assertGreater(e, 5.0)
+        self.assertIsNone(server.trip_area([], []))

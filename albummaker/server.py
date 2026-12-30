@@ -22,6 +22,7 @@ import copy
 import http.client
 import ipaddress
 import json
+import math
 import mimetypes
 import os
 import re
@@ -46,7 +47,7 @@ from markupsafe import Markup
 from . import __version__
 
 from .cli import (port_number, add_content_arg, add_date_check_args, add_location_args, add_offline_args, add_template_arg, add_timezone_arg,
-                  large_thumb_size_arg, positive_thumb_size, resolve_date_range)
+                  large_thumb_size_arg, positive_thumb_size, resolve_date_range, tz_offset_hours)
 from .content import (CAPTION_MAX, LAYOUTS, ContentFileError, day_text, default_content, hidden_rels, is_hidden,
                       load_or_init_content, photo_entry, parse_content_file, report_unknown_photo_keys,
                       resolve_content_path, set_cover, set_day_text, set_photo_fields, set_print_choices, set_trip_cover, set_trip_text,
@@ -156,15 +157,20 @@ def build_index(input_dir: Path, tz_offset: Optional[float], dedupe: bool,
     rel = relative_namer(input_dir)
     groups = dedupe_groups(candidates, cache, rel) if dedupe else no_dedupe_groups(candidates)
 
-    todo, metas = [], {}
+    todo, metas, known_bad = [], {}, 0
     for path, media_type, _ in groups:
         meta = cache.get(rel(path), path, media_type)
         if meta is not None:
             metas[path] = meta
+        elif cache.failed(rel(path), path) is not None:
+            known_bad += 1               # unchanged since it could not be read: not tried again
         else:
             todo.append((path, media_type))
     if metas:
         print(f"{len(metas)} file(s) taken from the index cache.")
+    if known_bad:
+        print(f"{known_bad} file(s) left out that could not be read last time and haven't changed "
+              f"since (they are tried again after a day, or when changed).", file=sys.stderr)
 
     total = len(todo)
     done = 0
@@ -185,6 +191,8 @@ def build_index(input_dir: Path, tz_offset: Optional[float], dedupe: bool,
                     print(f"[{done}/{total}] indexed {media_type:5s} {path.name}")
                 except Exception as e:
                     print(f"[{done}/{total}]  ! failed to index {path.name}: {e}", file=sys.stderr)
+                    if not isinstance(e, (FileNotFoundError, PermissionError)):   # the file's fault, not the moment's
+                        cache.put_failed(rel(path), path, str(e) or type(e).__name__)
 
     items = []
     for path, media_type, dups in groups:
@@ -330,6 +338,45 @@ def tile_url(template: str, z: int, x: int, y: int) -> str:
             .replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y)))
 
 
+# A visitor (not an editor) gets new tiles downloaded only around the trips: anywhere at
+# these low zoom levels (the whole world is 1,365 tiles), and near the trips' photos and
+# tracks above them. Otherwise anyone who can open the site could make this computer
+# download the whole world from the tile provider (whose usage policy forbids bulk
+# downloads, and who may block the address), filling the disk.
+TILE_ANY_ZOOM = 5
+TILE_AREA_MARGIN_DEG = 0.5
+
+
+def tile_bounds(z: int, x: int, y: int) -> tuple:
+    """(south, west, north, east) of a web-mercator tile, in degrees."""
+    n = 2 ** z
+
+    def lat(yy):
+        return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * yy / n))))
+    return lat(y + 1), x / n * 360 - 180, lat(y), (x + 1) / n * 360 - 180
+
+
+def trip_area(items: list, days: list) -> Optional[tuple]:
+    """(south, west, north, east) around a trip's photos and GPS tracks, with a margin
+    for looking around; None for a trip without locations."""
+    points = [(it.lat, it.lon) for it in items if it.has_gps]
+    points += [(p[0], p[1]) for d in days for stretch in d.track for p in stretch]
+    if not points:
+        return None
+    lats, lons = [p[0] for p in points], [p[1] for p in points]
+    pad_lat = max(TILE_AREA_MARGIN_DEG, (max(lats) - min(lats)) / 2)
+    pad_lon = max(TILE_AREA_MARGIN_DEG, (max(lons) - min(lons)) / 2)
+    return (max(-90.0, min(lats) - pad_lat), max(-180.0, min(lons) - pad_lon),
+            min(90.0, max(lats) + pad_lat), min(180.0, max(lons) + pad_lon))
+
+
+def tile_near(areas, z: int, x: int, y: int) -> bool:
+    if z <= TILE_ANY_ZOOM:
+        return True
+    s, w, n, e = tile_bounds(z, x, y)
+    return any(a is not None and s <= a[2] and n >= a[0] and w <= a[3] and e >= a[1] for a in areas)
+
+
 class TileCache:
     """Map tiles kept on disk, downloaded on first use. At most two downloads
     at once (as OSM asks), one download per tile however many requests
@@ -390,10 +437,13 @@ class TileCache:
             if entry[1] == 0 and self._locks.get(key) is entry:
                 del self._locks[key]
 
-    def get(self, z: int, x: int, y: int) -> Optional[Path]:
+    def get(self, z: int, x: int, y: int, download: bool = True) -> Optional[Path]:
         """The tile's file in the cache. A missing or old tile is downloaded
-        first; if that fails, an old cached copy is still used."""
+        first; if that fails, an old cached copy is still used. With
+        download=False a missing tile is None (an old one is still refreshed)."""
         path = self.path(z, x, y)
+        if not download and not path.is_file():
+            return None
         key = (z, x, y)
         entry = self._acquire(key)
         try:
@@ -608,6 +658,7 @@ class App:
         self.known_rels = set(self.by_rel)
         self.day_keys = {d.date_key for d in days}
         self.day_rels = {d.date_key: {it.rel for it in d.items} for d in days}
+        self.tile_area = trip_area(items, days)     # where visitors may have new map tiles fetched
 
     def __getattr__(self, name):
         # tiles, vendor, editor_token, the caches, ...: kept once, in Shared
@@ -1590,7 +1641,10 @@ class RequestHandler(BaseHTTPRequestHandler):
         if z > 19 or x >= 2 ** z or y >= 2 ** z:
             self.send_error(404, "No such tile")
             return
-        path = tiles.get(z, x, y)
+        library = self.server.library
+        apps = library.trips.values() if library is not None else (self.server.app,)
+        download = self._can_edit() or tile_near([a.tile_area for a in apps], z, x, y)
+        path = tiles.get(z, x, y, download=download)
         if path is None:
             self.send_error(404, "Tile not available")
             return
@@ -1656,7 +1710,7 @@ def build_parser() -> argparse.ArgumentParser:
                              "there's no login.")
     parser.add_argument("--thumb-size", type=positive_thumb_size, default=400,
                         help="Max thumbnail dimension in px (16-4096)")
-    parser.add_argument("--tz-offset", type=float, default=None,
+    parser.add_argument("--tz-offset", type=tz_offset_hours, default=None,
                         help="Fixed UTC offset in hours (e.g. 2 or -5.5) for converting VIDEO "
                              "timestamps to your trip's local time. Without it, iPhone videos use "
                              "their recorded local time. Photos are unaffected.")
@@ -1708,7 +1762,30 @@ def build_parser() -> argparse.ArgumentParser:
                              "cache file per trip.")
     parser.add_argument("--verbose", action="store_true",
                         help="Log every request (normally only errors and slow requests are shown).")
+    parser.add_argument("--stop-on-stdin-eof", action="store_true",
+                        help="Stop the server when its standard input is closed. For programs that start "
+                             "the server (the desktop app): it then stops cleanly when they close it, and "
+                             "also when they exit or crash.")
     return parser
+
+
+def stop_when_stdin_closes(server) -> threading.Thread:
+    """--stop-on-stdin-eof: a thread that reads standard input until it is closed (the
+    program that started the server closed it, exited or crashed), then stops the
+    server the normal way, so serve_forever returns and main() ends with code 0."""
+    def watch():
+        stream = getattr(sys.stdin, "buffer", sys.stdin)
+        try:
+            if stream is not None:
+                while stream.read(65536):
+                    pass
+        except (OSError, ValueError):
+            pass
+        print("\nStandard input was closed: stopping.", flush=True)
+        server.shutdown()
+    thread = threading.Thread(target=watch, name="stdin-eof-watch", daemon=True)
+    thread.start()
+    return thread
 
 
 def tile_host_credit(tile_url: str) -> str:
@@ -1871,6 +1948,8 @@ def main(argv=None):
               "this computer, so its visitors count as editors unless it adds proxy headers; use "
               "--editor-link-only with one.")
     print("Press Ctrl+C to stop.\n")
+    if args.stop_on_stdin_eof:
+        stop_when_stdin_closes(server)
 
     try:
         server.serve_forever()

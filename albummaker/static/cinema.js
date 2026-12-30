@@ -5,6 +5,9 @@
  * SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 
 const CN_ACCENT = '#ffb347';
+// the scenes' text fades in as they are reached: hidden (by cinema.css) only from here on,
+// so the page stays readable when the script does not load
+document.documentElement.classList.add('cn-anim');
 
 function cnReducedMotion(){
   return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -109,6 +112,13 @@ function cnOverviewMap(elId, days){
   return show;
 }
 
+function cnLoadBackground(scene){
+  const bg = scene.querySelector('.cn-bg[data-bg]');
+  if(!bg) return;
+  bg.style.backgroundImage = 'url("' + bg.dataset.bg.replace(/["\\\n]/g, c => c === '\n' ? '' : '\\' + c) + '")';
+  bg.removeAttribute('data-bg');
+}
+
 // Scenes fade in as they are reached, and onReading(i) is told which day is being read.
 function cnScenes(days, onReading){
   const scenes = Array.prototype.slice.call(document.querySelectorAll('.cn-scene[data-index]'));
@@ -121,9 +131,15 @@ function cnScenes(days, onReading){
     onReading(i);
   }
   if(!('IntersectionObserver' in window)){
-    scenes.forEach(s => s.classList.add('in-view'));
+    scenes.forEach(s => { s.classList.add('in-view'); cnLoadBackground(s); });
     return;
   }
+  // a day's big picture is fetched only when its scene is about a screen away, not every
+  // day's at once when the page opens (it can be the full-size photo)
+  const near = new IntersectionObserver(entries => entries.forEach(e => {
+    if(e.isIntersecting){ cnLoadBackground(e.target); near.unobserve(e.target); }
+  }), {rootMargin: '100% 0px'});
+  scenes.forEach(s => { if(s.querySelector('.cn-bg[data-bg]')) near.observe(s); });
   // in-view is set on reaching a scene and cleared once it is fully off screen, so the
   // entrance animation plays every time you come back to a day, not just the first time
   const seen = new IntersectionObserver(entries => entries.forEach(e => {

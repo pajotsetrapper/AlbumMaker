@@ -11,7 +11,11 @@ import subprocess
 from pathlib import Path
 from typing import Iterable, Optional
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageFile, ImageOps
+
+# A photo cut short (an interrupted card copy or AirDrop) is shown as far as it goes,
+# as browsers do, rather than being left out of the site altogether.
+ImageFile.LOAD_TRUNCATED_IMAGES = True
 
 from .metadata import ffmpeg_input, multimedia_tool
 from .util import external_tool_env

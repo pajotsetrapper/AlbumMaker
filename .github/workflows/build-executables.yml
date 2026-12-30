@@ -23,7 +23,7 @@ jobs:
             platform: windows-x64
             python: "3.14"
           - runner: macos-15
-            platform: macos-arm64
+            platform: macos-arm64-ffmpeg
             python: "3.14"
             ffmpeg: true
           - runner: macos-15-intel

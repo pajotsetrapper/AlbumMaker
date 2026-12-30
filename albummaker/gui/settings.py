@@ -7,11 +7,12 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import shutil
 import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple, Optional
-from ..app_paths import config_dir, settings_path
+from ..app_paths import cache_dir, settings_path
 from ..site_templates import DEFAULT_TEMPLATE, TEMPLATES, template_info
 from ..timezones import clean_recent_zones, get_timezone
 from ..routeinfo import parse_route_info
@@ -67,9 +68,9 @@ def default_settings() -> dict:
             "gpx_files": [],
         },
         "advanced": {
-            "tile_cache": str(config_dir() / "tile-cache"),
+            "tile_cache": str(cache_dir() / "tile-cache"),
             "tile_url": "",
-            "index_cache": str(config_dir() / "metadata-cache"),
+            "index_cache": str(cache_dir() / "metadata-cache"),
             "allow_hosts": [],
         },
     }
@@ -85,14 +86,52 @@ def expand_user(path: str) -> Path:
         return Path(path)
 
 
-def _merge_defaults(saved: object) -> dict:
+def _newer_version(saved: object) -> bool:
+    """True for a settings file written by a newer AlbumMaker (a higher version number)."""
+    version = saved.get("version") if isinstance(saved, dict) else None
+    return isinstance(version, int) and not isinstance(version, bool) and version > SETTINGS_VERSION
+
+
+def absolute_folder(text: str, what: str) -> Path:
+    """The folder typed for `what` ("the site", say), with ~ expanded. A relative path
+    would be taken relative to wherever the task happens to run (the app's settings
+    folder when packaged), not to anything the user can see, so it is refused."""
+    value = str(text).strip()
+    folder = expand_user(value)
+    if not value or not folder.is_absolute():
+        raise SettingsError(f"Choose a complete folder path for {what} (use Browse\u2026), "
+                            f"not {value!r}.")
+    return folder
+
+
+def _merge_defaults(saved: object, lenient: bool = False, notes: Optional[list] = None) -> dict:
+    """`saved` checked and completed with the defaults. Raises SettingsError.
+
+    lenient (reading the file at start-up): a file from a newer AlbumMaker is read
+    for what this version understands, and a choice this version does not offer
+    (a template or panorama level added later, or mistyped) falls back to its
+    default, with a line in `notes`, instead of resetting every setting (the trip
+    list included). A value of the wrong type is still an error. Not lenient (saving,
+    checking the window's own values): anything unknown is an error."""
+    notes = notes if notes is not None else []
     if not isinstance(saved, dict):
         raise SettingsError("Settings file must contain a JSON object.")
-    if saved.get("version") != SETTINGS_VERSION:
+    if saved.get("version") != SETTINGS_VERSION and not (lenient and _newer_version(saved)):
         raise SettingsError(
             f"Unsupported settings version: {saved.get('version')!r}. "
             f"Expected version {SETTINGS_VERSION}."
         )
+
+    def fallback(key: str, default, problem: str):
+        """library[key] is an unknown choice: an error, or (lenient, text) its default."""
+        value = merged["library"].get(key)
+        if lenient and isinstance(value, str):
+            notes.append(f"'library.{key}' {value!r} is not available in this version; "
+                         f"{default!r} is used instead.")
+            merged["library"][key] = default
+            return
+        raise SettingsError(problem)
+
     merged = default_settings()
     for key in ("trips", "output_dir", "recent_time_zones"):
         if key in saved:
@@ -140,7 +179,7 @@ def _merge_defaults(saved: object) -> dict:
     try:
         merged["library"]["template"] = template_info(merged["library"].get("template")).name
     except ValueError as exc:
-        raise SettingsError(f"'library.template': {exc}") from exc
+        fallback("template", DEFAULT_TEMPLATE, f"'library.template': {exc}")
     album_provider = merged["library"].get("album_provider", "fotofabriek")
     selected_album_format = merged["library"].get("album_format", "")
     if not isinstance(album_provider, str) or not isinstance(selected_album_format, str):
@@ -159,10 +198,11 @@ def _merge_defaults(saved: object) -> dict:
     merged["library"]["album_provider"] = album_provider
     merged["library"]["album_format"] = selected_album_format
     if merged["library"].get("album_spreads", "some") not in ("off", "few", "some", "many"):
-        raise SettingsError("'library.album_spreads' must be 'off', 'few', 'some' or 'many'.")
+        fallback("album_spreads", "some", "'library.album_spreads' must be 'off', 'few', 'some' or 'many'.")
     merged["library"].setdefault("album_spreads", "some")
     if merged["library"].get("album_template", "") not in ("", *TEMPLATES):
-        raise SettingsError(f"'library.album_template' must be empty or one of: {', '.join(TEMPLATES)}.")
+        fallback("album_template", "",
+                 f"'library.album_template' must be empty or one of: {', '.join(TEMPLATES)}.")
     merged["library"].setdefault("album_template", "")
     if not isinstance(merged["library"].get("album_shared", True), bool):
         raise SettingsError("'library.album_shared' must be true or false.")
@@ -217,20 +257,28 @@ def _merge_defaults(saved: object) -> dict:
         isinstance(host, str) for host in merged["advanced"]["allow_hosts"]
     ):
         raise SettingsError("'advanced.allow_hosts' must be a list of host names.")
+    merged["version"] = SETTINGS_VERSION
     return merged
 
 
-def load_settings(path: Optional[Path] = None) -> dict:
-    path = Path(path or settings_path())
+def _read_settings(path: Path, notes: list) -> tuple:
+    """(settings, True if the file came from a newer AlbumMaker), read leniently."""
     if not path.exists():
-        return default_settings()
+        return default_settings(), False
     try:
-        return _merge_defaults(json.loads(path.read_text(encoding="utf-8")))
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        return _merge_defaults(saved, lenient=True, notes=notes), _newer_version(saved)
     # (TypeError and friends: a value of a type nothing checked for, in a hand-edited
     # file; it must be recovered from like any damaged file, not stop the app starting)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, AttributeError,
             KeyError, ValueError) as exc:
         raise SettingsError(f"Could not read settings from {path}: {exc}") from exc
+
+
+def load_settings(path: Optional[Path] = None, notes: Optional[list] = None) -> dict:
+    """The settings file, read leniently (see _merge_defaults); what was changed
+    while reading it is added to `notes`."""
+    return _read_settings(Path(path or settings_path()), notes if notes is not None else [])[0]
 
 
 class LoadedSettings(NamedTuple):
@@ -244,6 +292,12 @@ class LoadedSettings(NamedTuple):
     moved_to: Optional[Path] = None
     #: Why the damaged file could not be moved aside, or "" when it was moved.
     move_error: str = ""
+    #: What was adjusted while reading a usable file (a choice this version does not
+    #: offer, a file from a newer version): worth telling, but nothing was reset.
+    notes: tuple = ()
+    #: Why saving must not overwrite the file (a newer version's file that could not
+    #: be copied first), or "".
+    save_blocked: str = ""
 
     @property
     def recovered(self) -> bool:
@@ -251,8 +305,9 @@ class LoadedSettings(NamedTuple):
 
     @property
     def can_save(self) -> bool:
-        """False when saving would overwrite a damaged file that is still in place."""
-        return not self.problem or self.moved_to is not None
+        """False when saving would overwrite a damaged file that is still in place, or a
+        newer version's file of which no copy could be made."""
+        return (not self.problem or self.moved_to is not None) and not self.save_blocked
 
 
 def move_aside(path: Path, now: Optional[datetime] = None) -> Path:
@@ -268,16 +323,49 @@ def move_aside(path: Path, now: Optional[datetime] = None) -> Path:
     return target
 
 
+def keep_newer_copy(path: Path, version, now: Optional[datetime] = None) -> Path:
+    """Copy a newer AlbumMaker's settings file to `<name>.v<version>-YYYYmmdd-HHMMSS`
+    before this version saves over it, so going back to the newer version can restore
+    the settings this one does not know. Raises OSError."""
+    stamp = (now or datetime.now()).strftime("%Y%m%d-%H%M%S")
+    base = path.with_name(f"{path.name}.v{version}-{stamp}")
+    target, number = base, 1
+    while os.path.lexists(target):
+        target = base.with_name(f"{base.name}-{number}")
+        number += 1
+    shutil.copy2(path, target)
+    return target
+
+
 def load_settings_or_recover(path: Optional[Path] = None,
                              now: Optional[datetime] = None) -> LoadedSettings:
     """Like load_settings(), but a damaged file does not stop the app: it is
     moved aside and the defaults are used. If it cannot be moved, the defaults
-    are still used and `can_save` is False, so the caller does not overwrite it."""
+    are still used and `can_save` is False, so the caller does not overwrite it.
+
+    A file written by a newer AlbumMaker is read for what this version understands,
+    after a copy of it was kept next to it (see keep_newer_copy); if no copy can be
+    made, `can_save` is False. Choices this version does not offer fall back to their
+    defaults (listed in `notes`)."""
     path = Path(path or settings_path())
+    notes = []
     try:
-        return LoadedSettings(load_settings(path), path)
+        settings, newer = _read_settings(path, notes)
     except SettingsError as exc:
         problem = str(exc)
+    else:
+        if not newer:
+            return LoadedSettings(settings, path, notes=tuple(notes))
+        try:
+            version = json.loads(path.read_text(encoding="utf-8")).get("version")
+            copy = keep_newer_copy(path, version, now)
+        except (OSError, ValueError, AttributeError) as exc:
+            notes.insert(0, f"{path} was written by a newer version of AlbumMaker. No copy of it "
+                            f"could be made ({exc}), so changes made now are not saved over it.")
+            return LoadedSettings(settings, path, notes=tuple(notes), save_blocked=str(exc))
+        notes.insert(0, f"{path} was written by a newer version of AlbumMaker. Settings this "
+                        f"version does not know are kept in a copy: {copy}")
+        return LoadedSettings(settings, path, notes=tuple(notes))
     try:
         moved_to = move_aside(path, now)
     except OSError as exc:

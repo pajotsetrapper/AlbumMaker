@@ -22,6 +22,18 @@ def large_thumb_size_arg(value: str) -> int:
     return positive_thumb_size(value)
 
 
+def tz_offset_hours(value: str) -> float:
+    """--tz-offset: hours east of UTC, -14 to 14 (every real zone is within that).
+    Checked here: nan or 1e9 would otherwise fail later, once for every video."""
+    try:
+        hours = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a number of hours, such as 2 or -5.5")
+    if not -14 <= hours <= 14:      # (also false for nan)
+        raise argparse.ArgumentTypeError(f"{value} is not a UTC offset: use -14 to 14 hours")
+    return hours
+
+
 def port_number(value: str) -> int:
     """argparse type for --port: 1 to 65535. (0 would bind a random port, but the
     printed addresses and the editor link are made from the number given.)"""

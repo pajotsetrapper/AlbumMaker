@@ -304,6 +304,27 @@ class GuiSettingsTests(unittest.TestCase):
         )
         self.assertEqual(offline_assets_dir(), settings_file_folder / "offline-assets")
 
+    def test_default_caches_are_kept_out_of_the_roaming_profile_on_windows(self):
+        from albummaker.app_paths import cache_dir
+        with mock.patch("albummaker.app_paths.sys.platform", "win32"), mock.patch.dict(
+            "os.environ",
+            {"APPDATA": "C:/Users/example/AppData/Roaming", "LOCALAPPDATA": "C:/Users/example/AppData/Local",
+             "ALBUMMAKER_CONFIG_DIR": ""},
+            clear=False,
+        ):
+            self.assertEqual(cache_dir(), Path("C:/Users/example/AppData/Local/AlbumMaker"))
+            settings = default_settings()
+            self.assertEqual(Path(settings["advanced"]["tile_cache"]),
+                             Path("C:/Users/example/AppData/Local/AlbumMaker/tile-cache"))
+            self.assertEqual(config_dir(), Path("C:/Users/example/AppData/Roaming/AlbumMaker"))
+
+    def test_output_folders_must_be_complete_paths(self):
+        from albummaker.gui.settings import absolute_folder
+        self.assertEqual(absolute_folder("~/sites", "the site"), Path.home() / "sites")
+        for relative in ("site", "./site", ""):
+            with self.assertRaisesRegex(SettingsError, "complete folder path"):
+                absolute_folder(relative, "the site")
+
     def test_application_data_directory_uses_platform_conventions(self):
         with mock.patch("albummaker.app_paths.sys.platform", "darwin"), mock.patch(
             "albummaker.app_paths.Path.home", return_value=Path("/home/example")
@@ -345,7 +366,7 @@ class GuiSettingsTests(unittest.TestCase):
     def test_rejects_invalid_settings_version_and_shape(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "settings.json"
-            path.write_text('{"version": 99}', encoding="utf-8")
+            path.write_text('{"version": 0}', encoding="utf-8")     # (a newer version is read: see below)
             with self.assertRaises(SettingsError):
                 load_settings(path)
 
@@ -471,6 +492,19 @@ class GuiCommandTests(unittest.TestCase):
         _, date_range = trip_args(args, entry, self.library)
         self.assertEqual(date_range[0].strftime("%Y-%m-%d"), "2024-05-01")
         self.assertEqual(date_range[1].strftime("%Y-%m-%d"), "2024-05-04")
+
+    def test_server_command_stops_when_its_input_is_closed(self):
+        command = server_command("python", self.library, self.settings)
+        self.assertIn("--stop-on-stdin-eof", command)
+
+    def test_video_utc_offset_accepts_a_decimal_comma_and_refuses_out_of_range(self):
+        self.settings["build"]["tz_offset"] = "-5,5"
+        command = build_command("python", self.library, "/tmp/out", self.settings)
+        self.assertEqual(command[command.index("--tz-offset") + 1], "-5.5")
+        for bad in ("30", "nan", "inf", "abc"):
+            self.settings["build"]["tz_offset"] = bad
+            with self.assertRaisesRegex(ValueError, "Video UTC offset"):
+                build_command("python", self.library, "/tmp/out", self.settings)
 
     def test_server_command_requires_a_tile_cache_folder(self):
         self.settings["advanced"]["tile_cache"] = ""
@@ -715,12 +749,56 @@ class SettingsRecoveryTests(unittest.TestCase):
     def test_invalid_values_are_reported_and_an_earlier_backup_is_kept(self):
         earlier = self.folder / "settings.json.bad-20261111-093005"
         earlier.write_text("earlier", encoding="utf-8")
-        self.path.write_text(json.dumps({"version": 99}), encoding="utf-8")
+        self.path.write_text(json.dumps({"version": 0}), encoding="utf-8")
         loaded = load_settings_or_recover(self.path, now=self.NOW)
         self.assertIn("Unsupported settings version", loaded.problem)
         self.assertEqual(loaded.moved_to, self.folder / "settings.json.bad-20261111-093005-1")
         self.assertEqual(earlier.read_text(encoding="utf-8"), "earlier")
-        self.assertEqual(json.loads(loaded.moved_to.read_text(encoding="utf-8")), {"version": 99})
+        self.assertEqual(json.loads(loaded.moved_to.read_text(encoding="utf-8")), {"version": 0})
+
+    def test_a_newer_versions_file_is_read_and_a_copy_is_kept(self):
+        saved = default_settings()
+        saved["version"] = 99
+        saved["trips"] = [{"path": "/photos/Italy", "timezone": ""}]
+        saved["library"]["title"] = "Holidays"
+        saved["future_section"] = {"something": True}
+        self.path.write_text(json.dumps(saved), encoding="utf-8")
+        loaded = load_settings_or_recover(self.path, now=self.NOW)
+        self.assertFalse(loaded.recovered)          # nothing was reset: the trip list is still there
+        self.assertTrue(loaded.can_save)
+        self.assertEqual(loaded.settings["trips"], saved["trips"])
+        self.assertEqual(loaded.settings["library"]["title"], "Holidays")
+        self.assertEqual(loaded.settings["version"], 1)        # saved as this version's file
+        copy = self.folder / "settings.json.v99-20261111-093005"
+        self.assertEqual(json.loads(copy.read_text(encoding="utf-8")), saved)
+        self.assertTrue(self.path.exists())
+        self.assertIn(str(copy), loaded.notes[0])
+
+    def test_a_newer_versions_file_is_not_saved_over_without_a_copy(self):
+        saved = default_settings()
+        saved["version"] = 99
+        self.path.write_text(json.dumps(saved), encoding="utf-8")
+        with mock.patch("albummaker.gui.settings.shutil.copy2", side_effect=PermissionError("denied")):
+            loaded = load_settings_or_recover(self.path, now=self.NOW)
+        self.assertFalse(loaded.can_save)
+        self.assertIn("denied", loaded.save_blocked)
+
+    def test_a_choice_this_version_does_not_offer_falls_back_alone(self):
+        saved = default_settings()
+        saved["trips"] = [{"path": "/photos/Italy", "timezone": ""}]
+        saved["library"].update(template="neon", album_spreads="lots", album_template="neon")
+        self.path.write_text(json.dumps(saved), encoding="utf-8")
+        loaded = load_settings_or_recover(self.path, now=self.NOW)
+        self.assertFalse(loaded.recovered)
+        self.assertEqual(loaded.settings["trips"], saved["trips"])
+        self.assertEqual(loaded.settings["library"]["template"], default_settings()["library"]["template"])
+        self.assertEqual(loaded.settings["library"]["album_spreads"], "some")
+        self.assertEqual(loaded.settings["library"]["album_template"], "")
+        self.assertEqual(len(loaded.notes), 3)
+        self.assertTrue(any("neon" in note for note in loaded.notes))
+        # the window's own values are still checked strictly when saved
+        with self.assertRaises(SettingsError):
+            validate_settings(saved)
 
     def test_file_that_cannot_be_moved_is_left_alone_and_saving_is_blocked(self):
         self.path.write_text("not json", encoding="utf-8")
@@ -784,6 +862,88 @@ class MainWindowTests(unittest.TestCase):
             timers[0]()
             kill.assert_called_once()
         window._process = None
+
+    def test_a_server_is_first_asked_to_stop_by_closing_its_input(self):
+        from PySide6.QtCore import QProcess
+        window = self.make_window()
+        task = mock.Mock()
+        task.state.return_value = QProcess.ProcessState.Running
+        window._process, window._graceful_stop = task, True
+        timers = []
+        with mock.patch.object(window, "_terminate_process") as terminate, \
+                mock.patch("albummaker.gui.app.QTimer.singleShot", lambda ms, f: timers.append(f)):
+            window._stop_process()
+            task.closeWriteChannel.assert_called_once()
+            terminate.assert_not_called()           # not yet: the server may stop by itself
+            self.assertEqual(len(timers), 1)
+            timers[0]()                             # it did not stop in time
+            terminate.assert_called_once()
+        window._process = None
+
+    def test_a_server_that_stops_by_itself_when_its_input_closes_is_not_forced(self):
+        from PySide6.QtCore import QProcess
+        window = self.make_window()
+        process = QProcess(window)
+        process.finished.connect(window._on_finished)
+        script = "import sys\nsys.stdin.read()\nprint('bye')"
+        window._process, window._process_kind, window._graceful_stop = process, "server", True
+        process.start(sys.executable, ["-c", script])
+        self.assertTrue(process.waitForStarted(5000))
+        with mock.patch.object(window, "_terminate_process") as terminate, \
+                mock.patch.object(window, "_show_problem"):
+            window._stop_process()
+            self.assertTrue(process.waitForFinished(5000))
+            terminate.assert_not_called()
+        self.assertEqual(process.exitCode(), 0)
+
+    def test_a_failure_while_reporting_a_finished_task_still_frees_the_window(self):
+        window = self.make_window()
+        window._process, window._process_kind = mock.Mock(), "build"
+        with mock.patch.object(window, "_task_finished", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                window._on_finished(0, None)
+        self.assertIsNone(window._process)          # a new task can be started
+
+    def test_print_album_export_does_not_need_the_other_trip_folders(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as out:
+            window = self.make_window()
+            window._add_trip_item(tmp)
+            window._add_trip_item(str(Path(tmp) / "unplugged-disk-trip"))     # does not exist
+            window._update_trip_count()
+            window.album_radio.setChecked(True)
+            window.trip_table.selectRow(0)
+            window.output_dir.setText(str(Path(out) / "print"))
+            with mock.patch.object(window, "_save_from_ui", return_value=True), \
+                    mock.patch("albummaker.gui.app.QMessageBox.warning") as warning, \
+                    mock.patch.object(window, "_launch") as launch:
+                window._export_print_album()
+            warning.assert_not_called()
+            launch.assert_called_once()
+
+    def test_a_relative_output_folder_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            window = self.make_window()
+            window._add_trip_item(tmp)
+            window._update_trip_count()
+            window.output_dir.setText("site")
+            with mock.patch.object(window, "_save_from_ui", return_value=True), \
+                    mock.patch("albummaker.gui.app.QMessageBox.warning") as warning, \
+                    mock.patch.object(window, "_launch") as launch:
+                window._build_site()
+            launch.assert_not_called()
+            self.assertIn("complete folder path", warning.call_args[0][2])
+
+    def test_video_utc_offset_uses_a_decimal_point_in_every_language(self):
+        from PySide6.QtCore import QLocale
+        from PySide6.QtGui import QValidator
+        previous = QLocale()
+        QLocale.setDefault(QLocale("nl_BE"))
+        self.addCleanup(QLocale.setDefault, previous)
+        window = self.make_window()
+        validator = window.tz_offset.validator()
+        self.assertEqual(validator.validate("-5.5", 0)[0], QValidator.State.Acceptable)
+        window.tz_offset.setText("-5,5")              # saved by an earlier version
+        self.assertEqual(window._settings_from_ui()["build"]["tz_offset"], "-5.5")
 
     def test_closing_the_window_stops_a_task_without_reporting_a_problem(self):
         from PySide6.QtCore import QProcess

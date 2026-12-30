@@ -56,12 +56,20 @@ def _validate_common(build: dict, large_thumb_size: Optional[int] = None) -> Non
         raise ValueError("Thumbnail size must be between 16 and 4096 pixels.")
     if large_thumb_size and (not 16 <= large_thumb_size <= 4096 or large_thumb_size <= thumb_size):
         raise ValueError("High-resolution thumbnail size must be larger than the normal size, or Off.")
-    tz_offset = str(build.get("tz_offset", "")).strip()
+    tz_offset = normalize_tz_offset(build.get("tz_offset", ""))
     if tz_offset:
         try:
-            float(tz_offset)
+            hours = float(tz_offset)
         except ValueError as exc:
             raise ValueError("Video UTC offset must be a number, such as 2 or -5.5.") from exc
+        if not -24 <= hours <= 24:      # (also refuses nan and inf)
+            raise ValueError("Video UTC offset must be between -24 and 24 hours, such as 2 or -5.5.")
+
+
+def normalize_tz_offset(value) -> str:
+    """A video UTC offset as the command line wants it: "-5,5" (typed with a decimal
+    comma, as in Dutch or German) becomes "-5.5"."""
+    return str(value).strip().replace(",", ".")
 
 
 def _append_bool(args: list[str], enabled: bool, flag: str) -> None:
@@ -77,7 +85,7 @@ def _append_value(args: list[str], flag: str, value: str) -> None:
 
 def _shared_options(build: dict) -> list[str]:
     args = []
-    _append_value(args, "--tz-offset", build.get("tz_offset", ""))
+    _append_value(args, "--tz-offset", normalize_tz_offset(build.get("tz_offset", "")))
     _append_bool(args, build.get("no_dedupe", False), "--no-dedupe")
     _append_bool(args, build.get("no_live_photos", False), "--no-live-photos")
     _append_bool(args, build.get("no_date_check", False), "--no-date-check")
@@ -151,6 +159,10 @@ def server_command(python: str, library_file: Path, settings: dict) -> list[str]
     date_range = _validate_date_range(build)
     library = _library_with_date_range(library_file, date_range)
     args = _command_prefix(python, "serve") + ["--library", str(library)]
+    # The server stops by itself when this app closes its input (Stop, or this app
+    # quitting or crashing): a clean exit, so nothing is left running on the port,
+    # and the packaged helper's launcher can remove its unpacked files.
+    args.append("--stop-on-stdin-eof")
     args.extend(("--library-title", settings["library"]["title"].strip() or "Trips"))
     # (no --template: the live server remembers the one picked on its library page)
     args.extend(("--port", str(server["port"])))

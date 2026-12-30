@@ -697,3 +697,50 @@ class PlaceCacheTests(unittest.TestCase):
         places.apply_places(it, self.g, cache=places.PlaceCache(None, self.g))
         self.assertEqual(it[0].place, "Hamlet")
         self.assertEqual(list(Path(self._tmp.name).iterdir()), [])
+
+
+class AntimeridianTests(unittest.TestCase):
+    """A GPS track crossing ±180° (Fiji, the Pacific) stays on the right side of the world."""
+
+    def test_a_photo_between_two_fixes_across_the_antimeridian_stays_near_it(self):
+        from albummaker import gpx
+        self.assertAlmostEqual(abs(gpx._lon_between(179.99, -179.99, 0.5)), 180.0, places=6)
+        self.assertAlmostEqual(gpx._lon_between(179.98, -179.98, 0.25), 179.99, places=6)
+        self.assertAlmostEqual(gpx._lon_between(10.0, 20.0, 0.5), 15.0)
+
+    def test_simplifying_a_track_across_the_antimeridian_keeps_its_ends_only(self):
+        from albummaker import gpx
+        line = [(-17.0, 179.998), (-17.0, 179.999), (-17.0, -179.999), (-17.0, -179.998)]
+        self.assertEqual(gpx.simplify(line, 8), [line[0], line[-1]])   # a straight line, not round the world
+
+
+class MovedVideoDateTests(unittest.TestCase):
+    def test_a_video_moved_into_the_trips_zone_gets_its_new_date_in_the_details(self):
+        from albummaker import gpx
+        from albummaker.model import MediaItem
+        from albummaker.scan import format_long_date
+        photo = MediaItem(path=Path("p.jpg"), media_type="image", dt=datetime(2026, 5, 2, 7, 0),
+                          dt_is_fallback=False, lat=None, lon=None, utc_offset=540, utc_offset_src="exif")
+        video = MediaItem(path=Path("v.mp4"), media_type="video", dt=datetime(2026, 5, 1, 23, 30),
+                          dt_is_fallback=False, lat=None, lon=None, utc_offset=60, utc_offset_src="utc")
+        video.detail["date_note"] = format_long_date(video.dt)
+        self.assertEqual(gpx.localize_utc_videos([photo, video]), 1)
+        self.assertEqual(video.dt, datetime(2026, 5, 2, 7, 30))
+        self.assertEqual(video.detail["date_note"], format_long_date(datetime(2026, 5, 2, 7, 30)))
+
+
+class DayTrackZoneTests(unittest.TestCase):
+    def test_with_a_named_zone_a_day_is_cut_where_its_photos_offset_says(self):
+        from albummaker import gpx
+        from albummaker.model import DayGroup
+
+        class FakeTrack:
+            def stretches(self, start, end, with_elevation=False):
+                self.window = (start, end)
+                return []
+        zones = gpx.TimeZones([], timezone_name="Europe/Paris")
+        zones.by_day = {"2026-05-02": 540}           # the day's photos say +09:00 (Tokyo)
+        track = FakeTrack()
+        gpx.attach_day_tracks([DayGroup(date_key="2026-05-02", date_obj=datetime(2026, 5, 2))], track, zones)
+        start = datetime(2026, 5, 1, 15, 0, tzinfo=timezone.utc).timestamp()   # Tokyo midnight
+        self.assertEqual(track.window, (start, start + 86400))

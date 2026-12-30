@@ -9,6 +9,7 @@ body.tpl-scrapbook{
   --sb-paper:#f3ead8; --sb-paper-2:#eadcc0; --sb-card:#fffdf7;
   --sb-ink:#3b2f25; --sb-ink-2:#6b5a4a; --sb-faint:#9a8a76;
   --sb-red:#c4452d; --sb-red-dark:#9a3320; --sb-blue:#2f5d7c;
+  --warn:#8a3a0c;
   --sb-tape:rgba(236,200,112,.78); --sb-line:#d9c8a6;
   --sb-serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
   --sb-hand:"Segoe Print","Bradley Hand","Chalkboard SE","Marker Felt","Comic Sans MS","Comic Neue",cursive;

@@ -36,3 +36,38 @@ test('in a library, Esc on the Cinema homepage closes the enlarged map before le
   esc();                                              // now it leaves
   assert.equal(went().length, 1);
 });
+
+test('a caption edit shows on the Cinema thumbnail itself, and goes away when cleared', async () => {
+  const { w, d } = await load(fixture.cinemaSite, '/days/2026-05-01.html');
+  const thumb = (i) => d.querySelector('[data-slide-index="' + i + '"]');
+  const shown = (i) => thumb(i).querySelector('[data-caption]');
+  // a photo without a caption still has the (hidden) element, ready to be filled in
+  const empty = Array.from(d.querySelectorAll('[data-slide-index]')).findIndex((t) => !t.querySelector('img').alt);
+  assert.ok(empty >= 0);
+  assert.ok(shown(empty).hidden);
+  w.eval(`SLIDES[${empty}].caption = 'A new caption'; applyThumbState(${empty});`);
+  assert.equal(shown(empty).textContent, 'A new caption');
+  assert.ok(!shown(empty).hidden);
+  assert.equal(thumb(empty).getAttribute('aria-label'), 'A new caption');
+  w.eval(`SLIDES[${empty}].caption = ''; applyThumbState(${empty});`);
+  assert.ok(shown(empty).hidden);
+  assert.equal(thumb(empty).getAttribute('aria-label'), 'Open photo');
+});
+
+test('the Cinema homepage loads a day\'s background only when its scene comes near', async () => {
+  const far = await load(fixture.cinemaSite, '/index.html', { stubs: { visible: () => false } });
+  const days = (d) => Array.from(d.querySelectorAll('.cn-day .cn-bg'));
+  assert.ok(days(far.d).length > 1);
+  days(far.d).forEach((bg) => {
+    assert.ok(bg.dataset.bg, 'still waiting');
+    assert.equal(bg.style.backgroundImage, '');
+  });
+  const near = await load(fixture.cinemaSite, '/index.html', { stubs: { visible: () => true } });
+  days(near.d).forEach((bg) => {
+    assert.equal(bg.dataset.bg, undefined);
+    assert.match(bg.style.backgroundImage, /url\(/);
+  });
+  // without IntersectionObserver every background is loaded straight away
+  const old = await load(fixture.cinemaSite, '/index.html', { stubs: { noObserver: true } });
+  days(old.d).forEach((bg) => assert.match(bg.style.backgroundImage, /url\(/));
+});

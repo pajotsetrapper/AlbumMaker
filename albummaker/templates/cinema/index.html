@@ -34,7 +34,7 @@
 <main id="day-list">
   {% for d in days %}
   <section class="cn-scene cn-day" id="step-{{ loop.index0 }}" data-index="{{ loop.index0 }}">
-    <div class="cn-bg cover"{% if d.hero %} style="background-image:url('{{ d.hero }}')"{% endif %}></div>
+    <div class="cn-bg cover"{% if d.hero %} data-bg="{{ d.hero }}"{% endif %}></div>
     <div class="cn-shade"></div>
     <span class="cn-bignum" aria-hidden="true">{{ ('%02d' % d.day_number) if d.day_number else '??' }}</span>
     <div class="cn-content">
@@ -60,7 +60,7 @@
   <button type="button" class="cn-mini-toggle" id="cn-mini-toggle" aria-label="Enlarge the map" aria-expanded="false">&#x2922;</button>
 </div>
 
-{% if vendor %}<script src="{{ vendor }}leaflet/leaflet.js"></script>{% else %}<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>{% endif %}
+{% if vendor %}<script src="{{ vendor }}leaflet/leaflet.js"></script>{% else %}<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg==" crossorigin="anonymous"></script>{% endif %}
 <script src="{{ js_href }}"></script>
 <script>
 initSharpThumbs();

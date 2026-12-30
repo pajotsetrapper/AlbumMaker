@@ -75,7 +75,8 @@ class _StartupTimer:
 
 _startup = _StartupTimer()
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QProcess, QProcessEnvironment, QSize, QTimer, Qt, QUrl
+from PySide6.QtCore import (QEvent, QItemSelectionModel, QLocale, QLockFile, QProcess, QProcessEnvironment, QSize,
+                            QTimer, Qt, QUrl)
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontDatabase, QDoubleValidator, QIcon, QPalette,
                            QPixmap)
 from PySide6.QtWidgets import (
@@ -124,10 +125,12 @@ from .commands import (
     build_command,
     ffmpeg_install_command,
     offline_assets_command,
+    normalize_tz_offset,
     print_album_command,
     server_command,
 )
-from .settings import (LoadedSettings, expand_user, SettingsError, default_settings, load_settings_or_recover,
+from .settings import (LoadedSettings, absolute_folder, expand_user, SettingsError, default_settings,
+                       load_settings_or_recover,
                        prepare_metadata_cache, prepare_tile_cache, save_settings, settings_path,
                        validate_settings, write_library_file)
 from ..routeinfo import parse_route_info
@@ -962,6 +965,21 @@ class _VersionLabel(QLabel):
         return super().event(event)
 
 
+def _taskkill_path() -> str:
+    """Windows' taskkill by its full path: a bare name is looked up in the current and
+    the app's own folder first, where another program of that name could be."""
+    return os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "taskkill.exe")
+
+
+def _kill_quietly(process: QProcess) -> None:
+    """Kill `process` if it still runs; nothing if it ended (and was deleted) meanwhile."""
+    try:
+        if process.state() != QProcess.ProcessState.NotRunning:
+            process.kill()
+    except RuntimeError:        # the QProcess was already deleted
+        pass
+
+
 def _start_in_own_session(process: QProcess) -> bool:
     """On macOS and Linux, start the task as the leader of a new session (and so
     of its own process group), so stopping it can signal everything it started:
@@ -979,6 +997,27 @@ def _start_in_own_session(process: QProcess) -> bool:
     except (TypeError, ValueError, RuntimeError):  # pragma: no cover - older bindings
         return False
     return True
+
+
+def _single_instance_lock() -> Optional[QLockFile]:
+    """A lock held while this window is open, or None when another AlbumMaker window
+    holds it: two windows would each save their own settings over the other's. A lock
+    left behind by a crashed AlbumMaker is noticed (its process is gone) and taken over.
+    ALBUMMAKER_ALLOW_SECOND_INSTANCE=1 skips the check (tests, troubleshooting)."""
+    if os.environ.get("ALBUMMAKER_ALLOW_SECOND_INSTANCE") == "1":
+        return QLockFile(os.devnull)     # never locked: unlock() does nothing
+    folder = settings_path().parent
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return QLockFile(os.devnull)     # nowhere to keep a lock: don't stop the app starting
+    lock = QLockFile(str(folder / "albummaker-gui.lock"))
+    lock.setStaleLockTime(0)             # stale only when its process is gone, not after a while
+    if lock.tryLock(200):
+        return lock
+    if lock.error() != QLockFile.LockError.LockFailedError:
+        return QLockFile(os.devnull)     # the lock file can't be written (permissions): carry on
+    return None
 
 
 def settings_recovery_message(loaded: LoadedSettings) -> str:
@@ -1143,6 +1182,8 @@ class MainWindow(QMainWindow):
         self._progress: Optional[RunProgress] = None       # what the running task says it is doing
         self._preparing: Optional[PreparingDialog] = None  # the "please wait" pop-up (made on first use)
         self._result_dialog: Optional[ResultDialog] = None # the "ready" / "problem" pop-up
+        self._graceful_stop = False      # the running task stops by itself when its input is closed
+        self._build_folder = ""          # where the last static site was built (a complete path)
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(500)
@@ -1617,7 +1658,12 @@ class MainWindow(QMainWindow):
         time_box, time_form = _group("Video time handling")
         self.tz_offset = QLineEdit()
         self.tz_offset.setPlaceholderText("Use automatic handling")
-        self.tz_offset.setValidator(QDoubleValidator(-24.0, 24.0, 2, self.tz_offset))
+        offset_validator = QDoubleValidator(-24.0, 24.0, 2, self.tz_offset)
+        # The command line wants a decimal point. With the computer's language (Dutch,
+        # German, ...) the validator would accept "-5,5" and refuse "-5.5" instead.
+        offset_validator.setLocale(QLocale.c())
+        offset_validator.setNotation(QDoubleValidator.Notation.StandardNotation)
+        self.tz_offset.setValidator(offset_validator)
         self.tz_offset.setToolTip(
             "Optional fixed UTC offset in hours for videos in trips set to Automatic. "
             "This applies to live server and static-site generation."
@@ -1899,7 +1945,7 @@ class MainWindow(QMainWindow):
         build = self.settings["build"]
         self.thumb_size.setValue(int(build["thumb_size"]))
         self.large_thumb_size.setValue(int(build["large_thumb_size"]))
-        self.tz_offset.setText(str(build["tz_offset"]))
+        self.tz_offset.setText(normalize_tz_offset(build["tz_offset"]))   # "-5,5" saved by an earlier version
         self.workers.setValue(int(build["workers"] or 0))
         self.date_start.setText(str(build["date_range_start"]))
         self.date_end.setText(str(build["date_range_end"]))
@@ -2367,7 +2413,7 @@ class MainWindow(QMainWindow):
             "build": {
                 "thumb_size": self.thumb_size.value(),
                 "large_thumb_size": self.large_thumb_size.value(),
-                "tz_offset": self.tz_offset.text().strip(),
+                "tz_offset": normalize_tz_offset(self.tz_offset.text()),
                 "workers": self.workers.value() or "",
                 "no_dedupe": self.no_dedupe.isChecked(),
                 "no_live_photos": self.no_live_photos.isChecked(),
@@ -2427,6 +2473,7 @@ class MainWindow(QMainWindow):
         buttons.accepted.connect(dialog.accept)
         layout.addWidget(buttons)
         dialog.exec()
+        dialog.deleteLater()        # a child of the window: it would otherwise live as long as the window
 
     def _open_link(self, url: str) -> None:
         if not QDesktopServices.openUrl(QUrl(url)):
@@ -2497,6 +2544,7 @@ class MainWindow(QMainWindow):
         close.rejected.connect(dialog.reject)
         layout.addWidget(close)
         dialog.exec()
+        dialog.deleteLater()
 
     def _update_ffmpeg_button(self, force: bool = False) -> None:
         """Show the Install FFmpeg button only while FFmpeg cannot be found. The
@@ -2545,9 +2593,16 @@ class MainWindow(QMainWindow):
             suggested_command,
             was_declined,
         )
-        missing = None if force else self._ffmpeg_checker.fresh()
+        missing = self._ffmpeg_checker.fresh()
         if missing is None:
-            missing = ffmpeg_missing()
+            if force:
+                # The button is only shown while the last background check found no FFmpeg:
+                # go by that (searching PATH again here would freeze the window), and have
+                # the button follow a fresh check.
+                missing = True
+                self._update_ffmpeg_button(force=True)
+            else:
+                missing = ffmpeg_missing()
         if not missing:
             if force:
                 QMessageBox.information(self, "FFmpeg", "FFmpeg is already installed.")
@@ -2638,11 +2693,14 @@ class MainWindow(QMainWindow):
         self.settings = settings
         return True
 
+    @staticmethod
+    def _library_file_path() -> Path:
+        return settings_path().parent / "gui-trip-library.txt"
+
     def _prepare_library(self) -> Path:
         if not self._save_from_ui():
             raise SettingsError(f"Could not persist settings to {settings_path()}.")
-        target = settings_path().parent / "gui-trip-library.txt"
-        library = write_library_file(self.settings["trips"], target)
+        library = write_library_file(self.settings["trips"], self._library_file_path())
         self._library_paths = [trip["path"] for trip in self.settings["trips"]]
         return library
 
@@ -2685,7 +2743,11 @@ class MainWindow(QMainWindow):
         # asks gets "no input" at once, instead of waiting for an answer that never comes.
         # The print album is the one exception: its search for a book that fits asks whether
         # to keep going (see _ask_keep_searching), and the answer arrives on its input.
-        if kind != "print album":
+        # The live server (started with --stop-on-stdin-eof) is the other: its input stays
+        # open while it runs, and closing it is how it is asked to stop (see _stop_process).
+        # If this app crashes or is killed, the system closes it, and the server stops too.
+        self._graceful_stop = "--stop-on-stdin-eof" in arguments
+        if kind != "print album" and not self._graceful_stop:
             process.setStandardInputFile(QProcess.nullDevice())
         self._process_group = _start_in_own_session(process)
         process.readyReadStandardOutput.connect(self._read_process_output)
@@ -2754,14 +2816,16 @@ class MainWindow(QMainWindow):
 
     def _build_site(self) -> None:
         try:
-            library = self._prepare_library()
             output = self.output_dir.text().strip()
             if not output:
                 raise SettingsError("Choose an output folder before generating the site.")
+            output = str(absolute_folder(output, "the site"))
+            library = self._prepare_library()
             arguments = build_command(sys.executable, library, output, self.settings)
         except (OSError, SettingsError, ValueError, KeyError) as exc:
             QMessageBox.warning(self, "Cannot generate site", str(exc))
             return
+        self._build_folder = output
         self._launch("build", arguments)
 
     def _export_print_album(self, _checked: bool = False, *, find_books: bool = False) -> None:
@@ -2773,6 +2837,11 @@ class MainWindow(QMainWindow):
         if not output:
             QMessageBox.warning(self, "Choose an output folder", "Choose where to save the print album.")
             return
+        try:
+            output = str(absolute_folder(output, "the print album"))
+        except SettingsError as exc:
+            QMessageBox.warning(self, "Choose an output folder", str(exc))
+            return
         self._apply_trip_print_choices(only_if_changed=True)   # a choice made in the browser meanwhile
         row = selected[0].row()
         trip_item = self.trip_table.item(row, 0)
@@ -2782,7 +2851,11 @@ class MainWindow(QMainWindow):
         try:
             if not self._save_from_ui():
                 raise SettingsError(f"Could not persist settings to {settings_path()}.")
-            library_file = self._prepare_library()
+            # Not _prepare_library(): that checks every trip folder, and the album of this
+            # trip must not fail because another trip's disk is not plugged in. The album
+            # only uses where the library file is (the template picked in the browser is
+            # saved beside it), not what is in it.
+            library_file = self._library_file_path()
             arguments = print_album_command(
                 sys.executable, trip_path, output, self.settings, timezone=timezone,
                 provider=self.album_provider_combo.currentData() or "fotofabriek",
@@ -2946,7 +3019,18 @@ class MainWindow(QMainWindow):
             self._cleanup_process()
             self._update_actions()
 
-    def _on_finished(self, exit_code: int, _exit_status: QProcess.ExitStatus) -> None:
+    def _on_finished(self, exit_code: int, exit_status: QProcess.ExitStatus) -> None:
+        finished = self._process
+        try:
+            self._task_finished(exit_code, exit_status)
+        finally:
+            # Normally done by _task_finished (which may start the next task right after).
+            # If it failed before that, the window would be stuck on "A task is already running".
+            if finished is not None and self._process is finished:
+                self._cleanup_process()
+                self._update_actions()
+
+    def _task_finished(self, exit_code: int, _exit_status: QProcess.ExitStatus) -> None:
         self._read_process_output()
         if self._log_remainder:
             self._append_log(self._log_remainder)
@@ -3034,8 +3118,22 @@ class MainWindow(QMainWindow):
         self._progress = None
 
     def _present_result(self, dialog: ResultDialog) -> None:
-        self._result_dialog = dialog        # kept, so it is not collected while it is on screen
+        # Kept, so it is not collected while it is on screen; freed when it closes, or when
+        # the next one replaces it (each is a child of the window, which would keep it).
+        previous, self._result_dialog = self._result_dialog, dialog
+        if previous is not None:
+            try:
+                previous.close()
+                previous.deleteLater()
+            except RuntimeError:        # already deleted
+                pass
+        dialog.finished.connect(lambda _result, done=dialog: self._forget_result(done))
         dialog.present()
+
+    def _forget_result(self, dialog: ResultDialog) -> None:
+        if self._result_dialog is dialog:
+            self._result_dialog = None
+        dialog.deleteLater()
 
     def _editor_link_needed(self) -> bool:
         """The private editor link is shown only when somebody needs it: other devices may connect
@@ -3080,7 +3178,7 @@ class MainWindow(QMainWindow):
                                           addresses=addresses))
 
     def _show_build_done(self) -> None:
-        folder = self.output_dir.text().strip()
+        folder = getattr(self, "_build_folder", "") or str(expand_user(self.output_dir.text().strip()))
         self._present_result(ResultDialog(
             self, True, "Your site is ready!",
             "Your static site has been created. It is saved in this folder. Put the folder on a web "
@@ -3243,12 +3341,38 @@ class MainWindow(QMainWindow):
                 self._preparing.stopping()
             self.status_label.setText("Stopping…")
             self._append_log("Requesting process shutdown…")
+            # bound to this process: by the time a timer fires, the task may have stopped
+            # and a new one (the server started again) may be running, which must not be touched
+            stopping = self._process
+            if self._graceful_stop and self._close_input(stopping):
+                # The server stops by itself once its input is closed, and the packaged
+                # helper's launcher then removes its unpacked files (which a forced stop,
+                # the only kind Windows has, would leave behind in the temp folder).
+                QTimer.singleShot(3000, lambda: self._terminate_if_running(stopping))
+            else:
+                self._terminate_process()
+                QTimer.singleShot(3000, lambda: self._kill_if_running(stopping))
+            self._update_actions()
+
+    @staticmethod
+    def _close_input(process) -> bool:
+        """Close the task's input (how a server started with --stop-on-stdin-eof is asked
+        to stop). False if that could not be done."""
+        try:
+            process.closeWriteChannel()
+        except RuntimeError:            # the process object is already gone
+            return False
+        return True
+
+    def _terminate_if_running(self, process: Optional[QProcess] = None) -> None:
+        """The task did not stop after its input was closed: stop it the usual way."""
+        if process is not None and process is not self._process:
+            return
+        if self._process and self._process.state() != QProcess.ProcessState.NotRunning:
+            self._append_log("The server did not stop by itself; stopping it.")
             self._terminate_process()
-            # bound to this process: by the time the timer fires, the task may have stopped
-            # and a new one (the server started again) may be running, which must not be killed
             stopping = self._process
             QTimer.singleShot(3000, lambda: self._kill_if_running(stopping))
-            self._update_actions()
 
     def _kill_if_running(self, process: Optional[QProcess] = None) -> None:
         """Kill the task if it is still running. With `process`, only if that is still
@@ -3299,14 +3423,20 @@ class MainWindow(QMainWindow):
             # SIGKILL cannot be passed on by the launcher, so kill the whole group
             self._signal_process_group(signal.SIGKILL)
         elif process.processId():
+            # taskkill ends the launcher too. Not waited for here (that would freeze the
+            # window), and the launcher is not killed straight away either: taskkill finds
+            # the real server as the launcher's child, which it could not once that is gone.
             try:
-                subprocess.run(
-                    ["taskkill", "/PID", str(process.processId()), "/T", "/F"],
-                    capture_output=True, timeout=10,
+                subprocess.Popen(
+                    [_taskkill_path(), "/PID", str(process.processId()), "/T", "/F"],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
-            except (OSError, subprocess.SubprocessError):
+            except (OSError, ValueError):
                 pass
+            else:
+                QTimer.singleShot(1500, lambda: _kill_quietly(process))
+                return
         process.kill()
 
     def _update_actions(self) -> None:
@@ -3387,10 +3517,11 @@ class MainWindow(QMainWindow):
             self._stopping = True
             self._pending_server_start = False
             process = self._process
-            self._terminate_process()
-            if not process.waitForFinished(2500):
-                self._kill_process_tree()
-                process.waitForFinished(1000)
+            if not (self._graceful_stop and self._close_input(process) and process.waitForFinished(3000)):
+                self._terminate_process()
+                if not process.waitForFinished(2500):
+                    self._kill_process_tree()
+                    process.waitForFinished(1000)
         event.accept()
 
 
@@ -3454,13 +3585,20 @@ def main() -> int:
     app.setOrganizationName("AlbumMaker")
     app.setWindowIcon(_application_icon())
     _startup.mark("QApplication and icon ready")
+    instance_lock = _single_instance_lock()
+    if instance_lock is None:
+        QMessageBox.information(
+            None, "AlbumMaker is already open",
+            "AlbumMaker is already running. Switch to its window (look in the taskbar or Dock).\n\n"
+            "Two windows would overwrite each other's settings and trip list.")
+        return 0
     loaded = load_settings_or_recover()
     _startup.mark("settings file read")
     # Before the window exists, so the style sheet does not have to restyle it afterwards.
     theme = loaded.settings.get("appearance", {}).get("theme")
     apply_theme(theme if theme in THEME_STYLES else "dark")
     _startup.mark("theme applied")
-    blocked = "" if loaded.can_save else (loaded.move_error or "unknown error")
+    blocked = "" if loaded.can_save else (loaded.save_blocked or loaded.move_error or "unknown error")
     # The packaged app includes the map library and fonts: put them in place
     # before the window checks whether the live server is ready to start.
     from ..offline import install_bundled_assets
@@ -3480,9 +3618,16 @@ def main() -> int:
             message = settings_recovery_message(loaded)
             window._append_log("Settings problem: " + message.replace("\n\n", " ").replace("\n", " "))
             QMessageBox.warning(window, "AlbumMaker settings were reset", message)
+        if loaded.notes:                # adjusted while reading, nothing reset; rare, so said once
+            for note in loaded.notes:
+                window._append_log("Settings: " + note)
+            QMessageBox.information(window, "AlbumMaker settings", "\n\n".join(loaded.notes))
         window._check_ffmpeg_at_startup()
         _startup.mark("first event-loop turn done (after_show)")
         _startup.write()
 
     QTimer.singleShot(0, after_show)
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        instance_lock.unlock()

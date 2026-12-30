@@ -22,8 +22,10 @@ const input = createInterface({ input: process.stdin });
 
 for await (const line of input) {
   let output;
+  let id = null;
   try {
     const request = JSON.parse(line);
+    id = request.id ?? null;
     const view = {
       lon: request.lon,
       lat: request.lat,
@@ -70,5 +72,7 @@ for await (const line of input) {
   } catch (error) {
     output = { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
-  process.stdout.write(`${JSON.stringify(output)}\n`);
+  // the request's id goes back with the answer, so anything else a library prints on
+  // stdout can never be taken for an answer
+  process.stdout.write(`${JSON.stringify({ ...output, id })}\n`);
 }

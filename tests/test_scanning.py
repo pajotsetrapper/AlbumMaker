@@ -329,3 +329,38 @@ class RelativeNamerTests(unittest.TestCase):
         self.assertEqual(rel(Path("/elsewhere/y.jpg")), "y.jpg", "outside the folder: its name")
         here = scan.relative_namer(Path("."))
         self.assertEqual(here(Path("sub/a.jpg")), "sub/a.jpg")
+
+
+class FingerprintCollisionTests(unittest.TestCase):
+    """Two different files with the same sampled fingerprint must not hide a true copy of the first."""
+
+    def test_a_copy_of_the_first_file_is_still_found_after_a_lookalike(self):
+        from unittest import mock
+        from albummaker import scan
+        tmp = Path(tempfile.mkdtemp(prefix="albummaker-test-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        x1, x2, x3 = tmp / "x1.tif", tmp / "x2.tif", tmp / "x3.tif"
+        x1.write_bytes(b"A" * 1000)
+        x2.write_bytes(b"A" * 499 + b"B" + b"A" * 500)     # same size, differs in the middle
+        x3.write_bytes(b"A" * 1000)                        # an exact copy of x1
+        with mock.patch.object(scan, "fast_fingerprint", return_value="same"), \
+                contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            groups = scan.dedupe_groups([(x1, "image"), (x2, "image"), (x3, "image")])
+        self.assertEqual([(g[0].name, [d.name for d in g[2]]) for g in groups],
+                         [("x1.tif", ["x3.tif"]), ("x2.tif", [])])
+
+
+class VisibleDaysTests(unittest.TestCase):
+    def test_a_visitors_copy_of_a_day_keeps_every_field_but_the_hidden_photos(self):
+        import dataclasses
+        from albummaker.model import DayGroup, MediaItem
+        from albummaker.scan import visible_days
+        items = [MediaItem(path=Path(n), media_type="image", dt=datetime(2026, 5, 1), dt_is_fallback=False,
+                           lat=None, lon=None, rel=n) for n in ("a.jpg", "b.jpg")]
+        day = DayGroup(date_key="2026-05-01", date_obj=datetime(2026, 5, 1), items=items,
+                       track=[[[1.0, 2.0]]], track_km=3.5, ascent_m=10.0, route_info={"distance": 3.5})
+        shown = visible_days([day], {"photos": {"b.jpg": {"hidden": True}}})[0]
+        self.assertEqual(shown.items, items[:1])
+        for f in dataclasses.fields(DayGroup):
+            if f.name != "items":
+                self.assertEqual(getattr(shown, f.name), getattr(day, f.name), f.name)

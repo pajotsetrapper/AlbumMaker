@@ -309,3 +309,20 @@ test('a visitor preview has no controls and no hidden photo', async () => {
   assert.equal(byId(w, 'day-edit'), null);
   assert.equal(thumbs(w).length, 2);
 });
+
+test('a save that never gets an answer gives up, says so, and lets the next save through', async () => {
+  const { w } = await load(fixture.server, DAY);
+  w.eval(`API_TIMEOUT_MS = 100;
+    window.__realFetch = window.fetch;
+    window.fetch = (url, opts) => new Promise((resolve, reject) => {
+      opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    });`);
+  const result = await w.eval("apiPost('/api/photo', {rel: 'a1.jpg', favorite: true})");
+  assert.equal(result, null);
+  const toast = byId(w, 'toast');
+  assert.match(toast.textContent, /Could not reach the server/);
+  assert.equal(toast.getAttribute('role'), 'alert');
+  w.eval('window.fetch = window.__realFetch;');
+  const ok = await w.eval("apiPost('/api/photo', {rel: 'a1.jpg', favorite: true})");
+  assert.ok(ok && ok.ok);
+});

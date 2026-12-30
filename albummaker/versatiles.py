@@ -7,10 +7,13 @@ from __future__ import annotations
 import json
 import math
 import os
+import queue
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import urllib.request
 from importlib import resources
 from pathlib import Path
@@ -279,13 +282,19 @@ class VersaTilesRenderer:
                 f"be reached ({exc}). Check your connection and try again."
             ) from exc
 
+    # The longest a single map may take. The renderer gives up on a tile after 30 s (and
+    # retries a few times), so this only catches a renderer that hangs.
+    RENDER_TIMEOUT = 300
+
     def __init__(self) -> None:
+        # nothing is opened here: the files and the Node.js process are set up when the
+        # first map is drawn, and released by close() (or leaving a `with` block)
         self._process: Optional[subprocess.Popen] = None
-        self._stderr = tempfile.TemporaryFile()
-        self._script_context = resources.as_file(
-            resources.files("albummaker").joinpath("static", "versatiles_renderer.mjs")
-        )
-        self._script = Path(self._script_context.__enter__())
+        self._responses: Optional[queue.Queue] = None
+        self._stderr = None
+        self._script_context = None
+        self._script: Optional[Path] = None
+        self._next_id = 0
 
     def __enter__(self) -> VersaTilesRenderer:
         return self
@@ -295,7 +304,15 @@ class VersaTilesRenderer:
 
     def _start(self) -> None:
         if self._process is not None:
-            return
+            if self._process.poll() is None:
+                return
+            self._stop_process()        # it died (crashed, out of memory): start a new one
+        if self._stderr is None:
+            self._stderr = tempfile.TemporaryFile()
+        if self._script is None:
+            self._script_context = resources.as_file(
+                resources.files("albummaker").joinpath("static", "versatiles_renderer.mjs"))
+            self._script = Path(self._script_context.__enter__())
         executable = _node_executable()
         env = external_tool_env() or dict(os.environ)
         env["ALBUMMAKER_USER_AGENT"] = f"AlbumMaker/{__version__} (https://github.com/pajotsetrapper/AlbumMaker)"
@@ -307,14 +324,82 @@ class VersaTilesRenderer:
             )
         except OSError as exc:
             raise ValueError(f"Could not start the VersaTiles map renderer: {exc}") from exc
+        # Its answers are read on a thread of their own, so waiting for one can time out
+        # (a plain readline() can't, and pipes can't be polled on Windows).
+        responses: queue.Queue = queue.Queue()
+        stdout = self._process.stdout
+
+        def read_answers():
+            try:
+                for line in stdout:
+                    responses.put(line)
+            except (OSError, ValueError):
+                pass
+            responses.put(None)          # the renderer has exited
+
+        threading.Thread(target=read_answers, daemon=True).start()
+        self._responses = responses
+
+    def _stop_process(self) -> None:
+        process, self._process, self._responses = self._process, None, None
+        if process is None:
+            return
+        try:
+            process.kill()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+        for stream in (process.stdin, process.stdout):
+            try:
+                if stream is not None:
+                    stream.close()
+            except (OSError, ValueError):
+                pass
 
     def _renderer_error(self, message: str) -> ValueError:
-        self._stderr.flush()
-        self._stderr.seek(0)
-        detail = self._stderr.read().decode("utf-8", errors="replace").strip()
+        detail = ""
+        if self._stderr is not None:
+            self._stderr.flush()
+            self._stderr.seek(0)
+            detail = self._stderr.read().decode("utf-8", errors="replace").strip()
+            self._stderr.seek(0, os.SEEK_END)
         if detail:
-            message = f"{message} ({detail})"
+            message = f"{message} ({detail[-2000:]})"
         return ValueError(f"VersaTiles print map rendering failed: {message}")
+
+    def _ask(self, request: dict) -> dict:
+        """Send one request and wait for its answer. Raises _RendererGone when the renderer
+        exited or did not answer in time (it is stopped then, and can be started again)."""
+        self._start()
+        assert self._process is not None and self._process.stdin is not None
+        assert self._responses is not None
+        self._next_id += 1
+        request = dict(request, id=self._next_id)
+        try:
+            self._process.stdin.write(json.dumps(request, allow_nan=False) + "\n")
+            self._process.stdin.flush()
+        except (OSError, ValueError) as exc:      # BrokenPipeError: it has exited
+            self._stop_process()
+            raise _RendererGone(str(exc)) from exc
+        deadline = time.monotonic() + self.RENDER_TIMEOUT
+        while True:
+            try:
+                line = self._responses.get(timeout=max(0.0, deadline - time.monotonic()))
+            except queue.Empty:
+                self._stop_process()
+                raise _RendererGone(f"no map after {self.RENDER_TIMEOUT} seconds") from None
+            if line is None:
+                self._stop_process()
+                raise _RendererGone("The renderer exited without returning a map.")
+            try:
+                response = json.loads(line)
+            except json.JSONDecodeError:
+                continue                  # something else printed by a library: not an answer
+            if isinstance(response, dict) and response.get("id") == request["id"]:
+                return response
 
     def render(
         self,
@@ -351,23 +436,19 @@ class VersaTilesRenderer:
             "output": str(output_path),
         }
         try:
-            self._start()
-            assert self._process is not None and self._process.stdin is not None
-            assert self._process.stdout is not None
-            self._process.stdin.write(json.dumps(request, allow_nan=False) + "\n")
-            self._process.stdin.flush()
-            response_line = self._process.stdout.readline()
-            if not response_line:
-                raise self._renderer_error("The renderer exited without returning a map.")
-            try:
-                response = json.loads(response_line)
-            except json.JSONDecodeError as exc:
-                raise self._renderer_error(f"The renderer returned an invalid response: {exc}") from exc
+            # a renderer that crashed or hung is started again, once
+            for attempt in (1, 2):
+                try:
+                    response = self._ask(request)
+                    break
+                except _RendererGone as exc:
+                    if attempt == 2:
+                        raise self._renderer_error(str(exc)) from exc
             if not response.get("ok"):
                 raise self._renderer_error(str(response.get("error", "unknown renderer error")))
             with Image.open(output_path) as rendered:
                 return rendered.convert("RGB")
-        except (OSError, BrokenPipeError) as exc:
+        except OSError as exc:
             raise self._renderer_error(str(exc)) from exc
         finally:
             try:
@@ -377,17 +458,34 @@ class VersaTilesRenderer:
 
     def close(self) -> None:
         if self._process is not None:
-            if self._process.stdin is not None:
-                self._process.stdin.close()
-            try:
-                self._process.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                self._process.terminate()
+            process = self._process
+            if process.stdin is not None:
                 try:
-                    self._process.wait(timeout=5)
+                    process.stdin.close()
+                except (OSError, ValueError):
+                    pass
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
                 except subprocess.TimeoutExpired:
-                    self._process.kill()
-                    self._process.wait()
-            self._process = None
-        self._stderr.close()
-        self._script_context.__exit__(None, None, None)
+                    process.kill()
+                    process.wait()
+            if process.stdout is not None:
+                try:
+                    process.stdout.close()
+                except (OSError, ValueError):
+                    pass
+            self._process = self._responses = None
+        if self._stderr is not None:
+            self._stderr.close()
+            self._stderr = None
+        if self._script_context is not None:
+            self._script_context.__exit__(None, None, None)
+            self._script_context = self._script = None
+
+
+class _RendererGone(Exception):
+    """The renderer process exited, or stopped answering."""

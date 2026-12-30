@@ -29,7 +29,7 @@
   <input id="edit-title" type="text" maxlength="200" value="{{ raw_title }}" placeholder="{{ title_suggestion or 'Day title' }}">
   {% if title_suggestion %}<button type="button" class="suggestion" id="use-suggestion" data-title="{{ title_suggestion }}">Use &ldquo;{{ title_suggestion }}&rdquo;</button>{% endif %}
   <label for="edit-desc">Description <span>(a blank line starts a new paragraph)</span></label>
-  <textarea id="edit-desc" rows="8">{{ raw_description }}</textarea>
+  <textarea id="edit-desc" rows="8" maxlength="20000">{{ raw_description }}</textarea>
   <div class="day-editor-actions">
     <button type="button" class="editor-btn" id="day-save">Save</button>
     <button type="button" class="editor-btn secondary" id="day-cancel">Cancel</button>
@@ -84,7 +84,7 @@
 <footer class="site-footer">{{ footer }}{% if places_credit %}<br>{{ places_credit }}{% endif %}</footer>
 
 {% include "slideshow.html" %}
-{% if vendor %}<script src="{{ vendor }}leaflet/leaflet.js"></script>{% else %}<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>{% endif %}
+{% if vendor %}<script src="{{ vendor }}leaflet/leaflet.js"></script>{% else %}<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg==" crossorigin="anonymous"></script>{% endif %}
 <script src="{{ js_href }}"></script>
 <script>
 window.API_BASE = {{ api_base_json }};   // where this trip's edits are saved (a trip in a library has its own)

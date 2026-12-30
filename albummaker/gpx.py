@@ -33,7 +33,7 @@ from typing import Optional
 from .metadata import format_gps_display, valid_gps
 from .model import route_distance_km
 from .routeinfo import climb_m
-from .scan import list_media_files
+from .scan import format_long_date, list_media_files
 from .timezones import get_timezone
 from .util import atomic_write_bytes
 
@@ -251,7 +251,7 @@ class Track:
             elif 0 < i < n and r.t[i] - r.t[i - 1] <= max_gap:
                 f = (ts - r.t[i - 1]) / (r.t[i] - r.t[i - 1])
                 (la, lo), (lb, lob) = r.pos[i - 1], r.pos[i]
-                found, gap = (la + f * (lb - la), lo + f * (lob - lo)), min(ts - r.t[i - 1], r.t[i] - ts)
+                found, gap = (la + f * (lb - la), _lon_between(lo, lob, f)), min(ts - r.t[i - 1], r.t[i] - ts)
             else:
                 gap, j = min((abs(ts - r.t[j]), j) for j in (i - 1, i) if 0 <= j < n)
                 if gap > edge:
@@ -277,6 +277,13 @@ class Track:
             if current:
                 out.append(current)
         return [s for s in out if len(s) >= 2]
+
+
+def _lon_between(a: float, b: float, f: float) -> float:
+    """The longitude a fraction f of the way from a to b, the short way round: across
+    the antimeridian (179.99 to -179.99, Fiji) it stays near 180, not off Africa."""
+    d = ((b - a + 180) % 360) - 180
+    return ((a + f * d + 180) % 360) - 180
 
 
 # ---------------------------------------------------------------- time zones
@@ -348,6 +355,8 @@ def localize_utc_videos(items: list, tz_offset_hours: Optional[float] = None,
         if offset != it.utc_offset:
             it.dt = utc + timedelta(minutes=offset)
             it.utc_offset = offset
+            if "date_note" in it.detail:          # the Details panel's date, made from the old time
+                it.detail["date_note"] = format_long_date(it.dt)
             moved += 1
     return moved
 
@@ -374,7 +383,7 @@ class GpxCache:
             self._read()
         except FileNotFoundError:
             pass
-        except (OSError, ValueError, KeyError, TypeError) as e:
+        except Exception as e:      # cut short (EOFError), garbled, ...: it is only a cache, rebuilt as needed
             print(f"! ignoring unreadable GPX cache {self.path} ({e})", file=sys.stderr)
             self.entries = {}
 
@@ -479,9 +488,12 @@ def simplify(points: list, tolerance_m: float) -> list:
     if len(points) < 3:
         return list(points)
     k = cos(radians(sum(p[0] for p in points) / len(points)))   # metres per degree of longitude shrink
+    lon0 = points[0][1]
 
     def xy(p):
-        return p[1] * 111_320 * k, p[0] * 110_540
+        # longitude relative to the first point, the short way round, so a track
+        # crossing the antimeridian isn't measured as going round the world
+        return (((p[1] - lon0 + 180) % 360) - 180) * 111_320 * k, p[0] * 110_540
 
     pts = [xy(p) for p in points]
     keep = [False] * len(points)
@@ -528,10 +540,21 @@ def attach_day_tracks(days: list, track: Track, zones: TimeZones,
         if d.is_unknown:
             continue
         date = datetime.strptime(d.date_key, "%Y-%m-%d")
+        zone_bounds = None
         if zones.zone:
-            start = datetime.combine(date.date(), datetime.min.time(), zones.zone).timestamp()
-            end = datetime.combine((date + timedelta(days=1)).date(), datetime.min.time(),
-                                  zones.zone).timestamp()
+            first = datetime.combine(date.date(), datetime.min.time(), zones.zone)
+            last = datetime.combine((date + timedelta(days=1)).date(), datetime.min.time(), zones.zone)
+            zone_bounds = first.timestamp(), last.timestamp()
+            # The offset the day's own photos state wins when the zone never has it that day
+            # (photos in Tokyo, --timezone Europe/Paris), as when placing photos
+            # (TimeZones.utc_timestamp), so the track is cut where the photos' day ends. On a
+            # DST day the zone has two offsets and its own 23- or 25-hour day is right.
+            voted = zones.by_day.get(d.date_key)
+            zone_offsets = {int(t.utcoffset().total_seconds() // 60) for t in (first, last)}
+            if voted is not None and voted not in zone_offsets:
+                zone_bounds = None
+        if zone_bounds is not None:
+            start, end = zone_bounds
         else:
             offset = zones.for_day(d.date_key)
             if offset is None:

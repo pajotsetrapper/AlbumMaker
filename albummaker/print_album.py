@@ -19,6 +19,7 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
+from contextlib import ExitStack
 from functools import lru_cache
 from types import SimpleNamespace
 from pathlib import Path
@@ -28,7 +29,7 @@ import segno
 from PIL import Image, ImageCms, ImageColor, ImageDraw, ImageFont
 
 from . import __version__
-from .cli import add_content_arg, add_date_check_args, add_location_args, add_timezone_arg, resolve_date_range
+from .cli import add_content_arg, add_date_check_args, add_location_args, add_timezone_arg, resolve_date_range, tz_offset_hours
 from .content import ContentFileError, default_content, day_text, parse_content_file, photo_entry, print_choices
 from .content import resolve_content_path, trip_subtitle, trip_title
 from .export_report import write_report
@@ -144,30 +145,129 @@ def _font(size: int, bold: bool = False, serif: bool = False):
             except OSError:
                 continue
         else:
-            _FONT_CACHE[key] = ImageFont.load_default()
+            try:     # a scalable default font (Pillow 10.1+), so .size and the size asked for hold
+                _FONT_CACHE[key] = ImageFont.load_default(size)
+            except TypeError:
+                _FONT_CACHE[key] = ImageFont.load_default()
     return _FONT_CACHE[key]
+
+
+class _ScaledFont:
+    """A colour-bitmap font (Apple Color Emoji, Noto Color Emoji) that only loads at a
+    few fixed pixel sizes, used at another size: measured, and drawn, scaled."""
+
+    def __init__(self, font, size: int):
+        self.font = font
+        self.scale = size / font.size
+        self.size = size
+
+    def getmetrics(self):
+        ascent, descent = self.font.getmetrics()
+        return round(ascent * self.scale), round(descent * self.scale)
+
+
+# the pixel sizes the colour-bitmap emoji fonts have (Apple Color Emoji; Noto Color Emoji: 109)
+_BITMAP_EMOJI_SIZES = (20, 32, 40, 48, 64, 96, 109, 160)
 
 
 def _emoji_font(size: int):
     if size not in _EMOJI_FONT_CACHE:
-        names = []
-        if os.name == "nt":
-            names.append(r"C:\Windows\Fonts\seguiemj.ttf")
-        elif sys.platform == "darwin":
-            names.append("/System/Library/Fonts/Apple Color Emoji.ttc")
-        names.extend([
-            "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
-            "/usr/share/fonts/truetype/noto/NotoEmoji-Regular.ttf",
-        ])
-        for name in names:
-            try:
-                _EMOJI_FONT_CACHE[size] = ImageFont.truetype(name, size)
-                break
-            except OSError:
-                continue
-        else:
-            _EMOJI_FONT_CACHE[size] = None
+        found = None
+        if size > 0:
+            names = []
+            if os.name == "nt":
+                names.append(r"C:\Windows\Fonts\seguiemj.ttf")
+            elif sys.platform == "darwin":
+                names.append("/System/Library/Fonts/Apple Color Emoji.ttc")
+            names.extend([
+                "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+                "/usr/share/fonts/truetype/noto/NotoEmoji-Regular.ttf",
+            ])
+            # a scalable font loads at any size; a bitmap one only at its own sizes: the
+            # nearest one at least as big (scaled down when drawn), else the biggest
+            bitmap_sizes = sorted(_BITMAP_EMOJI_SIZES, key=lambda s: (s < size, abs(s - size)))
+            for name in names:
+                for load_size in (size, *bitmap_sizes):
+                    try:
+                        font = ImageFont.truetype(name, load_size)
+                    except OSError:
+                        continue
+                    found = font if load_size == size else _ScaledFont(font, size)
+                    break
+                if found is not None:
+                    break
+        _EMOJI_FONT_CACHE[size] = found
     return _EMOJI_FONT_CACHE[size]
+
+
+# Fonts for scripts the Latin fonts above don't have (Chinese, Japanese, Korean, Thai,
+# Indic, ...): a character the page's font has no glyph for is drawn in the first of
+# these that has one. Missing files are skipped.
+if os.name == "nt":
+    _FALLBACK_FONT_FILES = ["C:\\Windows\\Fonts\\" + name for name in (
+        "msyh.ttc", "YuGothM.ttc", "msgothic.ttc", "malgun.ttf", "LeelawUI.ttf",
+        "Nirmala.ttc", "Nirmala.ttf", "seguisym.ttf", "arialuni.ttf")]
+elif sys.platform == "darwin":
+    _FALLBACK_FONT_FILES = [
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+        "/System/Library/Fonts/ThonburiUI.ttc",
+        "/System/Library/Fonts/Kohinoor.ttc",
+        "/System/Library/Fonts/STHeiti Light.ttc",
+        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+        "/System/Library/Fonts/Supplemental/Tamil Sangam MN.ttc",
+    ]
+else:
+    _FALLBACK_FONT_FILES = []
+_FALLBACK_FONT_FILES += [
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf",
+    "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+_GLYPH_CACHE: dict = {}         # (font file, character) -> whether the font has a glyph for it
+_FALLBACK_CACHE: dict = {}      # (character, size) -> the fallback font that has it, or None
+_FALLBACK_SIZE_CACHE: dict = {}  # (font file, size) -> that font, or None when it can't be loaded
+# characters no font on this computer could draw (shown as boxes): for the export notes
+MISSING_GLYPHS: set = set()
+_NO_GLYPH = "\U0010fffd"      # a private-use character no font maps: shows the font's "missing" glyph
+
+
+def _has_glyph(font, character: str) -> bool:
+    path = getattr(font, "path", None)
+    if path is None or character.isspace() or unicodedata.category(character)[0] in "CM":
+        return True
+    key = (path, getattr(font, "index", 0), character)
+    known = _GLYPH_CACHE.get(key)
+    if known is None:
+        def shape(text):
+            mask = font.getmask(text)
+            return mask.size, bytes(mask)
+        known = _GLYPH_CACHE[key] = shape(character) != shape(_NO_GLYPH)
+    return known
+
+
+def _fallback_font(character: str, size: int):
+    key = (character, size)
+    if key not in _FALLBACK_CACHE:
+        found = None
+        for name in _FALLBACK_FONT_FILES:
+            font_key = (name, size)
+            if font_key not in _FALLBACK_SIZE_CACHE:
+                try:
+                    _FALLBACK_SIZE_CACHE[font_key] = ImageFont.truetype(name, size)
+                except OSError:
+                    _FALLBACK_SIZE_CACHE[font_key] = None
+            font = _FALLBACK_SIZE_CACHE[font_key]
+            if font is not None and _has_glyph(font, character):
+                found = font
+                break
+        _FALLBACK_CACHE[key] = found
+    return _FALLBACK_CACHE[key]
 
 
 _EMOJI_CODEPOINT_RANGES = (
@@ -223,31 +323,62 @@ _MAY_HOLD_EMOJI = re.compile("[" + "".join(
     + [chr(codepoint) for codepoint in sorted(_EMOJI_CODEPOINTS)]) + "\ufe0f\u20e3]")
 
 
+def _cluster_font(cluster: str, font):
+    """(font, is_emoji) to draw one character cluster with: the page's font, the
+    emoji font, or a font for a script the page's font doesn't have."""
+    if _is_emoji_cluster(cluster):
+        emoji_font = _emoji_font(getattr(font, "size", 0))
+        if emoji_font is not None:
+            return emoji_font, True
+    base = cluster[0]
+    if base.isascii() or _has_glyph(font, base):
+        return font, False
+    fallback = _fallback_font(base, getattr(font, "size", 0)) if getattr(font, "size", 0) else None
+    if fallback is None:
+        MISSING_GLYPHS.add(base)
+        return font, False
+    return fallback, False
+
+
 def _text_runs(text: str, font: ImageFont.ImageFont):
-    if not _MAY_HOLD_EMOJI.search(text):
+    if not _MAY_HOLD_EMOJI.search(text) and (
+            text.isascii() or all(c.isascii() or _has_glyph(font, c) for c in text)):
         return [(text, font, False)] if text else []
-    clusters = list(_grapheme_clusters(text))
-    if not any(_is_emoji_cluster(cluster) for cluster in clusters):
-        return [(text, font, False)] if text else []
-
-    emoji_font = _emoji_font(getattr(font, "size", 0))
-    if emoji_font is None:
-        return [(text, font, False)]
-
     runs = []
-    for cluster in clusters:
-        use_emoji_font = _is_emoji_cluster(cluster)
-        run_font = emoji_font if use_emoji_font else font
+    for cluster in _grapheme_clusters(text):
+        run_font, is_emoji = _cluster_font(cluster, font)
         if runs and runs[-1][1] is run_font:
-            runs[-1] = (runs[-1][0] + cluster, run_font, use_emoji_font)
+            runs[-1] = (runs[-1][0] + cluster, run_font, is_emoji)
         else:
-            runs.append((cluster, run_font, use_emoji_font))
+            runs.append((cluster, run_font, is_emoji))
     return runs
 
 
+def _run_length(draw: ImageDraw.ImageDraw, run: str, run_font) -> float:
+    if isinstance(run_font, _ScaledFont):
+        return draw.textlength(run, font=run_font.font) * run_font.scale
+    return draw.textlength(run, font=run_font)
+
+
 def _measure(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont) -> int:
-    return int(sum(draw.textlength(run, font=run_font)
+    return int(sum(_run_length(draw, run, run_font)
                    for run, run_font, _ in _text_runs(text, font)))
+
+
+def _draw_scaled(draw: ImageDraw.ImageDraw, xy: tuple, run: str, run_font: _ScaledFont) -> None:
+    """Colour emoji from a bitmap-only font: drawn at the font's own size, then scaled."""
+    native = run_font.font
+    ascent, descent = native.getmetrics()
+    width = max(1, int(draw.textlength(run, font=native)) + 1)
+    layer = Image.new("RGBA", (width, ascent + descent), (0, 0, 0, 0))
+    ImageDraw.Draw(layer).text((0, 0), run, font=native, embedded_color=True)
+    size = (max(1, round(layer.width * run_font.scale)), max(1, round(layer.height * run_font.scale)))
+    scaled = layer.resize(size, LANCZOS)
+    target = getattr(draw, "_image", None)
+    if target is not None:
+        target.paste(scaled, (round(xy[0]), round(xy[1])), scaled)
+    layer.close()
+    scaled.close()
 
 
 def _draw_text(draw: ImageDraw.ImageDraw, xy: tuple, text: str,
@@ -255,14 +386,16 @@ def _draw_text(draw: ImageDraw.ImageDraw, xy: tuple, text: str,
     x, y = xy
     base_ascent = font.getmetrics()[0]
     for run, run_font, is_emoji in _text_runs(text, font):
-        run_kwargs = dict(kwargs)
-        if is_emoji:
-            run_kwargs["embedded_color"] = True
-            y_offset = base_ascent - run_font.getmetrics()[0]
+        # another font (emoji, another script) sits on the same baseline
+        y_offset = base_ascent - run_font.getmetrics()[0] if run_font is not font else 0
+        if isinstance(run_font, _ScaledFont):
+            _draw_scaled(draw, (x, y + y_offset), run, run_font)
         else:
-            y_offset = 0
-        draw.text((x, y + y_offset), run, font=run_font, **run_kwargs)
-        x += draw.textlength(run, font=run_font)
+            run_kwargs = dict(kwargs)
+            if is_emoji:
+                run_kwargs["embedded_color"] = True
+            draw.text((x, y + y_offset), run, font=run_font, **run_kwargs)
+        x += _run_length(draw, run, run_font)
 
 
 def _split_long_word(draw: ImageDraw.ImageDraw, word: str, font: ImageFont.ImageFont,
@@ -324,6 +457,22 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, width
     return [line for line, _end in _wrap_marked(draw, text, font, width)]
 
 
+def _clip_lines(draw: ImageDraw.ImageDraw, lines: list, font, width: int, max_lines: int) -> list:
+    """At most `max_lines` lines; when text had to be left out, the last line ends in "…"
+    (shortened until it fits `width`), so a cut-off title never looks complete."""
+    max_lines = max(0, max_lines)
+    if len(lines) <= max_lines:
+        return list(lines)
+    if max_lines == 0:
+        return []
+    kept = list(lines[:max_lines])
+    last = kept[-1].rstrip() + "…"
+    while len(last) > 1 and _measure(draw, last, font) > width:
+        last = last[:-2].rstrip() + "…"
+    kept[-1] = last
+    return kept
+
+
 def _fit_contain(source: Image.Image, size: tuple[int, int], background: str) -> Image.Image:
     # an extreme panorama or tall strip can get a cell that rounds down to nothing: keep one pixel
     size = (max(1, size[0]), max(1, size[1]))
@@ -339,20 +488,53 @@ def _fit_contain(source: Image.Image, size: tuple[int, int], background: str) ->
     return fitted
 
 
+_ICC_TRANSFORMS: dict = {}      # (profile bytes, mode) -> transform to sRGB, or None if unusable
+_ICC_LOCK = threading.Lock()
+# photos whose colour profile could not be used (printed as if sRGB): for the export notes
+BAD_COLOUR_PROFILES: set = set()
+
+
+def _srgb_transform(profile: bytes, mode: str):
+    """The transform from a photo's colour profile to sRGB, made once per profile: every
+    photo from one camera or phone carries the same one. None when it can't be used."""
+    key = (profile, mode)
+    with _ICC_LOCK:
+        if key in _ICC_TRANSFORMS:
+            return _ICC_TRANSFORMS[key]
+    try:
+        transform = ImageCms.buildTransform(
+            ImageCms.ImageCmsProfile(io.BytesIO(profile)), ImageCms.createProfile("sRGB"),
+            mode, "RGB")
+    except (ImageCms.PyCMSError, OSError, ValueError, TypeError):
+        transform = None
+    with _ICC_LOCK:
+        _ICC_TRANSFORMS[key] = transform
+    return transform
+
+
 def _photo_image(item: MediaItem, size: tuple[int, int], background: str) -> Image.Image:
     img, _ = open_upright(item.path, draft_to=max(size))
     try:
         profile = img.info.get("icc_profile")
-        if isinstance(profile, bytes):
-            try:
-                converted = ImageCms.profileToProfile(
-                    img, ImageCms.ImageCmsProfile(io.BytesIO(profile)),
-                    ImageCms.createProfile("sRGB"), outputMode="RGB"
-                )
-            except ImageCms.PyCMSError as exc:
-                raise ValueError(f"Could not convert the colour profile in {item.path}: {exc}") from exc
-            img.close()
-            img = converted
+        if isinstance(profile, bytes) and profile:
+            transform = _srgb_transform(profile, img.mode)
+            converted = None
+            if transform is not None:
+                try:
+                    converted = ImageCms.applyTransform(img, transform)
+                except (ImageCms.PyCMSError, OSError, ValueError) as exc:
+                    transform = None
+                    print(f"  ! {item.path.name}: {exc}", file=sys.stderr)
+            if converted is None:
+                # a damaged or unusual profile: print the photo as if it were sRGB rather
+                # than stopping the whole export (the export notes say which photo)
+                if item.path not in BAD_COLOUR_PROFILES:
+                    BAD_COLOUR_PROFILES.add(item.path)
+                    print(f"  ! The colour profile in {item.path.name} could not be used; "
+                          f"its colours are printed as if it were sRGB.", file=sys.stderr)
+            else:
+                img.close()
+                img = converted
         return _fit_contain(img, size, background)
     finally:
         img.close()
@@ -377,12 +559,16 @@ def _draw_map(canvas: Image.Image, box: tuple, days: list[DayGroup], style: Prin
               renderer: Optional[VersaTilesRenderer] = None, dpi: int = DPI) -> None:
     draw = ImageDraw.Draw(canvas)
     left, top, right, bottom = box
+    if right - left < 80 or bottom - top < 80:
+        # a very long title pushed the map's box (nearly) off the page: leave the map out
+        # rather than stopping the export
+        return
     draw.rounded_rectangle(box, radius=max(8, (right - left) // 35), fill=style.panel)
     tracks, photo_points = _map_points(days)
     all_points = photo_points + [point for track in tracks for point in track]
     if not all_points:
         draw.text((left + 24, (top + bottom) // 2), "No location data for this map",
-                  font=_font(max(18, (right - left) // 35)), fill=style.muted)
+                  font=_font(max(18, (right - left) // 35, _min_text_px(8))), fill=style.muted)
         return
     if renderer is None:
         raise ValueError("A VersaTiles renderer is required to draw maps with GPS data.")
@@ -399,7 +585,7 @@ def _draw_map(canvas: Image.Image, box: tuple, days: list[DayGroup], style: Prin
 
     draw = ImageDraw.Draw(canvas, "RGBA")
     credit = MAP_CREDIT
-    credit_font = _font(max(15, canvas.width // 150))
+    credit_font = _font(max(15, canvas.width // 150, _min_text_px(5.5)))
     pad = max(7, canvas.width // 300)
     credit_lines = _wrap(draw, credit, credit_font, max(40, inner_w - pad * 6))
     line_h = max(credit_font.size if hasattr(credit_font, "size") else 15, 15) + 3
@@ -414,7 +600,7 @@ def _draw_map(canvas: Image.Image, box: tuple, days: list[DayGroup], style: Prin
 
     info = format_route_info(sum_route_info(d.route_info for d in days))
     if info:        # --route-info: distance and climbing, top left (the credit is bottom left)
-        info_font = _font(max(18, canvas.width // 110))
+        info_font = _font(max(18, canvas.width // 110, _min_text_px(7)))
         text_w = _measure(draw, info, info_font)
         text_h = info_font.size if hasattr(info_font, "size") else 18
         info_box = (inner[0] + pad, inner[1] + pad,
@@ -444,6 +630,22 @@ def _photo_aspect_ratio(item: MediaItem) -> float:
 
 def _page_margin(width: int) -> int:
     return max(24, width // 40)
+
+
+# The export's resolution. Text is sized as a share of the page width, which on a small
+# book would be too small to read, so every kind of text also has a minimum in points;
+# that needs the resolution the pages are drawn at. Set by export_album (and in each
+# book-search worker process).
+_TEXT_DPI = DPI
+
+
+def _set_text_dpi(dpi: int) -> None:
+    global _TEXT_DPI
+    _TEXT_DPI = int(dpi)
+
+
+def _min_text_px(points: float) -> int:
+    return max(1, round(points * _TEXT_DPI / 72))
 
 
 def _photo_page_area(width: int, height: int) -> int:
@@ -595,19 +797,23 @@ _CAPTION_MAX_LINES = 5
 
 
 def _caption_format(canvas_width: int, theme: str):
-    """Font, line height and padding of photo captions (about 8 pt in print)."""
-    size = max(14, canvas_width // 100)
+    """Font, line height and padding of photo captions (at least 7 pt in print)."""
+    size = max(14, canvas_width // 100, _min_text_px(7))
     return (_font(size, serif=theme in ("classic", "journal")),
             size + max(4, size // 4), max(4, size // 4))
 
 
-@lru_cache(maxsize=4096)
 def _caption_strip(caption: str, canvas_width: int, theme: str) -> int:
     """Pixels reserved under a photo for its caption (0 without a caption).
 
     Room for up to five lines, sized for a typical photo on the page; text
     that still does not fit moves to a notes page.
     """
+    return _caption_strip_at(caption, canvas_width, theme, _TEXT_DPI)
+
+
+@lru_cache(maxsize=4096)
+def _caption_strip_at(caption: str, canvas_width: int, theme: str, _dpi: int) -> int:
     if not caption:
         return 0
     font, line_height, padding = _caption_format(canvas_width, theme)
@@ -634,7 +840,7 @@ def _caption_text(draw: ImageDraw.ImageDraw, caption: str, width: int, strip_hei
                   canvas_width: int, theme: str):
     """Caption lines that fit the strip, and the text that does not. The planner asks about
     the same caption at the same size many times, so the answer is remembered."""
-    key = (caption, width, strip_height, canvas_width, theme)
+    key = (caption, width, strip_height, canvas_width, theme, _TEXT_DPI)
     found = _CAPTION_CACHE.get(key)
     if found is None:
         if len(_CAPTION_CACHE) >= _CAPTION_CACHE_LIMIT:
@@ -760,10 +966,11 @@ def _draw_header(draw, canvas, style, text: str, subtext: str = "") -> int:
         _draw_text(draw, (margin, y), line, font=title_font, fill=style.ink)
         y += title_size + max(14, title_size // 5)
     if subtext:
-        sub_font = _font(max(18, canvas.width // 85))
+        sub_size = max(18, canvas.width // 85, _min_text_px(8))
+        sub_font = _font(sub_size)
         for line in _wrap(draw, subtext, sub_font, canvas.width - margin * 2):
             _draw_text(draw, (margin, y), line, font=sub_font, fill=style.muted)
-            y += max(28, canvas.width // 55)
+            y += max(28, canvas.width // 55, round(sub_size * 1.3))
     draw.line((margin, y + 18, canvas.width - margin, y + 18),
               fill=style.accent, width=max(3, canvas.width // 500))
     return y + 48
@@ -789,6 +996,7 @@ class StoryPlan:
     layout: str = "side"                             # side | band | none
     score: float = 0.0
     alternatives: tuple = ()                         # (layout, score, lines, photos) per option
+    remaining_text: str = ""                         # `remaining` as text, to wrap again at another width
 
 
 def _scratch_draw(width: int) -> ImageDraw.ImageDraw:
@@ -799,9 +1007,10 @@ def _fit_story_text(draw, description: str, size: tuple[int, int], text_w: int,
                     text_top: int, text_bottom: int):
     """Wrap the story and decide how much of it fits above ``text_bottom``."""
     width = size[0]
-    font_size = max(23, width // 68)
-    paragraphs = _wrap(draw, description, _font(font_size), text_w)
-    line_height = max(38, width // 48)
+    font_size = max(23, width // 68, _min_text_px(9))
+    marked = _wrap_marked(draw, description, _font(font_size), text_w)
+    paragraphs = [line for line, _end in marked]
+    line_height = max(38, width // 48, round(font_size * 1.35))
     text_height = max(1, text_bottom - text_top)
     if paragraphs:
         compact_line_height = text_height // len(paragraphs)
@@ -809,7 +1018,18 @@ def _fit_story_text(draw, description: str, size: tuple[int, int], text_w: int,
         if minimum_line_height <= compact_line_height < line_height:
             line_height = compact_line_height
     max_lines = max(1, text_height // line_height)
-    return font_size, line_height, paragraphs[:max_lines], paragraphs[max_lines:], len(paragraphs)
+    return font_size, line_height, paragraphs[:max_lines], paragraphs[max_lines:], len(paragraphs), \
+        _unwrapped(marked[max_lines:])
+
+
+def _unwrapped(marked: list) -> str:
+    """Wrapped (line, ends_paragraph) pairs as text again: lines that were only wrapped are
+    joined with a space, paragraphs stay paragraphs. So text that continues on another page
+    is wrapped again for that page's own width, not kept at the width of this one."""
+    text = ""
+    for line, ends_paragraph in marked:
+        text += line + ("\n" if ends_paragraph else " ")
+    return text.strip()
 
 
 def _plan_story_page(size: tuple[int, int], day: DayGroup, title: str, description: str,
@@ -839,10 +1059,11 @@ def _plan_story_page(size: tuple[int, int], day: DayGroup, title: str, descripti
 
     def candidate(layout: str, map_box, text_w: int, text_bottom: int, photo_left: int,
                   photo_right: int, photo_bottom: int) -> StoryPlan:
-        font_size, line_height, lines, remaining, total = _fit_story_text(
+        font_size, line_height, lines, remaining, total, remaining_text = _fit_story_text(
             draw, description, size, text_w, text_top, text_bottom)
         plan = StoryPlan(size, day, title, date, show_map, map_box, font_size,
-                         line_height, text_top, lines, remaining, layout=layout)
+                         line_height, text_top, lines, remaining, layout=layout,
+                         remaining_text=remaining_text)
         text_end = text_top + len(lines) * line_height
         photo_top = text_end + gap_y
         covered = len(lines) * line_height * text_w
@@ -934,8 +1155,9 @@ def _draw_story_page(canvas: Image.Image, day: DayGroup, title: str, description
 
 def _note_layout(draw: ImageDraw.ImageDraw, size: tuple[int, int], caption: str):
     margin = _page_margin(size[0])
-    font = _font(max(20, size[0] // 75))
-    line_height = max(32, size[0] // 48)
+    font_size = max(20, size[0] // 75, _min_text_px(9))
+    font = _font(font_size)
+    line_height = max(32, size[0] // 48, round(font_size * 1.35))
     lines = _wrap(draw, caption, font, size[0] - margin * 2)
     max_lines = max(1, (size[1] - margin * 2) // line_height)
     return font, margin, line_height, lines[:max_lines], lines[max_lines:]
@@ -983,8 +1205,9 @@ def _draw_title_page(canvas: Image.Image, title: str, subtitle: str, days: list[
         _draw_text(draw, (margin, y), line, font=title_font, fill=style.ink)
         y += max(72, canvas.width // 20)
     if subtitle:
-        subtitle_font = _font(max(20, canvas.width // 85))
-        subtitle_line_height = max(28, canvas.width // 55)
+        subtitle_size = max(20, canvas.width // 85, _min_text_px(9))
+        subtitle_font = _font(subtitle_size)
+        subtitle_line_height = max(28, canvas.width // 55, round(subtitle_size * 1.3))
         for line in _wrap(draw, subtitle, subtitle_font, canvas.width - margin * 2):
             _draw_text(draw, (margin, y + 12), line, font=subtitle_font, fill=style.muted)
             y += subtitle_line_height
@@ -1067,8 +1290,9 @@ def _draw_back_cover(canvas: Image.Image, title: str, style: PrintStyle,
             break
         title_size = max(_pt_to_px(14, dpi), title_size - _pt_to_px(1, dpi))
     line_height = int(title_size * 1.2)
+    title_lines = _clip_lines(draw, title_lines, title_font, width - margin_x * 2, 3)
     y = margin_y
-    for line in title_lines[:3]:
+    for line in title_lines:
         _draw_text(draw, (margin_x, y), line, font=title_font, fill=text_colour)
         y += line_height
     title_bottom = y
@@ -1133,17 +1357,26 @@ def _cover_canvas(size: tuple[int, int], item: Optional[MediaItem], title: str,
             break
         title_size = max(38, title_size - 10)
     title_font = _font(title_size, True, True)
-    lines = _wrap(draw, title, title_font, size[0] - front_margin * 2)
+    text_w = size[0] - front_margin * 2
+    # the text stays above the bottom edge and its safe zone: what does not fit is cut, with "…"
+    text_bottom = size[1] - max(safe_margin, size[1] // 20)
+    title_line_h = int(title_size * 1.2)
+    lines = _clip_lines(draw, _wrap(draw, title, title_font, text_w), title_font, text_w,
+                        max(1, (text_bottom - y) // max(1, title_line_h)))
     for line in lines:
         _draw_text(draw, (front_margin, y), line, font=title_font,
                    fill="#ffffff")
-        y += int(title_size * 1.2)
+        y += title_line_h
     if subtitle:
-        subtitle_font = _font(max(24, size[0] // 55))
-        for line in _wrap(draw, subtitle, subtitle_font, size[0] - front_margin * 2):
+        subtitle_size = max(24, size[0] // 55)
+        subtitle_font = _font(subtitle_size)
+        subtitle_line_h = max(30, size[0] // 45)
+        room = (text_bottom - y - 8 - subtitle_size) // subtitle_line_h + 1
+        for line in _clip_lines(draw, _wrap(draw, subtitle, subtitle_font, text_w), subtitle_font,
+                                text_w, room):
             _draw_text(draw, (front_margin, y + 8), line,
                        font=subtitle_font, fill="#f3eee6")
-            y += max(30, size[0] // 45)
+            y += subtitle_line_h
     return canvas
 
 
@@ -1595,7 +1828,7 @@ def _plan_album(geometry: PageGeometry, profile: AlbumFormat, selected_days: lis
                 used, overflows, first = len(story.photos), story.overflows, False
             if not story.remaining:
                 break
-            remaining = "\n".join(story.remaining)
+            remaining = story.remaining_text
         pages.extend(_note_pages(overflows, geometry))
         # photos placed on the story page count towards the budget of double pages too
         photos_seen += sum(1 for item, _caption_text in day_entries[:used] if not hints.get(item.rel))
@@ -1867,6 +2100,38 @@ def _machine_cores() -> int:
 _RENDER_WORKERS = _machine_cores()
 
 
+# Memory the pages being drawn at the same time may use together. A page holds its canvas
+# (3 bytes a pixel), a decoded photo and a resized copy, and the colour-converted copy: about
+# four canvases' worth at its peak. At 300 DPI that allows a dozen A4 pages at once; a big
+# book at 600 DPI gets two.
+_RENDER_MEMORY_BUDGET = 1536 * 1024 * 1024
+_MAP_WORKERS = 2      # pages that may draw a map mostly wait for the one renderer
+
+
+class _PageBudget:
+    """How many pages may be drawn at once, so that the canvases and decoded photos of
+    every page in progress fit the memory budget, however many cores there are."""
+
+    def __init__(self, page_size: tuple[int, int]):
+        page_bytes = max(1, page_size[0] * page_size[1] * 3 * 4)
+        self.slots = max(1, min(_RENDER_WORKERS, _RENDER_MEMORY_BUDGET // page_bytes))
+        self._free = self.slots
+        self._condition = threading.Condition()
+
+    def acquire(self, pages: int) -> int:
+        need = max(1, min(pages, self.slots))   # a double page needs two (joined canvas)
+        with self._condition:
+            while self._free < need:
+                self._condition.wait()
+            self._free -= need
+        return need
+
+    def release(self, taken: int) -> None:
+        with self._condition:
+            self._free += taken
+            self._condition.notify_all()
+
+
 class _OneMapAtATime:
     """Lets several drawing threads share the map renderer, which is one Node.js
     process that answers one request at a time."""
@@ -1888,7 +2153,17 @@ def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, 
     the joined picture."""
     paths = [path_for(number) for number in range(1, len(plans) + 1)]
 
+    budget = _PageBudget(geometry.size)
+
     def draw(numbers, renderer=None):
+        # taken before the map renderer's lock, so a page holding the lock always has its share
+        taken = budget.acquire(len(numbers))
+        try:
+            _draw_pages(numbers, renderer)
+        finally:
+            budget.release(taken)
+
+    def _draw_pages(numbers, renderer):
         spread_cache: dict = {}
         for number in numbers:
             started = time.perf_counter()
@@ -1913,7 +2188,7 @@ def _render_page_files(plans, geometry, style, theme, map_renderer, dpi, title, 
     photo_jobs.extend(spreads.values())
     shared_renderer = None if map_renderer is None else _OneMapAtATime(map_renderer)
     photo_pool = ThreadPoolExecutor(max_workers=_RENDER_WORKERS)
-    other_pool = ThreadPoolExecutor(max_workers=_RENDER_WORKERS)
+    other_pool = ThreadPoolExecutor(max_workers=min(_RENDER_WORKERS, _MAP_WORKERS))
     try:
         jobs = [other_pool.submit(draw, numbers, shared_renderer) for numbers in other_jobs]
         jobs += [photo_pool.submit(draw, numbers) for numbers in photo_jobs]
@@ -1945,7 +2220,8 @@ class _PageCounter:
 
 def _render_album_pages(image_plan, pdf_plan, image_geometry, pdf_geometry, pages_dir,
                         pdf_points, style, theme, dpi, title, subtitle, selected_days,
-                        page_seconds=None, report: bool = False):
+                        page_seconds=None, report: bool = False,
+                        map_renderer: Optional[VersaTilesRenderer] = None):
     """Draw every planned page once. Returns the PDF page images and any
     temporary files to delete afterwards."""
     temporary_pdf_images: list[Path] = []
@@ -1954,7 +2230,9 @@ def _render_album_pages(image_plan, pdf_plan, image_geometry, pdf_geometry, page
         total = len(image_plan) + (0 if pdf_plan is image_plan else len(pdf_plan))
         print(f"{PHASE_LINE}drawing|{total}", flush=True)
         on_page = _PageCounter(total)
-    with VersaTilesRenderer() as map_renderer:
+    with ExitStack() as renderers:
+        if map_renderer is None:
+            map_renderer = renderers.enter_context(VersaTilesRenderer())
         image_pages = _render_page_files(
             image_plan, image_geometry, style, theme, map_renderer, dpi, title, subtitle,
             selected_days, lambda number: pages_dir / f"page-{number:03d}.jpg", page_seconds,
@@ -2075,6 +2353,7 @@ def _start_search_worker(job: dict) -> None:
     if parent is not None:     # never outlive an export that was stopped or killed
         threading.Thread(target=lambda: (parent.join(), os._exit(1)), daemon=True).start()
     _SEARCH_JOB.update(job)
+    _set_text_dpi(job.get("dpi", DPI))
 
 
 def _count_pages(geometry: PageGeometry, option: AlbumFormat, level: str, job: dict) -> int:
@@ -2247,6 +2526,12 @@ def export_album(args) -> tuple[int, int]:
     while not first_new_folder.parent.exists():
         first_new_folder = first_new_folder.parent
     output_dir.mkdir(parents=True, exist_ok=True)
+    MISSING_GLYPHS.clear()
+    BAD_COLOUR_PROFILES.clear()
+    # one map renderer for the whole export (pages, covers, wrap): Node.js starts at most
+    # once, and the map tiles it has fetched are reused. It starts with the first map.
+    renderers = ExitStack()
+    map_renderer = renderers.enter_context(VersaTilesRenderer())
     try:
         cache_file = _album_cache_file(args, input_dir)
         items = build_index(input_dir, args.tz_offset, dedupe=not args.no_dedupe,
@@ -2295,6 +2580,7 @@ def export_album(args) -> tuple[int, int]:
             pages_dir.mkdir()
         covers_dir.mkdir()
         title, subtitle = trip_title(content), trip_subtitle(content)
+        _set_text_dpi(args.dpi)
         pdf_points, pdf_size, image_geometry = _format_geometry(profile, args.dpi)
         pdf_geometry = image_geometry
 
@@ -2380,7 +2666,7 @@ def export_album(args) -> tuple[int, int]:
             auto_fit = getattr(args, "auto_fit", True)
             job = {"selected_days": selected_days, "favourites": favourites, "content": content,
                    "style": style, "theme": args.template, "hints": hints, "shared": shared,
-                   "reorder": reorder}
+                   "reorder": reorder, "dpi": args.dpi}
             with _LayoutCounts(_book_candidates(profile, len(pdf_plan)), job, spreads_requested,
                                auto_fit, args.dpi) as counts:
                 if counts.workers > 1:
@@ -2408,7 +2694,7 @@ def export_album(args) -> tuple[int, int]:
             pdf_pages, temporary_pdf_images = _render_album_pages(
                 image_plan, pdf_plan, image_geometry, pdf_geometry, pages_dir, pdf_points,
                 style, args.template, args.dpi, title, subtitle, selected_days, page_seconds,
-                report=bool(getattr(args, "suggest_lines", False)))
+                report=bool(getattr(args, "suggest_lines", False)), map_renderer=map_renderer)
             lap("Drawing the pages")
         phase("covers")
         if extra_pages and not cover_only:
@@ -2440,15 +2726,14 @@ def export_album(args) -> tuple[int, int]:
         )
         front_path, back_path = covers_dir / "front.jpg", covers_dir / "back.jpg"
         year = _trip_year(days)
-        with VersaTilesRenderer() as cover_renderer:
-            front = _cover_canvas(cover_size, trip_cover, title, subtitle, style, True,
-                                  dpi=args.dpi)
-            back = _cover_canvas(cover_size, back_cover, title, subtitle, style, False,
-                                 dpi=args.dpi, map_days=selected_days, renderer=cover_renderer)
-            _save_jpeg(front, front_path, args.dpi)
-            _save_jpeg(back, back_path, args.dpi)
-            front.close()
-            back.close()
+        front = _cover_canvas(cover_size, trip_cover, title, subtitle, style, True,
+                              dpi=args.dpi)
+        back = _cover_canvas(cover_size, back_cover, title, subtitle, style, False,
+                             dpi=args.dpi, map_days=selected_days, renderer=map_renderer)
+        _save_jpeg(front, front_path, args.dpi)
+        _save_jpeg(back, back_path, args.dpi)
+        front.close()
+        back.close()
         lap("Front and back covers")
 
         interior_pdf_pages = pdf_pages
@@ -2470,12 +2755,11 @@ def export_album(args) -> tuple[int, int]:
             )
             spine_text_mm = spine_mm
             phase("wrap")
-            with VersaTilesRenderer() as wrap_renderer:
-                spine_text = _draw_cover_wrap(
-                    output_dir / f"{args.provider}-cover.pdf", profile, spine_mm,
-                    trip_cover, back_cover, title, subtitle, style, args.dpi, year,
-                    selected_days, wrap_renderer,
-                )
+            spine_text = _draw_cover_wrap(
+                output_dir / f"{args.provider}-cover.pdf", profile, spine_mm,
+                trip_cover, back_cover, title, subtitle, style, args.dpi, year,
+                selected_days, map_renderer,
+            )
             lap("Wrap-around cover")
 
         for path in temporary_pdf_images:
@@ -2483,6 +2767,15 @@ def export_album(args) -> tuple[int, int]:
         page_count = book_pages
         order: list[str] = []
         checks = list(hint_notes)
+        if MISSING_GLYPHS:
+            shown = " ".join(sorted(MISSING_GLYPHS)[:20])
+            checks.append(f"Some characters could not be printed (no font on this computer has them; "
+                          f"they show as boxes): {shown}. Install a font for that script, then export again.")
+        if BAD_COLOUR_PROFILES:
+            names = sorted(path.name for path in BAD_COLOUR_PROFILES)
+            checks.append(f"{len(names)} photo(s) have a colour profile that could not be used, so their "
+                          f"colours are printed as if they were sRGB: " + ", ".join(names[:10])
+                          + (", ..." if len(names) > 10 else ""))
         if cover_only:
             notes = [
                 "AlbumMaker print album export (covers only)",
@@ -2609,6 +2902,8 @@ def export_album(args) -> tuple[int, int]:
     except BaseException:
         _clear_output(output_dir, created_output, first_new_folder)
         raise
+    finally:
+        renderers.close()
 
 
 class _ParserProxy:
@@ -2633,7 +2928,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Service-specific book size (defaults to the one saved for the trip in the editor "
                              "for that provider, else the provider's recommended format).")
     parser.add_argument("--dpi", type=int, default=DPI, help="Raster output resolution (default: 300 DPI).")
-    parser.add_argument("--tz-offset", type=float, default=None, help="Fixed UTC offset for video timestamps.")
+    parser.add_argument("--tz-offset", type=tz_offset_hours, default=None, help="Fixed UTC offset for video timestamps.")
     add_timezone_arg(parser)
     parser.add_argument("--no-dedupe", action="store_true", help="Keep exact duplicate files.")
     parser.add_argument("--no-live-photos", action="store_true", help="Do not pair Live Photo clips.")

@@ -34,8 +34,8 @@ from urllib.parse import quote
 
 from . import __version__
 from .cli import (add_content_arg, add_date_check_args, add_location_args, add_offline_args, add_template_arg, add_timezone_arg,
-                  large_thumb_size_arg, positive_thumb_size, resolve_date_range)
-from .content import (ContentFileError, hidden_rels, load_or_init_content, parse_content_file,
+                  large_thumb_size_arg, positive_thumb_size, resolve_date_range, tz_offset_hours)
+from .content import (ContentFileError, hidden_rels, is_hidden, load_or_init_content, parse_content_file,
                       report_unknown_photo_keys, resolve_content_path)
 from .imaging import display_jpeg, image_thumbnails, open_upright, thumbnails_from, video_thumbnails
 from .locations import describe_days, localize_items, locate_items
@@ -72,7 +72,17 @@ def _natural_stem(path: Path, rel_path: str = "") -> str:
     # "e" plus a combining accent), so equal-looking names are seen as equal
     original_stem = unicodedata.normalize("NFC", original_stem)
     stem = ILLEGAL_FILENAME_CHARS.sub("_", original_stem).rstrip(" .") or "file"
-    return stem[:180]  # defensive cap well under filesystem limits
+    # Most Linux filesystems allow 255 *bytes* per name, and 180 CJK characters are
+    # 540: cut on a UTF-8 byte budget (at a character boundary), leaving room for
+    # the suffixes added to it ("_display.jpg", "-2", ...).
+    stem = stem.encode("utf-8")[:180].decode("utf-8", "ignore").rstrip(" .") or "file"
+    if stem.split(".")[0].upper() in WINDOWS_RESERVED_NAMES:
+        stem += "_"          # CON, NUL, COM1, ... can't be file names on Windows, with any extension
+    return stem
+
+
+WINDOWS_RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                          *(f"LPT{i}" for i in range(1, 10))}
 
 
 def _claims(path: Path, base: str) -> set:
@@ -162,6 +172,22 @@ def output_list(outputs: StaticOutputs, large: bool) -> list:
 # --------------------------------------------------------------------------
 # Build record
 # --------------------------------------------------------------------------
+
+def foreign_index_page(output_dir: Path) -> Optional[Path]:
+    """The output folder's index.html if something else made it (an unrelated website
+    picked with -o by mistake), else None. A folder with a build record is this
+    script's; so is an index.html with its footer (a site from a version before build
+    records, which may be built over as before)."""
+    page = output_dir / "index.html"
+    if (output_dir / SITE_MARKER).exists() or not page.is_file():
+        return None
+    try:
+        with open(page, "rb") as f:
+            text = f.read(4_000_000)
+    except OSError:
+        return None
+    return None if b"generate_site.py" in text else page
+
 
 def load_manifest(output_dir: Path) -> dict:
     """The previous build record, or {} if there is none (first run, or a
@@ -525,7 +551,7 @@ def scan_media(input_dir: Path, output_dir: Path, thumb_size: int,
         for rel in sorted(planned - recorded):
             target = output_dir / rel
             try:
-                if target.is_file() and target.stat().st_mtime >= scan_started - 2:
+                if target.is_file() and _written_since(target, scan_started - 2):
                     target.unlink()
             except OSError:
                 pass
@@ -771,7 +797,7 @@ def build_parser() -> argparse.ArgumentParser:
                              "sizes, high-resolution screens). Off by default (0), as it adds files to the site.")
     parser.add_argument("--force", action="store_true",
                         help="Regenerate all thumbnails and media, even for files that haven't changed")
-    parser.add_argument("--tz-offset", type=float, default=None,
+    parser.add_argument("--tz-offset", type=tz_offset_hours, default=None,
                         help="Fixed UTC offset in hours (e.g. 2 or -5.5) used to convert VIDEO "
                              "timestamps to your trip's local time. Without it, iPhone videos use "
                              "the local time they recorded, and other videos (which only store "
@@ -841,6 +867,13 @@ def build_trip(args, date_range, library_root: Optional[Path] = None,
               "contains it. Pick a separate folder with -o.", file=sys.stderr)
         sys.exit(1)
 
+    foreign = foreign_index_page(args.output)
+    if foreign is not None:
+        print(f"{foreign} already exists and wasn't made by generate_site.py. Building here would "
+              f"overwrite it (and assets/). Pick an empty or new folder with -o, or delete it first.",
+              file=sys.stderr)
+        sys.exit(1)
+
     if not HEIF_SUPPORT:
         print("Note: pi-heif not installed — .heic/.heif files will be skipped.\n"
               "      Install with: pip install pi-heif", file=sys.stderr)
@@ -900,6 +933,32 @@ def build_trip(args, date_range, library_root: Optional[Path] = None,
         print(f"! {e}\n  Nothing was changed. Fix the file and run again.", file=sys.stderr)
         sys.exit(1)
 
+    # A photo hidden while the scan ran (in the live server, say) is left out too:
+    # the scan only knew what was hidden when it started. Its record is dropped
+    # as well, so the outputs already made for it are removed below.
+    hidden_now = hidden_rels(content)
+    late = [it for it in items if is_hidden(it, hidden_now)]
+    late_outputs = set()
+    if late:
+        print(f"Leaving out {len(late)} file(s) marked hidden in {content_path.name} while the scan ran.")
+        for it in late:
+            for gone in (it, it.live_clip):
+                if gone is not None:
+                    try:
+                        rec = records.pop(gone.path.relative_to(args.input).as_posix(), None)
+                    except ValueError:
+                        rec = None
+                    if isinstance(rec, dict):
+                        late_outputs.update(o for o in rec.get("outputs", []) if isinstance(o, str))
+        late_ids = {id(it) for it in late}
+        items = [it for it in items if id(it) not in late_ids]
+        if not items:
+            print("No photos or videos left to show: every one is marked hidden.", file=sys.stderr)
+            sys.exit(1)
+        days = group_by_day(items)
+        describe_days(days, items, located, args)
+        skip_rels = skip_rels | hidden_now
+
     known = {k for it in items for k in it.content_keys}
     report_unknown_photo_keys(content, known | skip_rels)
     urls = site_urls(large_thumbs=bool(args.large_thumb_size), in_library=library_root is not None,
@@ -909,6 +968,11 @@ def build_trip(args, date_range, library_root: Optional[Path] = None,
     # only after the site was written successfully: drop outputs nothing
     # uses any more, then record this build for the next run
     keep = {o for rec in records.values() for o in rec["outputs"]} | set(pages)
+    for rel in sorted(late_outputs - keep):      # (new files are in no earlier record)
+        try:
+            (args.output / rel).unlink()
+        except OSError:
+            pass
     remove_stale_outputs(args.output, manifest, keep)
     if not manifest:
         report_unrecorded_outputs(args.output, keep, started)

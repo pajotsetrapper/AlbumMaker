@@ -9,6 +9,8 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
+from .util import atomic_write_text
+
 REPORT_NAME = "EXPORT-INFO.html"
 
 _STYLE = """
@@ -30,7 +32,9 @@ li{margin:.3rem 0}
 
 def _text(value: str) -> str:
     """Escaped text, with web addresses turned into links."""
-    return re.sub(r"(https://[^\s<]*[^\s<.,)])", r'<a href="\1">\1</a>', escape(value, quote=False))
+    # a " in the text must not end the href="..." attribute a link puts it in
+    return re.sub(r"(https://[^\s<]*[^\s<.,)])", r'<a href="\1">\1</a>',
+                  escape(value, quote=False).replace('"', "&quot;"))
 
 
 def _list(lines: list[str]) -> str:
@@ -102,5 +106,5 @@ def write_report(output_dir: Path, *, title: str, facts: list[tuple[str, str]],
         parts.append("</div>")
     parts.append("<h2>About this export</h2>" + _list(about) + "</body></html>\n")
     path = output_dir / REPORT_NAME
-    path.write_text("\n".join(parts), encoding="utf-8")
+    atomic_write_text(path, "\n".join(parts))
     return path

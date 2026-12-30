@@ -46,15 +46,27 @@ async function saveOnce(button, save){
 }
 
 let toastTimer = null;
-function showToast(msg, isError){
+// The live region exists (empty) before its first message: screen readers often stay
+// silent about a region that is added to the page with its text already in it.
+function toastElement(){
   let el = document.getElementById('toast');
-  if(!el){
+  if(!el && document.body){
     el = document.createElement('div');
     el.id = 'toast';
     el.className = 'toast';
     el.setAttribute('role', 'status');
+    el.style.display = 'none';
     document.body.appendChild(el);
   }
+  return el;
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', toastElement);
+else toastElement();
+function showToast(msg, isError){
+  const el = toastElement();
+  if(!el) return;
+  // an error interrupts (alert); a confirmation waits its turn (status)
+  el.setAttribute('role', isError ? 'alert' : 'status');
   el.textContent = msg;
   el.classList.toggle('error', !!isError);
   el.style.display = 'block';
@@ -67,12 +79,19 @@ function showToast(msg, isError){
 // A 409 reply means the text was changed elsewhere (trip_content.json edited by
 // hand, another browser) since this page was loaded: nothing was saved, and the
 // reply says so. Callers keep what was typed in the box either way.
+// A request that gets no answer (the computer running the server went to sleep, the
+// Wi-Fi dropped) is given up after API_TIMEOUT_MS, so the saves queued behind it and
+// the disabled Save buttons don't wait forever.
+let API_TIMEOUT_MS = 15000;            // (a let: the tests shorten it)
 async function apiPost(path, body){
+  const abort = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = abort ? setTimeout(() => abort.abort(), API_TIMEOUT_MS) : null;
   try {
     const r = await fetch((window.API_BASE || '') + path, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: abort ? abort.signal : undefined
     });
     const data = await r.json().catch(() => ({}));
     if(!r.ok || !data.ok){
@@ -83,6 +102,8 @@ async function apiPost(path, body){
   } catch(e){
     showToast('Could not reach the server, so nothing was saved', true);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -572,6 +593,13 @@ function buildSlideStage(item){
 // ---------- zoom / pan (images only) ----------
 let ZOOM = {scale: 1, x: 0, y: 0};
 const ZOOM_MIN = 1, ZOOM_MAX = 5;
+// Below this a pinch or the wheel counts as "back to normal" (and snaps to it): one rule
+// for everything that behaves differently while zoomed (swipe, autoplay, the nav zones).
+const ZOOM_SNAP = 1.05;
+function isZoomed(){ return ZOOM.scale > 1.001; }
+function snapZoom(){
+  if(ZOOM.scale < ZOOM_SNAP){ ZOOM = {scale: 1, x: 0, y: 0}; applyZoomTransform(); }
+}
 
 function resetZoom(){
   ZOOM = {scale: 1, x: 0, y: 0};
@@ -588,7 +616,7 @@ function applyZoomTransform(){
   // apply scale alone first so we can measure the actual on-screen size at
   // this zoom level, then clamp the pan so the image can't be dragged
   // further than its own edge reaching the edge of the viewport
-  if(ZOOM.scale > 1.01) clearKenBurns();   // zooming by hand takes over from the animation
+  if(isZoomed()) clearKenBurns();   // zooming by hand takes over from the animation
   img.style.transform = `scale(${ZOOM.scale})`;
   const imgRect = img.getBoundingClientRect();
   const stageRect = stage.getBoundingClientRect();
@@ -597,25 +625,25 @@ function applyZoomTransform(){
   ZOOM.x = Math.max(-maxX, Math.min(maxX, ZOOM.x));
   ZOOM.y = Math.max(-maxY, Math.min(maxY, ZOOM.y));
   img.style.transform = `translate(${ZOOM.x}px, ${ZOOM.y}px) scale(${ZOOM.scale})`;
-  img.classList.toggle('zoomed', ZOOM.scale > 1.01);
+  img.classList.toggle('zoomed', isZoomed());
 
   // once zoomed in, dragging near the screen edge should pan the photo, not
   // jump to the next/previous one — the nav click-zones step aside while zoomed
   document.querySelectorAll('.slideshow-nav').forEach(el => {
-    el.style.pointerEvents = ZOOM.scale > 1.01 ? 'none' : '';
+    el.style.pointerEvents = isZoomed() ? 'none' : '';
   });
 }
 
 function zoomBy(delta){
   if(!document.querySelector('#slideshow-media img')) return; // videos aren't zoomable
   ZOOM.scale = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, ZOOM.scale + delta));
-  if(ZOOM.scale <= 1.01){ ZOOM.scale = 1; ZOOM.x = 0; ZOOM.y = 0; }
+  if(ZOOM.scale < ZOOM_SNAP){ ZOOM.scale = 1; ZOOM.x = 0; ZOOM.y = 0; }
   applyZoomTransform();
 }
 
 function toggleZoomAt(){
   if(!document.querySelector('#slideshow-media img')) return;
-  if(ZOOM.scale > 1){
+  if(isZoomed()){
     ZOOM = {scale: 1, x: 0, y: 0};
   } else {
     ZOOM.scale = 2.5;
@@ -683,8 +711,10 @@ function trapTab(e){
   const overlay = document.getElementById('slideshow');
   const focusable = Array.prototype.filter.call(
     overlay.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
-    el => !el.disabled && !el.hidden && !el.closest('[hidden]') &&
-          !(el.closest('.info-panel') && !infoPanelOpen));
+    el => !el.disabled && !el.hidden && !el.closest('[hidden]') && el.style.display !== 'none' &&
+          !(el.closest('.info-panel') && !infoPanelOpen) &&
+          // also what CSS hides (the bar in full screen); checkVisibility is missing in older browsers
+          (typeof el.checkVisibility !== 'function' || el.checkVisibility()));
   if(!focusable.length){ e.preventDefault(); overlay.focus(); return; }
   const first = focusable[0], last = focusable[focusable.length - 1];
   const at = focusable.indexOf(document.activeElement);
@@ -761,7 +791,7 @@ function applyKenBurns(){
   const media = document.getElementById('slideshow-media');
   const img = media && media.querySelector('img');
   if(!img || !item || item.type !== 'image') return;
-  if(!playing || !kenBurns || !kenBurnsAllowed() || ZOOM.scale > 1.01) return;
+  if(!playing || !kenBurns || !kenBurnsAllowed() || isZoomed()) return;
   const [from, to] = KB_MOVES[((currentSlide % KB_MOVES.length) + KB_MOVES.length) % KB_MOVES.length];
   img.style.setProperty('--kb-x0', from[0] + '%');
   img.style.setProperty('--kb-y0', from[1] + '%');
@@ -772,7 +802,7 @@ function applyKenBurns(){
   img.style.setProperty('--kb-ms', (playMs + 800) + 'ms');     // still moving as it moves on
   // begin once the photo is there, or the first seconds would play on an empty screen
   const go = () => {
-    if(!img.isConnected || !playing || !kenBurns || ZOOM.scale > 1.01) return;
+    if(!img.isConnected || !playing || !kenBurns || isZoomed()) return;
     media.classList.add('kb-on');       // (the photo grows within its frame, not over the buttons)
     img.classList.add('kb');
   };
@@ -796,7 +826,7 @@ function toggleKenBurns(){
 function autoBlocked(){
   // don't move on while someone is reading details, zoomed in, typing a
   // caption, watching a Live Photo clip, or has the tab in the background
-  return infoPanelOpen || liveActive || ZOOM.scale > 1 || document.hidden ||
+  return infoPanelOpen || liveActive || isZoomed() || document.hidden ||
          isTyping(document.activeElement);
 }
 
@@ -1164,7 +1194,7 @@ function updatePrintCount(){
   const info = printCountInfo(count, printLimits());
   el.textContent = info.text;
   el.classList.toggle('warn', info.warn);
-  el.style.color = info.warn ? '#b45309' : '';
+  el.style.color = info.warn ? 'var(--warn)' : '';   // each template sets a --warn that reads on its background
   // the trip cover is the front cover of the print album: say so while no cover is chosen
   const hint = document.getElementById('print-cover-hint');
   if(hint) hint.hidden = !!PRINT_COUNTER.tripCoverSet || count === 0;
@@ -1274,10 +1304,19 @@ function buildPrintPanel(group){
     reorder.checked = choice.reorder !== false;
     updatePrintCount();
   };
-  const save = async (fields) => {
-    const res = await apiPost('/api/print', fields);
-    if(res) PRINT_COUNTER.choice = Object.assign(choice, {provider: '', format: ''}, res.print);
-    show();
+  // One save at a time, in the order of the changes: the server answers requests in
+  // parallel, so an older reply arriving last would otherwise put back an older state.
+  let saving = Promise.resolve(), queued = 0;
+  const save = (fields) => {
+    queued++;
+    saving = saving.then(async () => {
+      const res = await apiPost('/api/print', fields);
+      queued--;
+      if(res) PRINT_COUNTER.choice = Object.assign(choice, {provider: '', format: ''}, res.print);
+      // a newer change still on its way keeps what the controls show until it is answered
+      if(!res || queued === 0) show();
+    });
+    return saving;
   };
   provider.addEventListener('change', () => save({provider: provider.value}));
   format.addEventListener('change', () => save({format: format.value}));
@@ -1347,6 +1386,13 @@ function applyThumbState(i){
     }
     const img = el.querySelector('img');
     if(img) img.alt = item.caption || '';
+    // the caption some templates show on the thumbnail itself (hidden while there is none)
+    const shown = el.querySelector('[data-caption]');
+    if(shown){
+      shown.textContent = item.caption || '';
+      if(shown.dataset.caption !== 'keep') shown.hidden = !item.caption;   // "keep": the empty note stays (Scrapbook)
+    }
+    el.setAttribute('aria-label', item.caption || (item.type === 'video' ? 'Open video' : 'Open photo'));
   }
   updateFavUi();
 }
@@ -1654,6 +1700,9 @@ function initSlideshow(items, opts){
     if(e.key === 'Tab'){ trapTab(e); return; }
     if(isTyping(e.target)){ if(e.key === 'Escape'){ e.preventDefault(); e.target.blur(); } return; }
     if(e.ctrlKey || e.metaKey || e.altKey) return;   // the browser's shortcuts (Ctrl+S, Cmd+F, Alt+Left ...)
+    // a video that has the focus (its controls were used) keeps Space and the arrows for
+    // itself: pause and seek, not also play/pause the slideshow or change the slide
+    if(e.target.tagName === 'VIDEO' && (e.key === ' ' || e.key === 'ArrowRight' || e.key === 'ArrowLeft')) return;
     if(e.key === ' ' && e.target.tagName !== 'BUTTON'){ e.preventDefault(); togglePlaying(); }
     else if(e.key === 'ArrowRight') nextSlide();
     else if(e.key === 'ArrowLeft') prevSlide();
@@ -1691,7 +1740,7 @@ function initSlideshow(items, opts){
   // mouse-drag to pan once zoomed in
   let dragging = false, dragStartX = 0, dragStartY = 0, dragOrigX = 0, dragOrigY = 0;
   mediaEl.addEventListener('mousedown', (e) => {
-    if(ZOOM.scale <= 1) return;
+    if(!isZoomed()) return;
     dragging = true;
     dragStartX = e.clientX; dragStartY = e.clientY;
     dragOrigX = ZOOM.x; dragOrigY = ZOOM.y;
@@ -1737,7 +1786,7 @@ function initSlideshow(items, opts){
         ZOOM.scale = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, pinchStartScale * (dist / pinchStartDist)));
         applyZoomTransform();
       }
-    } else if(e.touches.length === 1 && ZOOM.scale > 1){
+    } else if(e.touches.length === 1 && isZoomed()){
       e.preventDefault();
       const t = e.touches[0];
       ZOOM.x = panOrigX + (t.clientX - touchStartX);
@@ -1747,10 +1796,19 @@ function initSlideshow(items, opts){
   }, {passive: false});
 
   stage.addEventListener('touchend', (e) => {
+    if(e.touches.length === 1){
+      // one finger of a pinch lifted, one still down: it pans from where it is now,
+      // instead of from where it touched before the pinch (the photo would jump)
+      const t = e.touches[0];
+      touchStartX = t.clientX; touchStartY = t.clientY;
+      snapZoom();
+      panOrigX = ZOOM.x; panOrigY = ZOOM.y;
+    }
     if(e.touches.length) return;                     // fingers still down: not over yet
     const wasPinch = viewerMultiTouch;
     viewerMultiTouch = false;
-    if(wasPinch || ZOOM.scale > 1 || e.changedTouches.length !== 1) return;
+    if(wasPinch) snapZoom();                         // pinched back to about 1x: exactly 1x
+    if(wasPinch || isZoomed() || e.changedTouches.length !== 1) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - touchStartX;
     const dy = t.clientY - touchStartY;

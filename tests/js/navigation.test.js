@@ -222,3 +222,19 @@ test('the viewer is a modal dialog: it takes the focus, keeps Tab inside and giv
   close.click();
   assert.equal(d.activeElement, thumb);
 });
+
+test('a focused video keeps Space and the arrow keys for itself', async () => {
+  const p = await page(fixture.server, DAY1);
+  thumbs(p.w)[0].click();
+  assert.ok(isOpen(p.w));
+  const before = p.w.eval('currentSlide');
+  const video = p.w.document.createElement('video');
+  p.w.document.getElementById('slideshow-media').appendChild(video);
+  press(p.w, 'ArrowRight', video);
+  press(p.w, ' ', video);
+  await sleep(100);
+  assert.equal(p.w.eval('currentSlide'), before);
+  assert.equal(p.w.eval('playing'), false);
+  press(p.w, 'ArrowRight');                                 // anywhere else: the next photo
+  assert.notEqual(p.w.eval('currentSlide'), before);
+});

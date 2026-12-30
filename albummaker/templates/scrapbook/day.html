@@ -37,7 +37,7 @@
     <input id="edit-title" type="text" maxlength="200" value="{{ raw_title }}" placeholder="{{ title_suggestion or 'Day title' }}">
     {% if title_suggestion %}<button type="button" class="suggestion" id="use-suggestion" data-title="{{ title_suggestion }}">Use &ldquo;{{ title_suggestion }}&rdquo;</button>{% endif %}
     <label for="edit-desc">Description <span>(a blank line starts a new paragraph)</span></label>
-    <textarea id="edit-desc" rows="8">{{ raw_description }}</textarea>
+    <textarea id="edit-desc" rows="8" maxlength="20000">{{ raw_description }}</textarea>
     <div class="day-editor-actions">
       <button type="button" class="editor-btn" id="day-save">Save</button>
       <button type="button" class="editor-btn secondary" id="day-cancel">Cancel</button>
@@ -83,7 +83,7 @@
       <div class="play"><svg viewBox="0 0 24 24" fill="white"><circle cx="12" cy="12" r="11" fill="rgba(40,28,18,.6)"/><path d="M10 8l6 4-6 4V8z"/></svg></div>
       {% endif %}
       {% if item.live %}<span class="live-badge" title="Live Photo">LIVE</span>{% endif %}
-      <span class="sb-note sb-hand">{{ item.caption }}</span>
+      <span class="sb-note sb-hand" data-caption="keep">{{ item.caption }}</span>
       {% if item.time_display %}<span class="badge">{{ item.time_display }}</span>{% endif %}
       {% if editable %}<button type="button" class="fav-badge fav-btn" title="Favorite / unfavorite" aria-label="Favorite" aria-pressed="{{ 'true' if item.favorite else 'false' }}">{% if item.favorite %}&#9733;{% else %}&#9734;{% endif %}</button>{% else %}<span class="fav-badge" title="Favorite">&#9733;</span>{% endif %}
       <span class="hidden-badge">HIDDEN</span>
@@ -103,7 +103,7 @@
 <footer class="site-footer sb-footer">{{ footer }}{% if places_credit %}<br>{{ places_credit }}{% endif %}</footer>
 
 {% include "slideshow.html" %}
-{% if vendor %}<script src="{{ vendor }}leaflet/leaflet.js"></script>{% else %}<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>{% endif %}
+{% if vendor %}<script src="{{ vendor }}leaflet/leaflet.js"></script>{% else %}<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" integrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/kvn9pG1NpYfqg==" crossorigin="anonymous"></script>{% endif %}
 <script src="{{ js_href }}"></script>
 <script>
 window.API_BASE = {{ api_base_json }};   // where this trip's edits are saved (a trip in a library has its own)

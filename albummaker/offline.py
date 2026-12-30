@@ -5,10 +5,8 @@
 from __future__ import annotations
 
 import io
-import os
 import re
 import sys
-import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -247,6 +245,10 @@ def fetch_offline_assets(vendor_dir: Optional[Path] = None) -> int:
         return 1
 
     try:
+        # VERSIONS.txt marks a complete set (see vendor_ready): it goes first and comes
+        # back last, so a refresh that fails half-way never counts as ready with a mix
+        # of old and new files (which every site built afterwards would copy)
+        (vendor_dir / "VERSIONS.txt").unlink(missing_ok=True)
         for target, data in files.items():
             atomic_write_bytes(vendor_dir / target, data)
         lines = [f"Saved by --fetch-offline-assets on {datetime.now():%Y-%m-%d %H:%M}.", ""]

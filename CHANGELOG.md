@@ -2,11 +2,65 @@
 
 All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **A photo hidden during a site build is no longer published:** Photos you hid in the live server while `generate_site` was still scanning used to end up in the site, marked HIDDEN. They are now left out, and any copies already made for them are deleted.
+- **Very large photos are no longer left out:** Photos over about 179 megapixels (200 MP phone modes, stitched panoramas) were skipped as "failed to index". They now appear, up to 1 gigapixel.
+- **Photos that were cut short still appear:** A JPEG that was only partly copied (an interrupted card copy or AirDrop) is shown as far as it goes, as browsers do, instead of being left out.
+- **A damaged GPS-track cache no longer stops the live server:** A cache file that was cut short (for example after a power cut) is now ignored and rebuilt, instead of stopping the trip from loading on every start.
+- **Trips across the date line stay on the map:** On a GPS track crossing ±180° (Fiji, the Pacific), photos taken between two track points were placed on the other side of the world. They now stay on the route.
+- **Day routes on trips in another time zone:** With `--timezone` set to a zone other than the trip's own (photos taken in Tokyo, `--timezone Europe/Paris`), each day's route was cut hours off from the photos' days. The route now follows the time zone the photos record.
+- **Correct dates for moved videos:** When a video was moved into the trip's time zone, the Details panel kept showing its old date.
+- **A trip cover from Unsorted is used:** A cover photo picked from the Unsorted page was ignored on the trip page, link previews and the library card.
+- **Duplicate detection misses fewer copies:** Two different files that look alike at the start and end (scans, for example) could hide a later exact copy of the first one.
+- **Captions update right away in all templates:** After you edited a caption, the Journal, Scrapbook and Cinema templates kept showing the old one on the thumbnail until you reloaded the page.
+- **Saving no longer hangs when the server can't be reached:** A save that gets no answer now gives up after 15 seconds with the usual "Could not reach the server" message, instead of silently blocking later edits of that photo.
+- **Videos keep their own keys:** With a video's controls in focus, the arrow keys and Space now control the video instead of also changing slides.
+- **Pinch zoom returns to normal:** Zooming back out almost to 100% now snaps to exactly 100%, so swiping and autoplay work again.
+- **Print album text:**
+  - Emoji in captions and stories printed as empty boxes on macOS and Linux. They now print in colour.
+  - Japanese, Chinese, Thai and similar text now prints with a fallback font. Characters no installed font can draw are listed in `EXPORT-INFO.html`.
+- **Print album stories run on at full width:** When a day's story continued onto extra pages, those pages kept the narrow width of the first page (next to its map).
+- **Long titles on print album covers:** Titles and subtitles that don't fit now end with "…" instead of running off the cover.
+- **One bad photo no longer stops the album:** A photo with a damaged colour profile is printed as standard sRGB, with a note in the export report, instead of stopping the whole export.
+- **The print map renderer recovers:** If the map renderer crashed or hung, every later map failed or the export froze. It is now restarted, and one renderer is shared by the whole export.
+- **The desktop app:**
+  - **Decimal comma:** The Video UTC offset field now accepts a decimal comma (`-5,5`), as typed in Belgian, Dutch or German settings.
+  - **Album export:** A missing folder of another trip no longer blocks exporting this trip's album.
+  - **Output folders:** A relative "Save site to" folder is now refused instead of ending up in the app's settings folder.
+  - **Settings:** An unknown value in the settings file now only resets that one setting instead of the whole file. A settings file from a newer version is backed up before it is saved again.
+- **Server left running:** When the desktop app was closed, force-quit or crashed, the live server could keep running and block the port. The server now stops by itself when the app goes away. On Windows this also stops a few hundred MB from being left in the temporary folder on every Stop.
+
+### Improved
+- **Readable print album text in small books:** Text sizes now have a minimum in points (captions 7 pt, story text 9 pt). Before, captions could be as small as 3–4 pt in small books.
+- **Less memory while exporting a print album:** The number of pages drawn at the same time is now limited by the memory they need, not only by the number of processor cores.
+- **Faster live server restarts with unreadable files:** With `--index-cache`, files that could not be read are remembered and not tried again on every start. They are tried again after a day, or when the file changes.
+- **Video metadata cache on Windows:** It is no longer thrown away at every daylight saving time change.
+- **Cinema homepage loads faster:** The full-size background picture of each day is now only loaded when you scroll near it, not all at once when the page opens.
+- **Accessibility:**
+  - Better text contrast in the Cinema template and for warnings in all templates.
+  - Messages are announced reliably by screen readers.
+  - Tab no longer leaves the slideshow.
+  - Cinema text is visible without JavaScript and when printing.
+- **Safer map library loading:** The Leaflet script from the internet is checked against its known fingerprint (Subresource Integrity).
+- **Desktop app:** The default map tile and metadata caches on Windows now go to the local (not roaming) profile.
+- **Output file names:** Names are cut to a length that every disk accepts (also Linux and NAS disks with non-Latin names), and Windows reserved names such as `CON` are made safe.
+
+### Good to know
+- **`generate_site` won't overwrite an unrelated website:** If the output folder already holds an `index.html` that AlbumMaker didn't make, the build stops instead of overwriting it. Sites made by AlbumMaker, including old ones, are rebuilt as before.
+- **Map tiles for visitors (`--tile-cache`):** Visitors (not editors) can only make the live server download new map tiles near your trips. Tiles already in the cache are served to everyone as before. This stops anyone with the link from using your computer to download maps of the whole world.
+- **`--tz-offset` is checked:** It must be between -14 and 14 hours.
+- **Only one desktop app at a time:** Starting AlbumMaker a second time now shows a message instead of opening a second window, which could overwrite the first one's settings.
+- **New live server option `--stop-on-stdin-eof`:** For programs that start the server. The desktop app uses it.
+- **Print albums may lay out slightly differently:** Because of the minimum text sizes, captions and stories in small books take more room, which can change the page count.
+
 ## [3.4.2] - 2026-12-22
 
 ### Improved
 - **Faster restarts of the live server:** Looking for duplicate files now only opens files that have the same size as another file. With `--index-cache`, a confirmed duplicate is also remembered, so the two files are not read in full again until the size or modification time of either one changes. The size check also speeds up first starts and static site builds.
-- **GPS tracks are only read once:** With `--index-cache`, the points of each GPX file are remembered, so the live server parses a file again only when its size or modification time changes.\n- **Stopping a first index no longer loses it:** The index cache is now saved about every five seconds while files are being read, so the next start carries on from there.
+- **GPS tracks are only read once:** With `--index-cache`, the points of each GPX file are remembered, so the live server parses a file again only when its size or modification time changes.
+- **Stopping a first index no longer loses it:** The index cache is now saved about every five seconds while files are being read, so the next start carries on from there.
 
 ## [3.4.1] - 2026-12-19
 

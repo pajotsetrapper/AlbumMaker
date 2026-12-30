@@ -510,3 +510,13 @@ class ServerLibraryStartupTests(TempDirMixin, unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MapPointLimitTests(unittest.TestCase):
+    def test_the_library_map_line_stays_within_the_limit_and_ends_at_the_end(self):
+        from albummaker.model import DayGroup
+        points = [[i * 0.001, 0.0] for i in range(library.MAX_MAP_POINTS * 3)]
+        day = DayGroup(date_key="2026-05-01", date_obj=None, track_overview=[points])
+        got = library._map_points([day])
+        self.assertEqual(len(got), library.MAX_MAP_POINTS)
+        self.assertEqual(got[-1], [round(points[-1][0], 4), 0.0])

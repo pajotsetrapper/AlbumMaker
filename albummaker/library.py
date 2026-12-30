@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, WindowsPath
 from typing import Optional
 
-from .cli import add_content_arg, add_date_check_args, add_location_args, add_timezone_arg, resolve_date_range
+from .cli import add_content_arg, add_date_check_args, add_location_args, add_timezone_arg, resolve_date_range, tz_offset_hours
 from .content import trip_title, _text
 from .model import DAY_COLORS
 from .print_formats import TRIP_LINE
@@ -116,7 +116,7 @@ def missing_folder(entry: TripEntry, list_file: Path) -> Optional[str]:
     if entry.path.is_dir():
         return None
     where = f"line {entry.line} of {Path(list_file).expanduser()}"
-    if entry.written and not _is_absolute_path(entry.written):
+    if entry.written and not _is_absolute_path(entry.written) and not entry.written.startswith("~"):
         return (f"Input folder not found: {entry.path}\n  ({where} says '{entry.written}'. That isn't a "
                 f"full path, so it was taken as relative to the list file's folder. Write the full path, "
                 f"starting with / (or a drive letter such as C:\\ on Windows), to use another place.)")
@@ -141,7 +141,7 @@ def _trip_option_parser() -> argparse.ArgumentParser:
     (the shared add_*_args helpers set their own defaults, hence the loop)."""
     p = _OptionParser(prog="trip options", add_help=False)
     add_content_arg(p)
-    p.add_argument("--tz-offset", type=float)
+    p.add_argument("--tz-offset", type=tz_offset_hours)
     add_timezone_arg(p)
     p.add_argument("--no-dedupe", action="store_true")
     p.add_argument("--no-live-photos", action="store_true")
@@ -282,7 +282,8 @@ def _map_points(days: list) -> list:
             points += d.route
     if len(points) > MAX_MAP_POINTS:
         step = len(points) / MAX_MAP_POINTS
-        points = [points[int(i * step)] for i in range(MAX_MAP_POINTS)] + [points[-1]]
+        # the last point always ends the line, within the limit
+        points = [points[int(i * step)] for i in range(MAX_MAP_POINTS - 1)] + [points[-1]]
     return [[round(lat, 4), round(lon, 4)] for lat, lon in points]
 
 
@@ -293,7 +294,7 @@ def trip_cover(days: list, content: dict):
     real = [d for d in days if not d.is_unknown]
     trip_cover = content.get("cover")
     if isinstance(trip_cover, str) and trip_cover:
-        found = next((it for d in real or days for it in d.items if trip_cover in it.content_keys), None)
+        found = next((it for d in days for it in d.items if trip_cover in it.content_keys), None)
         if found is not None:
             return found
     for d in real or days:

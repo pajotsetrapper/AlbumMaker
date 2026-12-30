@@ -39,6 +39,7 @@ class GpxCacheTests(unittest.TestCase):
     def test_damaged_cache_is_ignored(self):
         self.load()
         whole = self.cache_file.read_bytes()
-        for damaged in (whole[:-5], b"nonsense", b""):
+        # (cut short by whole points too: array.fromfile then raises EOFError)
+        for damaged in (whole[:-5], whole[:-8], whole[:-32], b"nonsense", b""):
             self.cache_file.write_bytes(damaged)
             self.assertEqual(self.load(), gpx.read_gpx(self.file, elevations=True))
