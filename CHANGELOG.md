@@ -1,8 +1,8 @@
 # Changelog
 
-All notable changes to AlbumMaker (formerly TripServer) are documented in this file.
+All notable changes to AlbumMaker are documented in this file.
 
-## [Unreleased]
+## [3.5.0] - 2026-12-22
 
 ### New
 - **Fix a camera whose clock was wrong:** If a camera's clock was off (a forgotten time zone, a clock that was never set), its photos ended up on the wrong day, in the wrong order or in the wrong place on a GPS track. Open one of its photos, choose **Info**, type the time it was really taken and click **Shift all photos from …**: every photo from that camera moves by the same amount. **Camera clocks** on the trip page lists the trip's cameras and their corrections.
